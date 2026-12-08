@@ -29,9 +29,17 @@ else
   echo 'warning: native installation library not built; native installation will be unavailable.' >&2
 fi
 xcodebuild -resolvePackageDependencies -project "$project_root/iPadn.xcodeproj" -scheme iPadn
+# Build version: CI sets IPADN_MARKETING_VERSION to 2.4.0-YYYYMMDD.N+commit
+# (SideStore-style; the 2.4.0 prefix never changes). Without it the project
+# default (2.4.0) is used, so local builds keep working.
+marketing_version_args=()
+if [ -n "${IPADN_MARKETING_VERSION:-}" ]; then
+  marketing_version_args=(MARKETING_VERSION="$IPADN_MARKETING_VERSION")
+fi
 xcodebuild -project "$project_root/iPadn.xcodeproj" -scheme iPadn -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath "$project_root/build/DerivedData" CODE_SIGNING_ALLOWED=NO \
+  "${marketing_version_args[@]}" \
   IPADN_MACPKG_LDFLAGS="$macpkg_flags" IPADN_NATIVE_LDFLAGS="$native_flags" build
 package_root="$project_root/build/Export"
 mkdir -p "$package_root/Payload"

@@ -690,14 +690,6 @@ struct CheckShape: Shape {
     }
 }
 
-struct BrandMark: View {
-    var size: CGFloat = 40
-    var body: some View {
-        Image("BrandMark").resizable().scaledToFit().frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * UX.iconCorner, style: .continuous)).accessibilityHidden(true)
-    }
-}
-
 struct EmptyState: View {
     let title: LocalizedStringKey
     let message: LocalizedStringKey

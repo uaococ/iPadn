@@ -32,7 +32,7 @@ def render(path, scale=6, frame=-1):
                 d.polygon(pts, fill=(0,0,0,255) if f["opacity"] > .5 else None)
     return img, a["tracks"]
 
-names = ["tab_search", "tab_downloads", "tab_packages", "tab_purchased", "tab_account"]
+names = ["tab_search", "tab_downloads", "tab_packages", "tab_purchased"]
 imgs = []
 for n in names:
     img, _ = render(f"iPadn-iOS/iPadn/Resources/RevealAnimations/{n}.json", scale=6)

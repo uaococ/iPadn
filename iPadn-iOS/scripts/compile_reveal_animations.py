@@ -487,126 +487,6 @@ def compile_tab_purchased():
     }
 
 
-def compile_tab_account():
-    """Original iPadn Tab Account icon matched to Telegram TabContacts choreography."""
-    frames_count = 35
-
-    def bezier_y_for_x(x, x1, y1, x2, y2):
-        if x <= 0.0:
-            return 0.0
-        if x >= 1.0:
-            return 1.0
-        lo, hi = 0.0, 1.0
-        for _ in range(30):
-            t = 0.5 * (lo + hi)
-            mt = 1.0 - t
-            bx = 3.0 * mt * mt * t * x1 + 3.0 * mt * t * t * x2 + t * t * t
-            if bx < x:
-                lo = t
-            else:
-                hi = t
-        t = 0.5 * (lo + hi)
-        mt = 1.0 - t
-        return 3.0 * mt * mt * t * y1 + 3.0 * mt * t * t * y2 + t * t * t
-
-    def ease_seg(frame, t0, v0, t1, v1, ox, oy, ix, iy):
-        if frame <= t0:
-            return v0
-        if frame >= t1:
-            return v1
-        u = (frame - t0) / (t1 - t0)
-        return v0 + (v1 - v0) * bezier_y_for_x(u, ox, oy, ix, iy)
-
-    base_shoulder_pts = [
-        (-11.2, 9.2), (-8.8, 3.8), (-4.0, 2.3), (0.0, 2.2),
-        (4.0, 2.3), (8.8, 3.8), (11.2, 9.2), (6.5, 14.0),
-        (0.0, 15.6), (-6.5, 14.0),
-    ]
-    base_shoulder_rads = [1.8, 2.2, 1.6, 1.4, 1.6, 2.2, 1.8, 2.0, 2.0, 2.0]
-
-    def clamp_to_ring(x, y, safe_r):
-        """Keep cutout coordinates strictly inside the outer badge wall."""
-        vx = x - 26.0
-        vy = y - 26.0
-        norm = math.hypot(vx, vy)
-        if norm > safe_r and norm > 0.0:
-            scale = safe_r / norm
-            vx *= scale
-            vy *= scale
-        return (26.0 + vx, 26.0 + vy)
-
-    def person_contours(ox, oy, scale, safe_r):
-        """Build [head, shoulders] contours collapsed toward/from an inner anchor."""
-        hr = 5.6 * scale
-        head_x = 26.0 + ox
-        head_y = 26.0 + oy - 6.4 * scale
-        hx, hy = clamp_to_ring(head_x, head_y, max(1.0, safe_r - hr))
-        c_head = _cubic_circle(hx, hy, hr, hr)
-
-        verts = [
-            clamp_to_ring(26.0 + ox + px * scale, 26.0 + oy + py * scale, safe_r)
-            for px, py in base_shoulder_pts
-        ]
-        rads = [max(0.0001, r * scale) for r in base_shoulder_rads]
-        c_shoulders = _rounded_polygon(verts, rads)
-        return c_head, c_shoulders
-
-    vanish_x, vanish_y = -8.6, 8.6
-    spawn_x, spawn_y = 8.6, 8.6
-
-    frames = []
-    for f in range(frames_count):
-        # Outer scale (1.0 -> 0.97 -> 1.0 over t=0..16..34) combined with
-        # ring contraction (1.0 -> 0.88 -> 1.0 over t=0..10..33), matching TabContacts.
-        if f <= 16:
-            layer_s = ease_seg(f, 0, 1.0, 16, 0.97, 0.15, 0.0, 0.3, 1.0)
-        else:
-            layer_s = ease_seg(f, 16, 0.97, 34, 1.0, 0.167, 0.0, 0.2, 1.0)
-        if f <= 10:
-            ring_mul = ease_seg(f, 0, 1.0, 10, 0.88, 0.15, 0.0, 0.3, 1.0)
-        else:
-            ring_mul = ease_seg(f, 10, 0.88, 33, 1.0, 0.167, 0.0, 0.2, 1.0)
-
-        rr = 20.5 * ring_mul * layer_s
-        safe_r = max(12.0, rr - 3.6)
-        c_ring = _cubic_circle(26.0, 26.0, rr, rr)
-
-        # Outgoing contact scales 1.0 -> 0 while retreating toward bottom-left (t=0..16).
-        u_out = ease_seg(f, 0, 0.0, 16, 1.0, 0.15, 0.0, 0.7, 1.0)
-        out_scale = max(0.0001, (1.0 - u_out) * layer_s)
-        out_head, out_sh = person_contours(
-            vanish_x * u_out,
-            vanish_y * u_out,
-            out_scale,
-            safe_r,
-        )
-
-        # Incoming contact slides from bottom-right to center while growing 0 -> 1.0 (t=10..33).
-        u_in = ease_seg(f, 10, 0.0, 33, 1.0, 0.2, 0.0, 0.2, 1.0)
-        in_scale = max(0.0001, u_in * layer_s)
-        in_head, in_sh = person_contours(
-            spawn_x * (1.0 - u_in),
-            spawn_y * (1.0 - u_in),
-            in_scale,
-            safe_r,
-        )
-
-        frames.append({
-            'opacity': 1.0,
-            'width': 0.0,
-            'contours': [c_ring, out_head, out_sh, in_head, in_sh],
-        })
-
-    return {
-        'version': 1,
-        'canvas': [52, 52],
-        'duration': (frames_count - 1) / 60.0,
-        'sourceSHA256': hashlib.sha256(b'iPadn-original-tab-account-v5').hexdigest(),
-        'sourceCommit': 'iPadn-original',
-        'tracks': [
-            {'name': 'account', 'stroke': False, 'evenOdd': True, 'lineCap': 1, 'lineJoin': 1, 'frames': frames},
-        ],
-    }
 
 
 def main():
@@ -621,7 +501,6 @@ def main():
         ('tab_search.json', compile_tab_search),
         ('tab_downloads.json', compile_tab_downloads),
         ('tab_purchased.json', compile_tab_purchased),
-        ('tab_account.json', compile_tab_account),
     ]
     for target, build in generators:
         asset = build()

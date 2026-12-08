@@ -47,6 +47,7 @@ private struct AccountsListContent: View {
     @State private var avatarLoadTask: Task<Void, Never>?
     @State private var nameOrder: AccountNameOrder
     @AppStorage("accounts.listExpanded") private var accountsExpanded = false
+    @StateObject private var icons = AppIconService()
 
     init(store: ToolStore) {
         self.store = store
@@ -56,6 +57,15 @@ private struct AccountsListContent: View {
     private var otherAccounts: [AppleAccount] {
         guard let activeID = apple.activeID else { return apple.accounts }
         return apple.accounts.filter { $0.id != activeID }
+    /// The appearance the home screen icon has: fixed by the icon theme, or the
+    /// system's (not iPadn's own appearance setting) when following the system.
+    private var iconScheme: ColorScheme {
+        switch icons.theme {
+        case .light: return .light
+        case .dark: return .dark
+        case .automatic: return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        }
+    }
     }
 
     private var nameOrderBinding: Binding<AccountNameOrder> {
@@ -73,7 +83,7 @@ private struct AccountsListContent: View {
     var body: some View {
         List {
             Section {
-                PageHeader(title: "账号")
+                PageHeader(title: "设置")
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
             }
@@ -81,7 +91,6 @@ private struct AccountsListContent: View {
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
             Section {
                 if let account = apple.active {
-                    let hasOthers = !otherAccounts.isEmpty
                     HStack(spacing: 14) {
                         // Keep `AccountAvatar` outside `Menu`'s label with `isEnabled = true` so
                         // `.revealDelete`'s disabled state never dims/masks the avatar while swiping.
@@ -102,28 +111,24 @@ private struct AccountsListContent: View {
                         }
                         .frame(width: 60, height: 60)
 
-                        if hasOthers {
-                            Button {
-                                UX.feedback()
-                                withAnimation(UX.motion(reduceMotion)) {
-                                    accountsExpanded.toggle()
-                                }
-                            } label: {
+                        Button {
+                            UX.feedback()
+                            withAnimation(UX.motion(reduceMotion)) {
+                                accountsExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
                                 ActiveAccountHeaderDetails(account: account, nameOrder: nameOrder)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
+                                Image(systemName: accountsExpanded ? "chevron.down" : "chevron.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
                             }
-                            .buttonStyle(AccountRowButtonStyle())
-                            .accessibilityIdentifier("account." + account.id)
-                            .accessibilityHint(AppText.text("当前下载账号，点按展开或收起其他账号，侧滑移除"))
-                        } else {
-                            ActiveAccountHeaderDetails(account: account, nameOrder: nameOrder)
-                                .environment(\.isEnabled, true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("account." + account.id)
-                                .accessibilityHint(AppText.text("当前下载账号，侧滑移除"))
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(AccountRowButtonStyle())
+                        .accessibilityIdentifier("account." + account.id)
+                        .accessibilityHint(AppText.text("当前下载账号，点按展开或收起，侧滑移除"))
                     }
                     .padding(.vertical, 6)
                     .revealDelete(id: "account." + account.id, enabled: true,
@@ -133,45 +138,17 @@ private struct AccountsListContent: View {
                         accountCustomizationMenu(for: account)
                     }
 
-                    if hasOthers {
-                        let reauthCount = otherAccounts.filter(\.needsReauthentication).count
-                        Button {
-                            UX.feedback()
-                            withAnimation(UX.motion(reduceMotion)) {
-                                accountsExpanded.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Label("切换其他账号", systemImage: "person.2")
-                                    .foregroundStyle(.primary)
-                                Spacer(minLength: 8)
-                                if reauthCount > 0 {
-                                    Circle()
-                                        .fill(Color.orange)
-                                        .frame(width: 7, height: 7)
-                                        .accessibilityHidden(true)
-                                }
-                                Text("\(otherAccounts.count)")
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: accountsExpanded ? "chevron.down" : "chevron.forward")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .contentShape(Rectangle())
+                    if accountsExpanded {
+                        ForEach(Array(otherAccounts.reversed())) { account in
+                            accountListRow(account, isFirst: false)
                         }
-                        .buttonStyle(AccountRowButtonStyle())
-                        .accessibilityIdentifier("accounts.toggle-others")
-                        .accessibilityValue(accountsExpanded ? AppText.text("已展开") : AppText.text("已收起"))
-
-                        if accountsExpanded {
-                            ForEach(otherAccounts) { account in
-                                accountListRow(account, isFirst: false)
+                        NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
+                        Button("退出登录", role: .destructive) { signingOut = true }
+                            .actionConfirmation(isPresented: $signingOut, title: "退出当前账号？", message: "账号仍会保留，可随时切换回来。", confirmTitle: "退出登录") {
+                                apple.select(nil)
                             }
-                        }
                     }
 
-                    NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
                 } else {
                     NavigationLink(value: AccountRoute.login) {
                         HStack(spacing: 14) {
@@ -186,10 +163,10 @@ private struct AccountsListContent: View {
             } footer: {
                 if apple.active != nil {
                     Text(otherAccounts.contains(where: \.needsReauthentication)
-                         ? "点按头像可自定义头像或调整姓名顺序；展开列表可一键切换账号，带「重新登录」标记的账号需补全凭据，侧滑可移除。"
+                         ? "点按头像可自定义头像或调整姓名顺序；点按账号可展开或收起，展开后点按账号可一键切换，带「重新登录」标记的账号需补全凭据，侧滑可移除。"
                          : !otherAccounts.isEmpty
-                             ? "点按头像可自定义头像或调整姓名顺序；点按账号可展开或收起其他账号并一键切换，侧滑可移除。"
-                             : "点按头像可自定义头像或调整姓名顺序；侧滑账号可移除。")
+                             ? "点按头像可自定义头像或调整姓名顺序；点按账号可展开或收起，展开后点按账号可一键切换，侧滑可移除。"
+                             : "点按头像可自定义头像或调整姓名顺序；点按账号可展开添加账号或退出登录，侧滑可移除。")
                 }
             }
             if apple.active == nil && !apple.accounts.isEmpty {
@@ -218,8 +195,8 @@ private struct AccountsListContent: View {
                         .accessibilityIdentifier("accounts.toggle-others")
                     }
                     if apple.accounts.count <= 3 || accountsExpanded {
-                        ForEach(apple.accounts) { account in
-                            accountListRow(account, isFirst: account.id == apple.accounts.first?.id)
+                        ForEach(Array(apple.accounts.reversed())) { account in
+                            accountListRow(account, isFirst: account.id == apple.accounts.last?.id)
                         }
                     }
                     NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
@@ -238,20 +215,62 @@ private struct AccountsListContent: View {
                 }
                 NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane") }
                     .accessibilityIdentifier("account.testflight")
-                NavigationLink(value: AccountRoute.settings(.root)) {
-                    AccountSettingsRow(store: store)
-                }
-                .accessibilityIdentifier("accounts.settings")
+                NavigationLink(value: AccountRoute.settings(.downloads)) { Label("下载", systemImage: "arrow.down.circle") }
+                    .accessibilityIdentifier("settings.page.downloads")
+                NavigationLink(value: AccountRoute.settings(.notifications)) { Label("通知", systemImage: "bell.badge") }
+                    .accessibilityIdentifier("settings.page.notifications")
+                NavigationLink(value: AccountRoute.settings(.follow)) { Label("关注", systemImage: "bell") }
+                    .accessibilityIdentifier("settings.page.follow")
+                NavigationLink(value: AccountRoute.settings(.appearance)) { Label("外观与图标", systemImage: "paintbrush") }
+                    .accessibilityIdentifier("settings.page.appearance")
+                NavigationLink(value: AccountRoute.settings(.lock)) { Label("应用锁", systemImage: "lock") }
+                    .accessibilityIdentifier("settings.page.lock")
+                NavigationLink(value: AccountRoute.settings(.sources)) { Label("历史版本来源", systemImage: "clock.arrow.circlepath") }
+                    .accessibilityIdentifier("settings.page.sources")
+                NavigationLink(value: AccountRoute.installation) { Label("安装设置", systemImage: "arrow.down.app") }
+                    .accessibilityIdentifier("settings.installation")
+                NavigationLink(value: AccountRoute.settings(.maintenance)) { Label("备份与维护", systemImage: "wrench.and.screwdriver") }
+                    .accessibilityIdentifier("settings.page.maintenance")
             }
-            if apple.active != nil {
-                Section {
-                    Button("退出登录", role: .destructive) { signingOut = true }
-                        .frame(maxWidth: .infinity)
-                        .actionConfirmation(isPresented: $signingOut, title: "退出当前账号？", message: "账号仍会保留，可随时切换回来。", confirmTitle: "退出登录") {
-                            apple.select(nil)
+            Section {
+                Toggle("专业模式", isOn: $store.settings.proMode)
+                    .accessibilityIdentifier("settings.pro-mode")
+                if store.settings.proMode {
+                    NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
+                        .accessibilityIdentifier("settings.credentials")
+                }
+            } footer: {
+                Text(store.settings.proMode
+                     ? "可以在下载任务详情中浏览安装包内容、查看账号令牌和设备标识，并在「应用包」页对 IPA 发起 FairPlay 解密与导出。"
+                     : "打开后可以浏览安装包内容、查看账号令牌、修改设备标识，并启用「应用包」解密功能。")
+            }
+            Section {
+                HStack(alignment: .center, spacing: 14) {
+                    Image("FlatBrandMark").resizable().scaledToFit().frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 52 * UX.iconCorner, style: .continuous))
+                        .environment(\.colorScheme, iconScheme)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(verbatim: "iPadn").font(.headline)
+                            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
+                        Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
             }
+            Section {
+                Text(verbatim: "iPadn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .listRowBackground(Color.clear)
+            }
+            .listRowSeparator(.hidden)
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .onReceive(store.$settings.map(\.accountNameOrder).removeDuplicates()) { updated in
@@ -312,7 +331,7 @@ private struct AccountsListContent: View {
             }
         }
         .onDisappear { cancelAvatarLoad() }
-        .toolPage().rootTabBar("账号", headerScrolledAway: headerAway)
+        .toolPage().rootTabBar("设置", headerScrolledAway: headerAway)
         .actionConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), title: "移除账号？", message: removalMessage, confirmTitle: "移除账号") {
             guard let id = deleting?.id else { return }
             Task {
@@ -564,25 +583,6 @@ private struct AccountRowButtonStyle: ButtonStyle {
             .opacity(enabled || suppressesPress ? 1 : 0.4)
             .scaleEffect(pressed && !reduceMotion ? 0.988 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: pressed ? 0.08 : 0.16), value: pressed)
-    }
-}
-
-private struct AccountSettingsRow: View {
-    @ObservedObject var store: ToolStore
-
-    var body: some View {
-        HStack {
-            Label("设置", systemImage: "gearshape")
-            if let update = store.appUpdate {
-                Spacer()
-                Text("可更新 v\(update.version)")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(UX.onAccent)
-                    .background(UX.tint, in: Capsule())
-            }
-        }
     }
 }
 

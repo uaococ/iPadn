@@ -95,8 +95,8 @@ struct AppRow<Accessory: View>: View {
     var badge: (text: LocalizedStringKey, tint: Color)? = nil
     @ViewBuilder var accessory: () -> Accessory
     var body: some View {
-        HStack(spacing: 14) {
-            AppIcon(url: app.iconURL, size: 64)
+        HStack(spacing: 12) {
+            AppIcon(url: app.iconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name.isEmpty ? app.bundleID : app.name).font(.body.weight(.medium)).lineLimit(2)
                 // The category gets its own line so a long name in another
@@ -299,7 +299,7 @@ struct RootView: View {
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
     private let packagesDestination = Destination(id: .packages, title: "应用包", symbol: "shippingbox.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
-    private let accountsDestination = Destination(id: .accounts, title: "账号", symbol: "person.crop.circle.fill", kind: .tabAccount)
+    private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape.fill", kind: .tabAccount)
 
     /// 应用包 sits between 下载 and 已购, and only exists while 专业模式 is on.
     private var destinations: [Destination] {
@@ -370,7 +370,6 @@ struct RootView: View {
                         .tag(TabID.purchased)
                     pageStack(.accounts)
                         .tabItem { tabLabel(accountsDestination) }
-                        .badge(store.appUpdate != nil ? 1 : 0)
                         .tag(TabID.accounts)
                 }
                 .toolbarBackground(.visible, for: .tabBar)
@@ -564,7 +563,6 @@ struct RootView: View {
             Tab(accountsDestination.title, systemImage: accountsDestination.symbol, value: TabID.accounts) {
                 pageStack(.accounts)
             }
-            .badge(store.appUpdate != nil ? 1 : 0)
         }
         .tabViewStyle(.sidebarAdaptable)
         .environment(\.iPadTopBarActive, false)
@@ -578,7 +576,7 @@ struct RootView: View {
                 Section {
                     ForEach(destinations, id: \.id) { item in
                         Label(item.title, systemImage: item.symbol)
-                            .badge(item.id == .downloads ? downloadsBadge : (item.id == .accounts && store.appUpdate != nil ? 1 : 0))
+                            .badge(item.id == .downloads ? downloadsBadge : 0)
                             .tag(item.id)
                     }
                 }
@@ -702,7 +700,7 @@ struct IPadTopTabBarStrip: View {
         }
         list.append(contentsOf: [
             Item(id: .purchased, title: "已购"),
-            Item(id: .accounts, title: "账号")
+            Item(id: .accounts, title: "设置")
         ])
         return list
     }
@@ -726,7 +724,6 @@ struct IPadTopTabBarStrip: View {
             ForEach(items) { item in
                 let isSelected = item.id == activeTab
                 let badgeCount = item.id == .downloads ? downloadsBadge : 0
-                let showsUpdateDot = item.id == .accounts && store.appUpdate != nil
                 Button {
                     if item.id != activeTab {
                         store.selectTab(item.id)
@@ -745,10 +742,6 @@ struct IPadTopTabBarStrip: View {
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
                                 .background(Color.red, in: Capsule())
-                        } else if showsUpdateDot {
-                            Circle()
-                                .fill(UX.tint)
-                                .frame(width: 6, height: 6)
                         }
                     }
                     .padding(.horizontal, horizontalInset)

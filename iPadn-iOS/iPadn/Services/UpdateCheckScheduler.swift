@@ -28,12 +28,6 @@ enum UpdateCheckScheduler {
                             if !Task.isCancelled { store.notifyNewUpdates() }
                         }
                     }
-                    if store.settings.appUpdateCheck {
-                        group.addTask { @MainActor in
-                            await store.checkAppUpdate(force: true)
-                            if !Task.isCancelled { store.notifyAppUpdate() }
-                        }
-                    }
                 }
                 task.setTaskCompleted(success: !Task.isCancelled)
             }

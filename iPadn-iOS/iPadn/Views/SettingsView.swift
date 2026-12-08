@@ -60,35 +60,9 @@ struct SettingsView: View {
     @State private var restoreDeviceIdentity = true
     @State private var clearCache = false
     @State private var backupPresentationTask: Task<Void, Never>?
-    /// The appearance the home screen icon has: fixed by the icon theme, or the
-    /// system's (not iPadn's own appearance setting) when following the system.
-    private var iconScheme: ColorScheme {
-        switch icons.theme {
-        case .light: return .light
-        case .dark: return .dark
-        case .automatic: return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
-        }
-    }
-    private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
-        NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
-            .accessibilityIdentifier(identifier)
-    }
     var body: some View {
         ScrollViewReader { reader in
         Form {
-            if page == .root {
-            Section {
-                pageLink(.downloads, "arrow.down.circle", "settings.page.downloads")
-                pageLink(.notifications, "bell.badge", "settings.page.notifications")
-                pageLink(.follow, "bell", "settings.page.follow")
-                pageLink(.appearance, "paintbrush", "settings.page.appearance")
-                pageLink(.lock, "lock", "settings.page.lock")
-                pageLink(.sources, "clock.arrow.circlepath", "settings.page.sources")
-                NavigationLink(value: AccountRoute.installation) { Label("安装设置", systemImage: "arrow.down.app") }
-                    .accessibilityIdentifier("settings.installation")
-                pageLink(.maintenance, "wrench.and.screwdriver", "settings.page.maintenance")
-            }
-            }
             if page == .notifications {
             Section {
                 Toggle("下载完成与失败通知", isOn: $store.settings.notifications)
@@ -106,11 +80,6 @@ struct SettingsView: View {
                         if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
                     }
                     .accessibilityIdentifier("settings.notifications.watch")
-                Toggle("iPadn 新版本通知", isOn: $store.settings.appUpdateNotifications)
-                    .compatibleOnChange(of: store.settings.appUpdateNotifications) { on in
-                        if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
-                    }
-                    .accessibilityIdentifier("settings.notifications.app-update")
             } header: {
                 Text("通知类别")
             } footer: {
@@ -261,33 +230,6 @@ struct SettingsView: View {
                 }
             }
             Section {
-                ForEach(AppIconService.Choice.allCases) { choice in
-                    Button {
-                        Task {
-                            do { try await icons.select(choice) }
-                            catch { iconIssue = error.localizedDescription }
-                        }
-                    } label: {
-                        HStack(spacing: 14) {
-                            // The preview shows the chosen theme (or the current one when following the system).
-                            Image(choice.preview).resizable().scaledToFit().frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
-                                .environment(\.colorScheme, iconScheme)
-                            Text(choice.title).foregroundStyle(.primary)
-                            Spacer()
-                            if icons.changing && choice != icons.selected { ProgressView() }
-                            else if icons.awaitingSystem?.style == choice {
-                                Image(systemName: "clock").foregroundStyle(.secondary)
-                                    .accessibilityLabel("等待系统同步")
-                            }
-                            else if icons.selected == choice { Image(systemName: "checkmark").foregroundStyle(.primary) }
-                        }.frame(minHeight: 54).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(icons.changing || !icons.supported)
-                        .accessibilityIdentifier("settings.icon." + choice.rawValue)
-                        .accessibilityAddTraits(icons.selected == choice ? .isSelected : [])
-                        .accessibilityRemoveTraits(icons.selected == choice ? [] : .isSelected)
-                        .accessibilityValue(icons.selected == choice ? "已选中" : "未选中")
-                }
                 Picker("图标主题", selection: Binding(get: { icons.theme }, set: { theme in
                     Task {
                         do { try await icons.select(theme: theme) }
@@ -298,14 +240,12 @@ struct SettingsView: View {
                 }
                 .disabled(icons.changing || !icons.supported)
                 .accessibilityIdentifier("settings.icon.theme")
-            } header: { Text("应用图标") } footer: {
+            } footer: {
                 if let status = icons.statusHint {
                     Text(status)
                         .accessibilityIdentifier("settings.icon.status")
                 } else if !icons.supported {
                     Text("当前设备不支持更换图标。")
-                } else {
-                    Text("默认使用深色图标。「跟随系统」会随主屏幕的浅色、深色和着色外观切换（iOS 18 及更新版本），也可以固定使用浅色图标。")
                 }
             }
             TranslationSettingsSections()
@@ -354,20 +294,6 @@ struct SettingsView: View {
                 Text("缓存仅在本次运行期间保留。")
             }
             }
-            if page == .root {
-            Section {
-                Toggle("专业模式", isOn: $store.settings.proMode)
-                    .accessibilityIdentifier("settings.pro-mode")
-                if store.settings.proMode {
-                    NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
-                        .accessibilityIdentifier("settings.credentials")
-                }
-            } footer: {
-                Text(store.settings.proMode
-                     ? "可以在下载任务详情中浏览安装包内容、查看账号令牌和设备标识，并在「应用包」页对 IPA 发起 FairPlay 解密与导出。"
-                     : "打开后可以浏览安装包内容、查看账号令牌、修改设备标识，并启用「应用包」解密功能。")
-            }
-            }
             if page == .maintenance {
             Section {
                 Button {
@@ -406,65 +332,6 @@ struct SettingsView: View {
                 Button("复制诊断信息") { store.copyDiagnostics(); UX.feedback() }
                     .accessibilityIdentifier("settings.copy-diagnostics")
                 Button("恢复默认设置", role: .destructive) { resetSettings = true }
-            }
-            }
-            if page == .root {
-            Section {
-                // One compact row: the icon as chosen in 应用图标 (in the appearance
-                // it currently shows), with the name, version and description beside it.
-                HStack(alignment: .center, spacing: 14) {
-                    Image(icons.selected.preview).resizable().scaledToFit().frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 52 * UX.iconCorner, style: .continuous))
-                        .environment(\.colorScheme, iconScheme)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: "iPadn").font(.headline)
-                            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 2)
-                .accessibilityElement(children: .combine)
-                if let update = store.appUpdate {
-                    NavigationLink(value: AccountRoute.appUpdate) {
-                        Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
-                            .foregroundStyle(.tint).fontWeight(.semibold)
-                    }
-                    .accessibilityIdentifier("settings.app-update")
-                }
-                Button {
-                    Task {
-                        let reached = await store.checkAppUpdate(force: true)
-                        if !reached { store.errorMessage = AppText.text("暂时无法检查更新，请稍后重试。") }
-                        else if store.appUpdate != nil { store.accountNav.push(.appUpdate) }
-                        else { store.infoMessage = AppText.text("已是最新版本") }
-                    }
-                } label: {
-                    HStack {
-                        Text("检查更新")
-                        Spacer()
-                        if store.appUpdateChecking { ProgressView() }
-                    }
-                }
-                .disabled(store.appUpdateChecking)
-                Toggle("自动检查更新", isOn: $store.settings.appUpdateCheck)
-                    .compatibleOnChange(of: store.settings.appUpdateCheck) { on in
-                        if on {
-                            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-                            Task { await store.checkAppUpdate() }
-                        }
-                    }
-                Link("前往爱发电获取更新与源码", destination: SupportLinks.afdian)
-            }
-            Section {
-                NavigationLink(value: AccountRoute.support) { SupportRow() }
-                    .accessibilityIdentifier("settings.support")
-                Link(destination: SupportLinks.telegram) { TelegramChannelRow() }
-                    .accessibilityIdentifier("settings.telegram")
             }
             }
         }

@@ -137,9 +137,9 @@ struct AppLockScreen: View {
     @ObservedObject var lock: AppLock
     @Environment(\.colorScheme) private var colorScheme
     @State private var shown = false
-    /// The icon the Home Screen shows: its style, and its light or dark look.
+    /// The icon the Home Screen shows: its light or dark look.
     private let icon = AppIconService().current
-    private var brand: String { icon.style.preview }
+    private var brand: String { "FlatBrandMark" }
     private var iconScheme: ColorScheme {
         switch icon.theme {
         case .light: return .light

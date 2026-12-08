@@ -93,10 +93,23 @@ jobs:
           swiftc iPadn/Views/DiagnosticRedactor.swift iPadn/Views/PackageOutputPolicy.swift ../tools/tests/fairplay_redaction_checks.swift -o build/fp_redact_check
           ./build/fp_redact_check
 
+      - name: Compute build version
+        id: version
+        run: |
+          # SideStore-style build version: 2.4.0-YYYYMMDD.<run_number>+<short commit>.
+          # The 2.4.0 prefix never changes; the UTC date, run number and commit
+          # make each build unique.
+          BUILD_DATE=$(date -u +%Y%m%d)
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          BUILD_VERSION="2.4.0-${BUILD_DATE}.${{ github.run_number }}+${SHORT_SHA}"
+          echo "version=${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Build version: ${BUILD_VERSION}"
+
       - name: Build unsigned device IPA
         env:
           IPADN_REQUIRE_MACPKG: '1'
           IPADN_REQUIRE_NATIVE: '1'
+          IPADN_MARKETING_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -o pipefail
           bash scripts/build_unsigned_ipa.sh 2>&1 | tee build/build.log
@@ -305,7 +318,7 @@ jobs:
           assert not info['signed'] and verification['passed'], 'Invalid unsigned IPA'
           assert tests['passedTests'] > 0 and tests['failedTests'] == 0, 'Tests did not pass'
           version = info['version']
-          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), 'Invalid release version'
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]{8}\.[0-9]+\+[0-9a-f]+)?', version), 'Invalid release version'
           if os.environ['RELEASE_REF'].startswith('refs/tags/'):
               assert os.environ['RELEASE_REF'] == 'refs/tags/v' + version, 'Release tag/version mismatch'
           assert verification['version'] == version and verification['build'] == info['build']

@@ -39,8 +39,8 @@ def render(name,index=-1,size=180,dark=False):
         image=Image.alpha_composite(image,layer)
     return image.resize((size,size),Image.Resampling.LANCZOS)
 
-names=['tab_search','tab_downloads','tab_packages','tab_purchased','tab_account']
-strip=Image.new('RGBA',(5*180,360),'white')
+names=['tab_search','tab_downloads','tab_packages','tab_purchased']
+strip=Image.new('RGBA',(4*180,360),'white')
 for y,dark in [(0,False),(180,True)]:
     for i,name in enumerate(names):strip.paste(render(name,dark=dark),(i*180,y))
 strip.save(OUT/'carton-icons.png')

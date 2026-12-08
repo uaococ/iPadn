@@ -816,15 +816,15 @@ struct DownloadsView: View {
         let metaText = [item.versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 TFAppIconView(
                     fileURL: item.iconURL,
                     colors: item.iconColors,
                     appName: item.displayName,
-                    size: 64,
+                    size: 54,
                     revision: tfModel.iconRevisions[item.id] ?? 0
                 )
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: item.displayName)
                         .font(.body.weight(.medium))
                         .lineLimit(2)
@@ -1044,15 +1044,15 @@ struct DownloadsView: View {
         let versionText = hasSiblingVersion ? item.versionBuildLabel : item.compactVersionLabel
         let metaText = [versionText, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
 
-        let heading = HStack(spacing: 14) {
+        let heading = HStack(spacing: 12) {
             TFAppIconView(
                 fileURL: item.iconURL,
                 colors: item.iconColors,
                 appName: item.displayName,
-                size: 64,
+                size: 54,
                 revision: tfModel.iconRevisions[item.appID] ?? 0
             )
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: item.displayName)
                     .font(.body.weight(.medium))
                     .lineLimit(2)
@@ -1477,9 +1477,9 @@ struct DownloadTaskRow: View {
         let displayedApp = self.displayedApp
         let versionText = job.conciseVersionLabel
         let sizeText = displayedApp.size > 0 ? displayedApp.size.byteLabel : ""
-        return HStack(alignment: .center, spacing: 14) {
-            AppIcon(url: displayedApp.iconURL, size: 64)
-            VStack(alignment: .leading, spacing: 4) {
+        return HStack(alignment: .center, spacing: 12) {
+            AppIcon(url: displayedApp.iconURL, size: 54)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(displayedApp.name).font(.body.weight(.medium)).lineLimit(2)
                 HStack(spacing: 6) {
                     platformIcon
