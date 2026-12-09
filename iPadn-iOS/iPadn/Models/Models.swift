@@ -139,7 +139,7 @@ struct AppVersion: Codable, Identifiable, Hashable, Sendable {
 /// apart from "this account doesn't own the app".
 struct VersionListUnavailableError: LocalizedError {
     var errorDescription: String? {
-        AppText.text("暂时无法获取历史版本，可打开「从 Apple 获取完整版本列表」或手动输入版本 ID")
+        AppText.text("暂时无法获取历史版本，可手动输入版本 ID")
     }
 }
 
