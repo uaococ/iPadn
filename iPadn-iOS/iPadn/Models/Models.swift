@@ -778,7 +778,7 @@ enum VersionOrder {
 }
 
 enum DownloadFilter: String, CaseIterable, Identifiable {
-    case all = "全部", active = "进行中", paused = "已暂停", completed = "已完成", failed = "失败", testFlight = "TestFlight"
+    case all = "全部", active = "进行中", paused = "已暂停", completed = "已完成", failed = "失败"
     var id: String { rawValue }
     /// Shown in menus and row headers; `rawValue` also tags the row identifiers.
     var title: String {
@@ -788,7 +788,6 @@ enum DownloadFilter: String, CaseIterable, Identifiable {
         case .paused: return AppText.text("已暂停")
         case .completed: return AppText.text("已完成")
         case .failed: return AppText.text("失败")
-        case .testFlight: return "TestFlight"
         }
     }
     var symbol: String {
@@ -798,7 +797,6 @@ enum DownloadFilter: String, CaseIterable, Identifiable {
         case .paused: return "pause.circle"
         case .completed: return "checkmark.circle"
         case .failed: return "exclamationmark.circle"
-        case .testFlight: return "airplane"
         }
     }
     func includes(_ status: DownloadStatus) -> Bool {
@@ -808,19 +806,6 @@ enum DownloadFilter: String, CaseIterable, Identifiable {
         case .paused: return status == .paused
         case .completed: return status == .completed
         case .failed: return status == .failed
-        case .testFlight: return false
-        }
-    }
-    var includesTestFlight: Bool {
-        self == .all || self == .completed || self == .testFlight
-    }
-    func includesActiveTestFlight(isBusy: Bool, isPaused: Bool = false, isFailed: Bool) -> Bool {
-        switch self {
-        case .all, .testFlight: return isBusy || isPaused || isFailed
-        case .active: return isBusy
-        case .paused: return isPaused
-        case .failed: return isFailed
-        case .completed: return false
         }
     }
 }
