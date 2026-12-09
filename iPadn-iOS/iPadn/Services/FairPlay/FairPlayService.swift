@@ -56,8 +56,6 @@ final class FairPlayService: ObservableObject {
 
     var isRunning: Bool { phase == .running }
 
-    var canExport: Bool { resultURL != nil && phase != .running }
-
     /// Starts a run; ignored while another one is in flight.
     func start(source: URL, displayName: String,
                appName: String? = nil, jobID: UUID? = nil,
