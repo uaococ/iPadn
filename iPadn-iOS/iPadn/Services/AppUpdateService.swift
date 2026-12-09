@@ -2,21 +2,12 @@ import Foundation
 
 /// A published iPadn release on GitHub.
 struct AppRelease: Codable, Equatable {
-    enum Variant: String, CaseIterable, Codable, Identifiable {
-        case standard
-        case lite
-        var id: String { rawValue }
-    }
-
     var version: String
     var notes: String
     var page: URL
     /// Standard unsigned IPA (includes Live Activity / widget extension).
     var package: URL?
     var packageSize: Int64
-    /// Lite unsigned IPA (extension stripped, needs only 1 App ID).
-    var litePackage: URL?
-    var litePackageSize: Int64
     var published: Date?
 
     init(
@@ -25,8 +16,6 @@ struct AppRelease: Codable, Equatable {
         page: URL,
         package: URL?,
         packageSize: Int64,
-        litePackage: URL? = nil,
-        litePackageSize: Int64 = 0,
         published: Date?
     ) {
         self.version = version
@@ -34,13 +23,11 @@ struct AppRelease: Codable, Equatable {
         self.page = page
         self.package = package
         self.packageSize = packageSize
-        self.litePackage = litePackage
-        self.litePackageSize = litePackageSize
         self.published = published
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, notes, page, package, packageSize, litePackage, litePackageSize, published
+        case version, notes, page, package, packageSize, published
     }
 
     init(from decoder: Decoder) throws {
@@ -50,27 +37,14 @@ struct AppRelease: Codable, Equatable {
         page = try c.decode(URL.self, forKey: .page)
         package = try c.decodeIfPresent(URL.self, forKey: .package)
         packageSize = try c.decodeIfPresent(Int64.self, forKey: .packageSize) ?? 0
-        litePackage = try c.decodeIfPresent(URL.self, forKey: .litePackage)
-        litePackageSize = try c.decodeIfPresent(Int64.self, forKey: .litePackageSize) ?? 0
         published = try c.decodeIfPresent(Date.self, forKey: .published)
     }
 
-    var hasBothVariants: Bool { package != nil && litePackage != nil }
-    var hasAnyPackage: Bool { package != nil || litePackage != nil }
+    var hasAnyPackage: Bool { package != nil }
 
-    func url(for variant: Variant) -> URL? {
-        switch variant {
-        case .standard: return package ?? litePackage
-        case .lite: return litePackage ?? package
-        }
-    }
+    var url: URL? { package }
 
-    func size(for variant: Variant) -> Int64 {
-        switch variant {
-        case .standard: return package != nil ? packageSize : litePackageSize
-        case .lite: return litePackage != nil ? litePackageSize : packageSize
-        }
-    }
+    var size: Int64 { packageSize }
 }
 
 enum AppUpdateService {
@@ -79,25 +53,6 @@ enum AppUpdateService {
     static let afdianURL = URL(string: "https://afdian.com/a/mengangs")!
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    }
-
-    /// Detects whether the currently running iPadn bundle embeds the Live Activity extension.
-    static var installedVariant: AppRelease.Variant {
-        if let plugIns = Bundle.main.builtInPlugInsURL,
-           FileManager.default.fileExists(atPath: plugIns.appendingPathComponent("iPadnLiveActivity.appex").path) {
-            return .standard
-        }
-        return .lite
-    }
-
-    /// Preferred default variant for `release` based on the running installation.
-    static func defaultVariant(for release: AppRelease, preferred: AppRelease.Variant = installedVariant) -> AppRelease.Variant {
-        switch preferred {
-        case .standard:
-            return release.package != nil ? .standard : .lite
-        case .lite:
-            return release.litePackage != nil ? .lite : .standard
-        }
     }
 
     /// Lightweight metadata-only manifest on the `updates` branch (no direct IPA links):
@@ -142,11 +97,6 @@ enum AppUpdateService {
         return nil
     }
 
-    private static func isLiteAssetName(_ name: String) -> Bool {
-        let lower = name.lowercased()
-        return lower.contains("-lite.") || lower.contains("-lite-")
-    }
-
     private static func parseISO8601(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
         if let date = try? Date(raw, strategy: .iso8601) { return date }
@@ -183,8 +133,6 @@ enum AppUpdateService {
                 page: page,
                 package: nil,
                 packageSize: 0,
-                litePackage: nil,
-                litePackageSize: 0,
                 published: published
             )
         }
@@ -195,9 +143,9 @@ enum AppUpdateService {
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard version.first?.isNumber == true else { return nil }
         let assets = json["assets"] as? [[String: Any]] ?? []
-        let ipas = assets.filter { ($0["name"] as? String)?.lowercased().hasSuffix(".ipa") == true }
-        let standard = ipas.first { !isLiteAssetName($0["name"] as? String ?? "") }
-        let lite = ipas.first { isLiteAssetName($0["name"] as? String ?? "") }
+        // The standard package is the asset named for this version; any other
+        // IPA in the release is ignored.
+        let standard = assets.first { ($0["name"] as? String) == "iPadn-\(version)-unsigned.ipa" }
         let published = parseISO8601(json["published_at"] as? String)
         return AppRelease(
             version: version,
@@ -205,8 +153,6 @@ enum AppUpdateService {
             page: page,
             package: (standard?["browser_download_url"] as? String).flatMap(URL.init(string:)),
             packageSize: (standard?["size"] as? NSNumber)?.int64Value ?? 0,
-            litePackage: (lite?["browser_download_url"] as? String).flatMap(URL.init(string:)),
-            litePackageSize: (lite?["size"] as? NSNumber)?.int64Value ?? 0,
             published: published
         )
     }
@@ -230,14 +176,13 @@ enum AppUpdateService {
     static var packageFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AppUpdate", isDirectory: true)
     }
-    static func packageFile(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL {
-        let suffix = variant == .lite ? "-lite" : ""
-        return packageFolder.appendingPathComponent("iPadn-\(release.version)\(suffix).ipa")
+    static func packageFile(for release: AppRelease) -> URL {
+        packageFolder.appendingPathComponent("iPadn-\(release.version).ipa")
     }
     /// The release's package if it was downloaded completely before.
-    static func downloadedPackage(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
-        let file = packageFile(for: release, variant: variant)
-        let expected = release.size(for: variant)
+    static func downloadedPackage(for release: AppRelease) -> URL? {
+        let file = packageFile(for: release)
+        let expected = release.size
         guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
               size.int64Value > 0, expected <= 0 || size.int64Value == expected else { return nil }
         return file
@@ -250,10 +195,9 @@ enum AppUpdateService {
     /// Downloads the release's IPA and keeps it in `packageFolder`, pruning older release files.
     static func download(
         _ release: AppRelease,
-        variant: AppRelease.Variant = .standard,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
-        guard let url = release.url(for: variant) else { throw ToolError.message(AppText.text("这个版本没有可下载的安装包")) }
+        guard let url = release.url else { throw ToolError.message(AppText.text("这个版本没有可下载的安装包")) }
         try Task.checkCancellation()
         // Its own folder while downloading; moved into place once complete.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -271,7 +215,7 @@ enum AppUpdateService {
         }
         var kept = packageFolder
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
-        // Remove stale packages from earlier versions while keeping sibling variant of current release.
+        // Remove stale packages from earlier versions.
         let versionPrefix = "iPadn-\(release.version)"
         if let existing = try? FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil) {
             for item in existing where !item.lastPathComponent.hasPrefix(versionPrefix) {
@@ -281,7 +225,7 @@ enum AppUpdateService {
         // A package that can be downloaded again does not belong in device backups.
         var values = URLResourceValues(); values.isExcludedFromBackup = true
         try? kept.setResourceValues(values)
-        let target = packageFile(for: release, variant: variant)
+        let target = packageFile(for: release)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: downloaded, to: target)
         return target
@@ -350,8 +294,8 @@ enum AppUpdateService {
     /// TrollStore installs an IPA from a link through this URL scheme. Without
     /// TrollStore the system Magnifier app answers it, so offer it only when
     /// TrollStore installed iPadn.
-    static func trollStoreURL(for release: AppRelease, variant: AppRelease.Variant = .standard) -> URL? {
-        guard let package = release.url(for: variant)?.absoluteString,
+    static func trollStoreURL(for release: AppRelease) -> URL? {
+        guard let package = release.url?.absoluteString,
               let encoded = package.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
         return URL(string: "apple-magnifier://install?url=" + encoded)
     }
