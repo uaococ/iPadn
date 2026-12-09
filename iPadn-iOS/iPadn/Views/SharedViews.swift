@@ -137,7 +137,6 @@ struct StoreDownloadActionButton: View {
     var idleTitle: String = "获取"
     var filled = false
     var enabled = true
-    var cloudWhenIdle = false
     var insideNavigationLink = false
     var alignment: Alignment = .center
     var idleAccessibilityLabel: String? = nil
@@ -155,7 +154,7 @@ struct StoreDownloadActionButton: View {
             job: job,
             progressState: job.map { downloads.progress(for: $0.id) } ?? StoreActionIdleState.progress,
             autoInstalling: job.flatMap { downloads.autoInstalling?.id == $0.id ? downloads.autoInstalling : nil },
-            idlePhase: cloudWhenIdle ? .cloud(enabled: enabled) : .capsule(title: idleTitle, filled: filled, enabled: enabled),
+            idlePhase: .capsule(title: idleTitle, filled: filled, enabled: enabled),
             idleAccessibilityLabel: idleAccessibilityLabel,
             filled: filled,
             insideNavigationLink: insideNavigationLink,
@@ -777,10 +776,6 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                     StorageView()
                 case .versionSource(let id):
                     VersionSourceRouteDestination(sourceID: id)
-                case .appUpdate:
-                    AppUpdateRouteDestination()
-                case .support:
-                    SupportView()
                 }
             }
             .onAppear { store.accountNav.notePresented(route) }
@@ -825,36 +820,6 @@ private struct VersionSourceRouteDestination: View {
             .compatibleOnChange(of: store.settings.versionSources.map(\.id)) { ids in
                 if !ids.contains(sourceID) { dismiss() }
             }
-    }
-}
-
-private struct AppUpdateRouteDestination: View {
-    @EnvironmentObject private var store: ToolStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var cachedRelease: AppRelease?
-
-    var body: some View {
-        Group {
-            if let release = store.appUpdate ?? cachedRelease {
-                AppUpdateView(release: release)
-            } else {
-                Color.clear
-            }
-        }
-        .onAppear {
-            if let current = store.appUpdate {
-                cachedRelease = current
-            } else if cachedRelease == nil {
-                dismiss()
-            }
-        }
-        .compatibleOnChange(of: store.appUpdate == nil) { isNil in
-            if !isNil, let current = store.appUpdate {
-                cachedRelease = current
-            } else if isNil {
-                dismiss()
-            }
-        }
     }
 }
 
