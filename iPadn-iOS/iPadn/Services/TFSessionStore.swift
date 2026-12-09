@@ -19,13 +19,6 @@ struct StoredTFSession: Codable, Equatable {
     let storeFront: String
     let updatedAt: Date
 
-    var amdm: String? {
-        baseHeaders["X-Apple-AMD-M"]
-    }
-
-    var tfSession: TFSession {
-        TFSession(id: sessionID, dsid: dsid, account: accountID, baseHeaders: baseHeaders)
-    }
 }
 
 /// Persists `TFSession` in Keychain (per DSID) and non-sensitive catalog/detail metadata
@@ -192,11 +185,6 @@ enum TFSessionStore {
         return cacheDirectory().appendingPathComponent("catalog-\(safe).json")
     }
 
-    private static func detailFile(appID: String) -> URL? {
-        guard let safe = safePathComponent(appID) else { return nil }
-        return cacheDirectory().appendingPathComponent("detail-\(safe).json")
-    }
-
     static func saveCatalog(_ apps: [TFBetaApp], dsid: String) {
         guard let file = catalogFile(dsid: dsid), let data = try? JSONEncoder().encode(apps) else { return }
         try? data.write(to: file, options: .atomic)
@@ -213,22 +201,5 @@ enum TFSessionStore {
         return apps
     }
 
-    static func loadCatalog(dsid: String) -> [TFBetaApp] {
-        loadCachedCatalog(dsid: dsid) ?? []
-    }
-
-    static func saveDetail(_ detail: TFAppDetail) {
-        guard let file = detailFile(appID: detail.appID), let data = try? JSONEncoder().encode(detail) else { return }
-        try? data.write(to: file, options: .atomic)
-    }
-
-    static func loadDetail(appID: String) -> TFAppDetail? {
-        guard let file = detailFile(appID: appID),
-              let data = try? Data(contentsOf: file),
-              let detail = try? JSONDecoder().decode(TFAppDetail.self, from: data) else {
-            return nil
-        }
-        return detail
-    }
 }
 #endif
