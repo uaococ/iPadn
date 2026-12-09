@@ -217,10 +217,14 @@ enum IPAInspector {
         let magicBE = (UInt32(data[0]) << 24) | (UInt32(data[1]) << 16)
             | (UInt32(data[2]) << 8) | UInt32(data[3])
 
-        // Thin, little endian (arm64 / armv7).
-        if magicLE == 0xFEEDFACF || magicLE == 0xFEEDFACE {
-            let is64 = magicLE == 0xFEEDFACF
-            let headerSize = is64 ? 32 : 28
+        // Thin, little endian, 64-bit only. A 32-bit slice does not count:
+        // MachOScan and FairPlayVerifier only read 64-bit slices, so a
+        // 32-bit slice must not mark a package encrypted.
+        if magicLE == 0xFEEDFACE {
+            return .notMachO
+        }
+        if magicLE == 0xFEEDFACF {
+            let headerSize = 32
             guard data.count >= headerSize else { return .needMore(headerSize) }
             // mach_header_64: magic, cputype, cpusubtype, filetype, ncmds(16), sizeofcmds(20).
             guard let sizeofcmds = data.le32(20), sizeofcmds <= UInt32(maxLoadCommands - headerSize) else { return nil }
@@ -242,12 +246,19 @@ enum IPAInspector {
             var slices: [FatSlice] = []
             for index in 0..<Int(count) {
                 let base = 8 + index * stride
+                // 64-bit slices only, matching MachOScan and FairPlayVerifier:
+                // a FAT binary whose arm64 slice is plain is plain, even if
+                // its armv7 slice is still encrypted.
+                guard let cputype = data.be32(base), (cputype & 0x0100_0000) != 0 else { continue }
                 let offset64: UInt64? = is64 ? data.be64(base + 8) : data.be32(base + 8).map(UInt64.init)
                 let size64: UInt64? = is64 ? data.be64(base + 16) : data.be32(base + 12).map(UInt64.init)
                 guard let offset64, let size64, size64 > 0, offset64 > 0,
                       offset64 <= UInt64(Int.max / 2), size64 <= UInt64(Int.max / 2) else { return nil }
                 slices.append(FatSlice(offset: Int(offset64), size: Int(size64)))
             }
+            // No 64-bit slice at all: not a binary this check counts,
+            // same as MachOScan skipping the file.
+            guard !slices.isEmpty else { return .notMachO }
             return .fat(slices)
         }
 
