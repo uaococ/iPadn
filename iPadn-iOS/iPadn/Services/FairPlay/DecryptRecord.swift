@@ -121,25 +121,4 @@ struct DecryptRecord: Codable, Identifiable, Sendable {
     var startedAt = Date()
     var finishedAt: Date?
 
-    /// Correlates a download job / imported file with the record even when the
-    /// job id changed (re-import of the same file).
-    var fingerprint: String { "\(sourceName)#\(sourceBytes)" }
-
-    var isTerminal: Bool {
-        switch state {
-        case .running: return false
-        default: return true
-        }
-    }
-
-    var statusText: String {
-        switch state {
-        case .running: return "解密中"
-        case .finished: return "已完成"
-        case .failed: return "失败"
-        case .cancelled: return "已取消"
-        case .interrupted: return "已中断"
-        case .plain: return "无需解密"
-        }
-    }
 }
