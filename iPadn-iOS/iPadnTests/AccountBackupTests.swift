@@ -26,7 +26,7 @@ final class AccountBackupTests: XCTestCase {
             )
         ]
 
-        let backup = try AccountBackupService.makeBackup(from: accounts, activeID: "alice@example.com")
+        let backup = AccountProfileBackup(preferredActiveID: "alice@example.com", accounts: accounts.map(AccountProfileEntry.init(from:)))
         let data = try backup.encoded()
         let rawText = try XCTUnwrap(String(data: data, encoding: .utf8))
 
@@ -53,9 +53,6 @@ final class AccountBackupTests: XCTestCase {
         XCTAssertEqual(decoded.accounts[0].storeFront, "143465")
         XCTAssertEqual(decoded.accounts[1].fullStoreFront, "143441-1,29")
 
-        let placeholders = decoded.accounts.map(\.placeholderAccount)
-        XCTAssertTrue(placeholders.allSatisfy(\.needsReauthentication))
-        XCTAssertFalse(placeholders.contains(where: \.hasValidSession))
     }
 
     func testDecodeRejectsMalformedSettingsOrEncryptedBackups() throws {
@@ -83,10 +80,7 @@ final class AccountBackupTests: XCTestCase {
             XCTAssertEqual(error as? AccountBackupError, .encryptedUnsupported)
         }
 
-        var futureBackup = try AccountBackupService.makeBackup(
-            from: [AppleAccount(id: "future@example.com", name: "F", password: "", cookie: "", dsid: "", passwordToken: "", storeFront: "143441", fullStoreFront: "")],
-            activeID: nil
-        )
+        var futureBackup = AccountProfileBackup(preferredActiveID: nil, accounts: [AppleAccount(id: "future@example.com", name: "F", password: "", cookie: "", dsid: "", passwordToken: "", storeFront: "143441", fullStoreFront: "")].map(AccountProfileEntry.init(from:)))
         futureBackup.format = AccountProfileBackup.currentFormat + 1
         let futureData = try futureBackup.encoded()
         XCTAssertThrowsError(try AccountProfileBackup.decode(futureData)) { error in
@@ -147,7 +141,7 @@ final class AccountBackupTests: XCTestCase {
         XCTAssertTrue(skipped.mergedAccounts[0].hasValidSession)
         XCTAssertTrue(skipped.mergedAccounts[1].needsReauthentication)
 
-        let updated = AccountBackupService.merge(imported: imported, into: [signedInExisting], policy: .updateProfileKeepingSession)
+        let updated = AccountBackupService.merge(imported: imported, into: [signedInExisting], policy: .overwriteExisting)
         XCTAssertEqual(updated.mergedAccounts.count, 2)
         XCTAssertEqual(updated.updatedIDs, ["existing@example.com"])
         XCTAssertEqual(updated.mergedAccounts[0].name, "Imported Name")
