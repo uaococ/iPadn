@@ -108,9 +108,4 @@ public enum SigningCapability {
         return nil
     }
 
-    /// True when this signing profile grants no shared container at all — the AltStore /
-    /// free-account case, which the UI words in plain language instead of an errno.
-    public static var isMissingAppGroup: Bool {
-        state == .unavailable
-    }
 }
