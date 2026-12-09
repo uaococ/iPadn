@@ -1409,9 +1409,6 @@ final class ToolStore: ObservableObject {
         let count: Int
     }
     private var downloadUndoItems: [StagedUndoItem] = []
-    #if canImport(TestFlightKit)
-    private var tfUndoItems: [StagedUndoItem] = []
-    #endif
     private var packageFileUndoItems: [StagedUndoItem] = []
     private var removalUndoStyle: RemovalUndoStyle = .tasks
     private var removalUndoNoticeID: UUID?
@@ -1419,7 +1416,6 @@ final class ToolStore: ObservableObject {
     private func presentRemovalUndoNotice(
         created: Date,
         addedDownloads: [StagedUndoItem] = [],
-        addedTF: [StagedUndoItem] = [],
         addedPackageFiles: [StagedUndoItem] = [],
         style: RemovalUndoStyle = .tasks
     ) {
@@ -1428,18 +1424,12 @@ final class ToolStore: ObservableObject {
             && Date().timeIntervalSince(undoNotice?.created ?? .distantPast) < UndoNotice.duration
         if !reusingBanner {
             downloadUndoItems.removeAll()
-            #if canImport(TestFlightKit)
-            tfUndoItems.removeAll()
-            #endif
             packageFileUndoItems.removeAll()
             removalUndoStyle = style
         } else if removalUndoStyle != style {
             removalUndoStyle = .tasks
         }
         downloadUndoItems.append(contentsOf: addedDownloads)
-        #if canImport(TestFlightKit)
-        tfUndoItems.append(contentsOf: addedTF)
-        #endif
         packageFileUndoItems.append(contentsOf: addedPackageFiles)
 
         let dlTokens = downloadUndoItems.map(\.token)
@@ -1451,18 +1441,8 @@ final class ToolStore: ObservableObject {
         if !pkgTokens.isEmpty {
             packageFileRemovals.extendRemovalUndo(pkgTokens, until: deadline)
         }
-        #if canImport(TestFlightKit)
-        let tfTokens = tfUndoItems.map(\.token)
-        if !tfTokens.isEmpty {
-            TFProductIndex.shared.extendRemovalUndo(tfTokens, until: deadline)
-        }
-        let totalCount = downloadUndoItems.reduce(0) { $0 + $1.count }
-            + tfUndoItems.reduce(0) { $0 + $1.count }
-            + packageFileUndoItems.reduce(0) { $0 + $1.count }
-        #else
         let totalCount = downloadUndoItems.reduce(0) { $0 + $1.count }
             + packageFileUndoItems.reduce(0) { $0 + $1.count }
-        #endif
         guard totalCount > 0 else { return }
 
         let noticeID = reusingBanner ? (undoNotice?.id ?? UUID()) : UUID()
@@ -1485,12 +1465,6 @@ final class ToolStore: ObservableObject {
                         FairPlayPresentation.shared.markFilesChanged()
                     } catch { firstError = firstError ?? error }
                 }
-                #if canImport(TestFlightKit)
-                if !tfTokens.isEmpty {
-                    do { try TFProductIndex.shared.undoRemovalGroup(tfTokens) }
-                    catch { firstError = firstError ?? error }
-                }
-                #endif
                 if !pkgTokens.isEmpty {
                     do { try self.packageFileRemovals.undoRemovalGroup(pkgTokens) }
                     catch { firstError = firstError ?? error }
@@ -1507,117 +1481,6 @@ final class ToolStore: ObservableObject {
         removalUndoNoticeID = notice.id
     }
 
-    #if canImport(TestFlightKit)
-    func removeTFProductWithUndo(_ item: TFProductItem, fromPackages: Bool = false) throws {
-        guard let receipt = try TFProductIndex.shared.removeReversibly(item) else {
-            infoMessage = fromPackages ? AppText.text("已删除 1 个安装包") : AppText.text("已删除 1 项任务与文件")
-            return
-        }
-        presentRemovalUndoNotice(
-            created: receipt.created,
-            addedTF: [StagedUndoItem(token: receipt.token, count: 1)],
-            style: fromPackages ? .packages : .tasks
-        )
-    }
-
-    func removeDownloadsBatchImmediately(jobIDs: Set<UUID>, tfItems: [TFProductItem]) async throws {
-        var removed = 0
-        var firstError: Error?
-        if !jobIDs.isEmpty {
-            do { removed += try await downloads.removeBatch(jobIDs) }
-            catch { firstError = firstError ?? error }
-        }
-        for item in tfItems {
-            await TFProductIndex.shared.deleteAsync(item)
-            removed += 1
-        }
-        if removed > 0 {
-            FairPlayPresentation.shared.markFilesChanged()
-            infoMessage = AppText.text("已删除 \(removed) 项任务与文件")
-        }
-        if let firstError { throw firstError }
-    }
-
-    func removeDownloadsBatchWithUndo(jobIDs: Set<UUID>, tfItems: [TFProductItem]) async throws {
-        var addedDownloads: [StagedUndoItem] = []
-        var addedTF: [StagedUndoItem] = []
-        var latestCreated = Date()
-        var firstError: Error?
-        var nonReversibleCount = 0
-
-        if !jobIDs.isEmpty {
-            do {
-                if let receipt = try await downloads.removeBatchReversibly(jobIDs) {
-                    FairPlayPresentation.shared.markFilesChanged()
-                    addedDownloads.append(StagedUndoItem(token: receipt.token, count: receipt.count))
-                    latestCreated = max(latestCreated, receipt.created)
-                }
-            } catch {
-                firstError = firstError ?? error
-            }
-        }
-        for item in tfItems {
-            do {
-                if let receipt = try TFProductIndex.shared.removeReversibly(item) {
-                    addedTF.append(StagedUndoItem(token: receipt.token, count: 1))
-                    latestCreated = max(latestCreated, receipt.created)
-                } else {
-                    nonReversibleCount += 1
-                }
-            } catch {
-                firstError = firstError ?? error
-            }
-        }
-
-        if !addedDownloads.isEmpty || !addedTF.isEmpty {
-            presentRemovalUndoNotice(created: latestCreated, addedDownloads: addedDownloads, addedTF: addedTF)
-        } else if nonReversibleCount > 0 {
-            infoMessage = AppText.text("已删除 \(nonReversibleCount) 项任务与文件")
-        }
-        if let firstError { throw firstError }
-    }
-
-    func removeTFProductWithUndo(for app: TFBetaApp) {
-        let model = TFHomeModel.shared
-        let bundle = (model.details[app.id]?.bundleID ?? "").isEmpty ? app.bundleID : (model.details[app.id]?.bundleID ?? app.bundleID)
-        let lower = bundle.lowercased()
-        let matched = TFProductIndex.shared.items.first {
-            $0.appID == app.id || (!lower.isEmpty && $0.bundleID.lowercased() == lower)
-        }
-        if let item = matched {
-            do {
-                try removeTFProductWithUndo(item)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            return
-        }
-        if let url = model.productURL(for: app) {
-            let resolvedBundle = !bundle.isEmpty ? bundle : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
-            let synthetic = TFProductItem(
-                appID: app.id,
-                bundleID: resolvedBundle,
-                displayName: model.details[app.id]?.name ?? app.name,
-                shortVersion: model.details[app.id]?.shortVersion ?? app.latestVersion ?? "",
-                buildVersion: model.details[app.id]?.buildVersion ?? "",
-                fileURL: url,
-                fileSize: size,
-                modifiedAt: Date(),
-                iconURL: model.iconFiles[app.id],
-                iconColors: model.iconColors[app.id]
-            )
-            do {
-                try removeTFProductWithUndo(synthetic)
-                return
-            } catch {
-                errorMessage = error.localizedDescription
-                return
-            }
-        }
-        model.deleteLocalProduct(app)
-    }
-    #else
     func removeDownloadsBatchImmediately(jobIDs: Set<UUID>) async throws {
         guard !jobIDs.isEmpty else { return }
         let removed = try await downloads.removeBatch(jobIDs)
@@ -1632,7 +1495,6 @@ final class ToolStore: ObservableObject {
         FairPlayPresentation.shared.markFilesChanged()
         presentRemovalUndoNotice(created: receipt.created, addedDownloads: [StagedUndoItem(token: receipt.token, count: receipt.count)])
     }
-    #endif
     func removeDownloadWithUndo(_ id: UUID, fromPackages: Bool = false) async throws {
         guard let receipt = try await downloads.removeReversibly(id) else { return }
         FairPlayPresentation.shared.markFilesChanged()
@@ -3052,7 +2914,6 @@ final class ToolStore: ObservableObject {
             ownedRefreshTask = nil
             resetDelistedArtworkQueue()
         }
-        let removingDsid = apple.accounts.first(where: { $0.id == id })?.dsid ?? ""
         var next = ownedByAccount; next.removeValue(forKey: id)
         try await saveCache(next, filename: LocalResources.ownedFilename)
         do { try apple.remove(id) }
@@ -3065,10 +2926,6 @@ final class ToolStore: ObservableObject {
         if ownedHistoryState.removeValue(forKey: id) != nil {
             try? await saveCache(ownedHistoryState, filename: LocalResources.ownedHistoryStateFilename)
         }
-        #if canImport(TestFlightKit)
-        TFSessionStore.delete(dsid: removingDsid, email: id)
-        TFSessionStore.prune(keepingAccounts: apple.accounts)
-        #endif
     }
 
     func receiveExternalURL(_ url: URL) {
