@@ -95,7 +95,7 @@ struct SearchView: View {
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
         let downloaded = store.settings.store.platform.supportsIPA
             && store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
-        NavigationLink { AppDetailView(app: app) } label: {
+        return NavigationLink { AppDetailView(app: app) } label: {
             AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
                 StoreDownloadActionButton(
                     app: app,
