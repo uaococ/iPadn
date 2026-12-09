@@ -17,15 +17,9 @@ struct DownloadsView: View {
     @State private var presentedShareURL: URL?
     private enum SelectionItem: Hashable {
         case job(UUID)
-        #if canImport(TestFlightKit)
-        case tf(String)
-        #endif
     }
 
     @State private var pendingDeleteJobs: Set<UUID> = []
-    #if canImport(TestFlightKit)
-    @State private var pendingDeleteTF: [TFProductItem] = []
-    #endif
     @State private var swipingDelete: Set<UUID> = []
     @State private var confirmingDelete = false
     @State private var installing: DownloadJob?
@@ -48,55 +42,8 @@ struct DownloadsView: View {
     @State private var pendingLibrary = false
     @State private var pendingAddLink = false
     @State private var pendingActionError: String?
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfProducts = TFProductIndex.shared
-    @ObservedObject private var tfModel = TFHomeModel.shared
-    @State private var installingTFItem: TFProductItem?
-    @State private var inspectingTFItem: TFProductItem?
-    private var filteredActiveTFItems: [TFActiveDownloadItem] {
-        tfModel.activeDownloads.filter { item in
-            let state = tfModel.rows[item.id] ?? TFRowState()
-            let isBusy = state.isBusy
-            let isPaused = state.stage == .paused
-            let isFailed = state.stage == .failed
-            guard filter.includesActiveTestFlight(isBusy: isBusy, isPaused: isPaused, isFailed: isFailed) else { return false }
-            return term.isEmpty
-                || item.displayName.localizedCaseInsensitiveContains(term)
-                || item.bundleID.localizedCaseInsensitiveContains(term)
-                || item.versionLabel.localizedCaseInsensitiveContains(term)
-                || "TestFlight".localizedCaseInsensitiveContains(term)
-                || "TF".localizedCaseInsensitiveContains(term)
-        }
-    }
-    private var filteredTFItems: [TFProductItem] {
-        guard filter.includesTestFlight else { return [] }
-        let activeBuildKeys: Set<String> = Set(tfModel.activeDownloads.compactMap { active -> String? in
-            let stage = tfModel.rows[active.id]?.stage ?? .idle
-            guard stage == .resolving || stage == .installing || stage == .downloading || stage == .paused || stage == .verifying else { return nil }
-            let p = (active.platform ?? "ios").lowercased()
-            let b = active.buildID ?? ""
-            return "\(active.id)|\(p)|\(b)"
-        })
-        return tfProducts.items.filter { item in
-            let exactKey = "\(item.appID)|\(item.normalizedPlatform)|\(item.buildID)"
-            let wildcardKey = "\(item.appID)|\(item.normalizedPlatform)|"
-            guard !activeBuildKeys.contains(exactKey) && !activeBuildKeys.contains(wildcardKey) else { return false }
-            return term.isEmpty
-                || item.displayName.localizedCaseInsensitiveContains(term)
-                || item.bundleID.localizedCaseInsensitiveContains(term)
-                || item.shortVersion.localizedCaseInsensitiveContains(term)
-                || item.buildVersion.localizedCaseInsensitiveContains(term)
-                || PlatformGlyph.displayName(for: item.clientPlatformKey).localizedCaseInsensitiveContains(term)
-                || "TestFlight".localizedCaseInsensitiveContains(term)
-                || "TF".localizedCaseInsensitiveContains(term)
-        }
-    }
-    private var hasAnyDownloads: Bool { !manager.jobs.isEmpty || !tfProducts.items.isEmpty || !tfModel.activeDownloads.isEmpty }
-    private var pendingDeleteCount: Int { pendingDeleteJobs.count + pendingDeleteTF.count }
-    #else
     private var hasAnyDownloads: Bool { !manager.jobs.isEmpty }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count }
-    #endif
     private var filteredJobs: [DownloadJob] {
         manager.jobs.filter { !swipingDelete.contains($0.id) && filter.includes($0.status) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
     }
@@ -105,18 +52,10 @@ struct DownloadsView: View {
             let blocked = packages.protects(job.id) || job.status == .processing || job.status == .pausing
             return blocked ? nil : .job(job.id)
         }
-        #if canImport(TestFlightKit)
-        items.append(contentsOf: filteredTFItems.compactMap { item in
-            packages.protects(url: item.fileURL) ? nil : .tf(item.id)
-        })
-        #endif
         return items
     }
     private var selectionPruneKey: [String] {
         var keys = filteredJobs.map { "\($0.id.uuidString):\($0.status.rawValue)" }
-        #if canImport(TestFlightKit)
-        keys.append(contentsOf: filteredTFItems.map { "tf:\($0.id)" })
-        #endif
         return keys
     }
     /// The newest finished download of each app with a newer store version.
@@ -138,9 +77,6 @@ struct DownloadsView: View {
         downloadList(visible: visible, updates: updates)
         .task(id: manager.jobs.filter { $0.status == .completed }.map { $0.id.uuidString }.joined()) {
             await manager.loadPackageIcons()
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
             // The rows show each finished file's encryption state, so detect
             // them here too: the detail page used to be the only trigger,
             // which left every row blank on first entry.
@@ -149,24 +85,11 @@ struct DownloadsView: View {
                     await packages.detect(file)
                 }
             }
-            #if canImport(TestFlightKit)
-            for item in filteredTFItems {
-                await packages.detect(item.fileURL)
-            }
-            #endif
             if store.settings.updateNotifications { await store.checkForUpdates() }
             // Automatic starts are coordinated by RootView, including while
             // this tab is not visible. Existing products are never replaced.
         }
-        .onAppear {
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
-        }
         .refreshable {
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
             await store.checkForUpdates(force: true)
         }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
@@ -247,20 +170,10 @@ struct DownloadsView: View {
             }
         }
         .sheet(isPresented: $showingActions, onDismiss: flushPackageNavigation) {
-            #if canImport(TestFlightKit)
-            let tfCanPause = tfModel.activeDownloads.contains {
-                let stage = tfModel.rows[$0.id]?.stage ?? .idle
-                return stage == .resolving || stage == .installing || stage == .downloading
-            }
-            let tfCanResume = tfModel.activeDownloads.contains { tfModel.rows[$0.id]?.stage == .paused }
-            #else
-            let tfCanPause = false
-            let tfCanResume = false
-            #endif
             AddDownloadSheet(
-                hasActiveJobs: manager.jobs.contains { [.running, .queued, .paused].contains($0.status) } || tfCanPause || tfCanResume,
-                canPause: manager.jobs.contains { [.running, .queued].contains($0.status) } || tfCanPause,
-                canResume: manager.jobs.contains { $0.status == .paused } || tfCanResume,
+                hasActiveJobs: manager.jobs.contains { [.running, .queued, .paused].contains($0.status) },
+                canPause: manager.jobs.contains { [.running, .queued].contains($0.status) },
+                canResume: manager.jobs.contains { $0.status == .paused },
                 onImport: { urls in
                     showingActions = false
                     importPicked(urls)
@@ -276,17 +189,11 @@ struct DownloadsView: View {
                 onPauseAll: {
                     showingActions = false
                     manager.pauseAll()
-                    #if canImport(TestFlightKit)
-                    tfModel.pauseAllDownloads()
-                    #endif
                     store.infoMessage = AppText.text("已暂停下载")
                 },
                 onResumeAll: {
                     showingActions = false
                     manager.resumeAll()
-                    #if canImport(TestFlightKit)
-                    tfModel.resumeAllDownloads()
-                    #endif
                 },
                 onError: {
                     pendingActionError = $0
@@ -372,20 +279,12 @@ struct DownloadsView: View {
         .actionConfirmation(isPresented: $confirmingDelete, title: "删除 \(pendingDeleteCount) 项任务？", message: "已下载的安装包也会一并删除。", confirmTitle: "删除任务与文件") {
             let jobIDs = pendingDeleteJobs.filter { !packages.protects($0) }
             pendingDeleteJobs.removeAll()
-            #if canImport(TestFlightKit)
-            let tfItems = pendingDeleteTF.filter { !packages.protects(url: $0.fileURL) }
-            pendingDeleteTF.removeAll()
-            #endif
             withAnimation(UX.motion(reduceMotion)) {
                 selection.removeAll()
                 editing = false
             }
             perform {
-                #if canImport(TestFlightKit)
-                try await store.removeDownloadsBatchImmediately(jobIDs: jobIDs, tfItems: tfItems)
-                #else
                 try await store.removeDownloadsBatchImmediately(jobIDs: jobIDs)
-                #endif
             }
         }
         .sheet(item: $inspectingPackage) { target in
@@ -400,27 +299,9 @@ struct DownloadsView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        #if canImport(TestFlightKit)
-        .sheet(item: $inspectingTFItem, onDismiss: flushPackageNavigation) { item in
-            tfTaskDetailSheet(item)
-        }
-        #endif
         .sheet(item: $installing) { job in
             PackageInstallationView(job: job).sheetNotice().environmentObject(store).environmentObject(manager)
         }
-        #if canImport(TestFlightKit)
-        .sheet(item: $installingTFItem) { item in
-            PackageInstallationView(
-                job: item.makeInstallJob(),
-                packageFileURL: item.fileURL,
-                packageIconURL: item.iconURL,
-                isTestFlight: true
-            )
-            .sheetNotice()
-            .environmentObject(store)
-            .environmentObject(manager)
-        }
-        #endif
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
     }
     /// Row-header count: the active filter, then how many have updates.
@@ -432,38 +313,22 @@ struct DownloadsView: View {
 
     private enum UnifiedDownloadEntry: Identifiable {
         case job(DownloadJob)
-        #if canImport(TestFlightKit)
-        case activeTF(TFActiveDownloadItem)
-        case tfProduct(TFProductItem)
-        #endif
 
         var id: String {
             switch self {
             case .job(let job): return "job:" + job.id.uuidString
-            #if canImport(TestFlightKit)
-            case .activeTF(let item): return "tf-active:" + item.id
-            case .tfProduct(let item): return "tf:" + item.id
-            #endif
             }
         }
 
         var sortDate: Date {
             switch self {
             case .job(let job): return job.createdAt
-            #if canImport(TestFlightKit)
-            case .activeTF(let item): return item.startedAt
-            case .tfProduct(let item): return item.modifiedAt
-            #endif
             }
         }
 
         var isActiveTransfer: Bool {
             switch self {
             case .job(let job): return job.status != .completed && job.status != .failed
-            #if canImport(TestFlightKit)
-            case .activeTF: return true
-            case .tfProduct: return false
-            #endif
             }
         }
     }
@@ -604,10 +469,6 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder private func downloadList(visible: [DownloadJob], updates: [UUID: StoreApp]) -> some View {
-            #if canImport(TestFlightKit)
-            let visibleActiveTF = filteredActiveTFItems
-            let visibleTF = filteredTFItems
-            #endif
             let entries: [UnifiedDownloadEntry] = {
                 var activeItems: [UnifiedDownloadEntry] = []
                 var settledItems: [UnifiedDownloadEntry] = []
@@ -616,14 +477,6 @@ struct DownloadsView: View {
                     if entry.isActiveTransfer { activeItems.append(entry) }
                     else { settledItems.append(entry) }
                 }
-                #if canImport(TestFlightKit)
-                for item in visibleActiveTF {
-                    activeItems.append(.activeTF(item))
-                }
-                for item in visibleTF {
-                    settledItems.append(.tfProduct(item))
-                }
-                #endif
                 activeItems.sort { $0.sortDate > $1.sortDate }
                 settledItems.sort { $0.sortDate > $1.sortDate }
                 return activeItems + settledItems
@@ -774,12 +627,6 @@ struct DownloadsView: View {
                                         }
                                     }
                                 }
-                            #if canImport(TestFlightKit)
-                            case .activeTF(let item):
-                                tfActiveDownloadRow(item)
-                            case .tfProduct(let item):
-                                tfProductRow(item)
-                            #endif
                             }
                         }
                     } header: {
@@ -799,561 +646,6 @@ struct DownloadsView: View {
             }
     }
 
-    #if canImport(TestFlightKit)
-    private func tfActiveDownloadRow(_ item: TFActiveDownloadItem) -> some View {
-        let state = tfModel.rows[item.id] ?? TFRowState()
-        let isFailed = state.stage == .failed
-        let isPaused = state.stage == .paused
-        let isDownloading = state.stage == .downloading
-        let sizeText = state.total > 0 ? state.total.byteLabel : ""
-        let metaText = [item.versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                TFAppIconView(
-                    fileURL: item.iconURL,
-                    colors: item.iconColors,
-                    appName: item.displayName,
-                    size: 54,
-                    revision: tfModel.iconRevisions[item.id] ?? 0
-                )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: item.displayName)
-                        .font(.body.weight(.medium))
-                        .lineLimit(2)
-                    HStack(spacing: 6) {
-                        TestFlightIcon()
-                            .frame(minWidth: 16)
-                        if let badge = item.nonPhonePlatformBadge {
-                            PlatformGlyph(platform: badge, size: 13)
-                                .frame(minWidth: 16)
-                        }
-                        if !metaText.isEmpty {
-                            Text(verbatim: metaText)
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    tfActiveStatusLine(item: item, state: state)
-                        .id(state.stage)
-                        .transition(.statusSwap(reduceMotion: reduceMotion))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if !editing {
-                    tfActiveTrailingControl(item: item, state: state)
-                        .frame(minWidth: 74, minHeight: 44, alignment: .center)
-                }
-            }
-            if (isDownloading || isPaused), state.total > 0 {
-                ProgressView(value: state.fraction)
-                    .tint(isDownloading ? UX.tint : .secondary)
-                    .animation(reduceMotion ? nil : .linear(duration: 0.25), value: state.fraction)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isDownloading)
-                    .transition(.opacity)
-                    .accessibilityLabel("下载进度")
-                    .accessibilityValue("\(Int(state.fraction * 100))%")
-            }
-            if isFailed, let error = state.message, !error.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                    Text(verbatim: error).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.caption)
-                .foregroundStyle(.red)
-                .transition(.opacity)
-            }
-        }
-        .padding(.vertical, 8)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: state.stage)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: state.total > 0)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: state.message)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("download.tf.active." + item.id)
-        .revealActions(
-            id: "download.tf.active." + item.id,
-            enabled: !editing && state.stage != .verifying,
-            [
-                .delete(isFailed ? "移除" : "删除", fills: true) {
-                    UX.tapLight()
-                    if isFailed { tfModel.dismissFailedDownload(item.id) }
-                    else { tfModel.cancel(item.app) }
-                }
-            ]
-        )
-        .contextMenu {
-            if isFailed {
-                Button("重试", systemImage: "arrow.clockwise") {
-                    UX.tapLight()
-                    tfModel.start(item.app)
-                }
-                Button("移除", systemImage: "trash", role: .destructive) {
-                    UX.tapLight()
-                    tfModel.dismissFailedDownload(item.id)
-                }
-            } else if isPaused {
-                Button("继续", systemImage: "play.fill") {
-                    UX.tapLight()
-                    tfModel.resume(item.app)
-                }
-                Button("取消", systemImage: "xmark.circle", role: .destructive) {
-                    UX.tapLight()
-                    tfModel.cancel(item.app)
-                }
-            } else if state.stage != .verifying {
-                Button("暂停", systemImage: "pause.fill") {
-                    UX.tapLight()
-                    tfModel.pause(item.app)
-                }
-                Button("取消", systemImage: "xmark.circle", role: .destructive) {
-                    UX.tapLight()
-                    tfModel.cancel(item.app)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func tfActiveStatusLine(item: TFActiveDownloadItem, state: TFRowState) -> some View {
-        switch state.stage {
-        case .resolving:
-            Text("读取构建信息…")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        case .installing:
-            Text("准备下载…")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        case .downloading:
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let metric = tfModel.metrics(for: item.id)
-                let now = ProcessInfo.processInfo.systemUptime
-                let speed = metric?.rate(at: now) ?? 0
-                let progress = state.total > 0
-                    ? "\(state.received.byteLabel) / \(state.total.byteLabel)"
-                    : (state.received > 0 ? state.received.byteLabel : "")
-                let speedText = speed > 0 ? "\(Int64(min(speed, Double(Int64.max / 2))).byteLabel)/s" : ""
-                let eta: String = {
-                    guard let seconds = metric?.remaining(expected: state.total, at: now), seconds.isFinite else { return "" }
-                    return seconds < 60 ? AppText.text("剩余 \(max(1, Int(seconds))) 秒")
-                        : seconds < 3600 ? AppText.text("剩余 \(Int(ceil(seconds / 60))) 分钟")
-                        : AppText.text("剩余 \(Int(ceil(min(seconds / 3600, 999)))) 小时")
-                }()
-                Text([progress, speedText, eta].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        case .paused:
-            let progress = state.total > 0
-                ? "\(state.received.byteLabel) / \(state.total.byteLabel)"
-                : (state.received > 0 ? state.received.byteLabel : "")
-            Text([AppText.text("已暂停"), progress].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        case .verifying:
-            Text("校验安装包…")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        case .failed:
-            TaskStatusPill(status: .failed)
-        case .idle, .done:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder
-    private func tfActiveTrailingControl(item: TFActiveDownloadItem, state: TFRowState) -> some View {
-        let phase: AppStoreActionPhase? = {
-            switch state.stage {
-            case .resolving, .installing:
-                return .loading
-            case .downloading:
-                return state.total > 0 ? .downloading(state.fraction) : .loading
-            case .paused:
-                return .capsule(title: "继续", filled: false, enabled: true)
-            case .verifying:
-                return .processing
-            case .failed:
-                return .capsule(title: "重试", filled: false, enabled: true)
-            case .idle, .done:
-                return nil
-            }
-        }()
-        if let phase {
-            let label: String = {
-                switch state.stage {
-                case .resolving, .installing: return AppText.text("等待下载，点按暂停")
-                case .downloading: return AppText.text("暂停")
-                case .paused: return AppText.text("继续")
-                case .verifying: return AppText.text("正在校验 \(item.displayName)")
-                case .failed: return AppText.text("重试")
-                case .idle, .done: return ""
-                }
-            }()
-            let valueText: String? = state.stage == .downloading && state.total > 0
-                ? "\(Int(state.fraction * 100))%"
-                : nil
-            AppStoreActionButton(
-                phase: phase,
-                alignment: .center,
-                insideNavigationLink: false,
-                showsStopSquare: false,
-                ringSymbol: "pause.fill",
-                usesSpinningProcessingRing: true,
-                accessibilityLabelText: label,
-                accessibilityValueText: valueText
-            ) {
-                switch state.stage {
-                case .resolving, .installing, .downloading:
-                    tfModel.pause(item.app)
-                case .paused:
-                    tfModel.resume(item.app)
-                case .failed:
-                    tfModel.start(item.app)
-                case .verifying, .idle, .done:
-                    break
-                }
-            }
-        }
-    }
-
-    private func tfRowContent(_ item: TFProductItem, editing: Bool) -> some View {
-        let isInstalling = tfModel.installingAppIDs.contains(item.appID)
-        let record = packages.attempts(url: item.fileURL).first
-        let hasDecrypted = record.map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
-        let sizeText = item.fileSize > 0 ? item.fileSize.byteLabel : ""
-        let hasSiblingVersion = tfProducts.items.contains {
-            $0.id != item.id
-                && $0.bundleID.caseInsensitiveCompare(item.bundleID) == .orderedSame
-                && $0.shortVersion == item.shortVersion
-        }
-        let versionText = hasSiblingVersion ? item.versionBuildLabel : item.compactVersionLabel
-        let metaText = [versionText, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
-
-        let heading = HStack(spacing: 12) {
-            TFAppIconView(
-                fileURL: item.iconURL,
-                colors: item.iconColors,
-                appName: item.displayName,
-                size: 54,
-                revision: tfModel.iconRevisions[item.appID] ?? 0
-            )
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: item.displayName)
-                    .font(.body.weight(.medium))
-                    .lineLimit(2)
-                HStack(spacing: 6) {
-                    TestFlightIcon()
-                        .frame(minWidth: 16)
-                    if let badge = item.nonPhonePlatformBadge {
-                        PlatformGlyph(platform: badge, size: 13)
-                            .frame(minWidth: 16)
-                    }
-                    if !metaText.isEmpty {
-                        Text(verbatim: metaText)
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                }
-                HStack(spacing: 8) {
-                    switch packages.listedEncryptionState(for: item.fileURL) {
-                    case .encrypted:
-                        HStack(spacing: 3) {
-                            Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
-                            Text("已加密")
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                        if hasDecrypted {
-                            HStack(spacing: 3) {
-                                Image(systemName: "checkmark.circle.fill").imageScale(.small).accessibilityHidden(true)
-                                Text("已有解密产物")
-                            }
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.green)
-                        }
-                    case .plain:
-                        HStack(spacing: 3) {
-                            Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
-                            Text("未加密")
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.green)
-                    default:
-                        EmptyView()
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .contentShape(Rectangle())
-
-        return HStack(spacing: 10) {
-            if editing {
-                heading
-            } else {
-                Button {
-                    inspectingTFItem = item
-                } label: {
-                    heading
-                }
-                .buttonStyle(RevealRowButtonStyle())
-            }
-
-            if !editing && item.canInstallOnCurrentDevice {
-                Button(isInstalling ? "正在处理…" : "安装") {
-                    UX.tapLight()
-                    installingTFItem = item
-                }
-                .buttonStyle(CapsuleButtonStyle(filled: true))
-                .disabled(isInstalling)
-                .accessibilityIdentifier("download.tf.install." + item.id)
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func tfTaskDetailSheet(_ item: TFProductItem) -> some View {
-        let record = packages.attempts(url: item.fileURL).first
-        return NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 14) {
-                        TFAppIconView(
-                            fileURL: item.iconURL,
-                            colors: item.iconColors,
-                            appName: item.displayName,
-                            size: 64,
-                            revision: tfModel.iconRevisions[item.appID] ?? 0
-                        )
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: item.displayName)
-                                .font(.body.weight(.medium))
-                                .lineLimit(2)
-                            HStack(spacing: 6) {
-                                TestFlightIcon(size: 14)
-                                PlatformGlyph(platform: item.clientPlatformKey, size: 13)
-                                Text(verbatim: PlatformGlyph.displayName(for: item.clientPlatformKey))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if !item.versionBuildLabel.isEmpty {
-                                Text(verbatim: item.versionBuildLabel)
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    switch packages.listedEncryptionState(for: item.fileURL) {
-                    case .encrypted:
-                        HStack(spacing: 3) {
-                            Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
-                            Text("已加密")
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                    case .plain:
-                        HStack(spacing: 3) {
-                            Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
-                            Text("未加密")
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.green)
-                    default:
-                        EmptyView()
-                    }
-                }
-
-                Section("任务信息") {
-                    LabeledContent("来源") {
-                        HStack(spacing: 6) {
-                            TestFlightIcon(size: 14)
-                            Text(verbatim: "TestFlight")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    LabeledContent("客户端") {
-                        HStack(spacing: 6) {
-                            PlatformGlyph(platform: item.clientPlatformKey, size: 14)
-                            Text(verbatim: PlatformGlyph.displayName(for: item.clientPlatformKey))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    LabeledContent("下载时间", value: item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                    if item.fileSize > 0 {
-                        LabeledContent("大小", value: item.fileSize.byteLabel)
-                    }
-                    if !item.shortVersion.isEmpty {
-                        LabeledContent("包内版本", value: item.shortVersion)
-                    }
-                    if !item.buildVersion.isEmpty {
-                        LabeledContent("构建号", value: item.buildVersion)
-                    }
-                    if !item.bundleID.isEmpty {
-                        LabeledContent("Bundle ID") {
-                            Text(verbatim: item.bundleID)
-                                .font(.footnote.monospaced())
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-
-                Section {
-                    PackagePlatformRow(file: item.fileURL)
-                    PackageBuildInfoRows(file: item.fileURL)
-                    NavigationLink { PackageInfoView(file: item.fileURL, isTestFlight: true) } label: {
-                        Label("安装包信息", systemImage: "info.circle")
-                    }
-                    NavigationLink { PackageContentsView(file: item.fileURL) } label: {
-                        Label("浏览安装包内容", systemImage: "folder")
-                    }
-                }
-
-                Section {
-                    ShareLink(item: item.fileURL) {
-                        Label("导出文件", systemImage: "square.and.arrow.up")
-                    }
-                }
-
-                Section("解密") {
-                    if packages.listedEncryptionState(for: item.fileURL) != .plain {
-                        if let record {
-                            let style = DecryptOutcomeStyle(record)
-                            if style == .running {
-                                Button("查看解密进度", systemImage: "circle.dotted") {
-                                    inspectingTFItem = nil
-                                    openPackage(.record(record.id))
-                                }
-                            } else if style == .success && packages.currentOutput(record) != nil {
-                                Button("查看解密结果", systemImage: "lock.open") {
-                                    inspectingTFItem = nil
-                                    openPackage(.record(record.id))
-                                }
-                            } else {
-                                Button("解密 IPA", systemImage: "lock.open") {
-                                    inspectingTFItem = nil
-                                    openPackage(.file(item.fileURL))
-                                    packages.requestStart(url: item.fileURL)
-                                }
-                            }
-                        } else {
-                            Button("解密 IPA", systemImage: "lock.open") {
-                                inspectingTFItem = nil
-                                openPackage(.file(item.fileURL))
-                                packages.requestStart(url: item.fileURL)
-                            }
-                        }
-                    }
-                    Button("查看原始 IPA", systemImage: "shippingbox") {
-                        inspectingTFItem = nil
-                        openPackage(.file(item.fileURL))
-                    }
-                }
-            }
-            .toolPage()
-            .navigationTitle("任务详情")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { inspectingTFItem = nil }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func tfProductRow(_ item: TFProductItem) -> some View {
-        let record = packages.attempts(url: item.fileURL).first
-        return selectableRow(
-            .tf(item.id),
-            disabled: packages.protects(url: item.fileURL),
-            identifier: "download.select.tf." + item.id,
-            accessibilityName: item.displayName,
-            content: { tfRowContent(item, editing: true) }
-        ) {
-            tfRowContent(item, editing: false)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("download.tf." + item.id)
-                .revealActions(
-                    id: "download.tf." + item.id,
-                    enabled: !actionBusy && !packages.protects(url: item.fileURL),
-                    restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
-                    [
-                        .delete(fills: true) { removeTFWithUndo(item) },
-                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            share = SharedFile(url: item.fileURL)
-                        }
-                    ]
-                )
-                .contextMenu {
-                    Button("任务详情", systemImage: "info.circle") {
-                        inspectingTFItem = item
-                    }
-                    if item.canInstallOnCurrentDevice {
-                        Button("安装", systemImage: "square.and.arrow.down") {
-                            installingTFItem = item
-                        }
-                    }
-                    Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
-                        inspectingPackage = PackageInspectTarget(file: item.fileURL, job: nil)
-                    }
-                    if packages.listedEncryptionState(for: item.fileURL) != .plain {
-                        if let record {
-                            let style = DecryptOutcomeStyle(record)
-                            if style == .running {
-                                Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
-                            } else if style == .success && packages.currentOutput(record) != nil {
-                                Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
-                            } else {
-                                Button("解密 IPA", systemImage: "lock.open") {
-                                    openPackage(.file(item.fileURL))
-                                    packages.requestStart(url: item.fileURL)
-                                }
-                            }
-                        } else {
-                            Button("解密 IPA", systemImage: "lock.open") {
-                                openPackage(.file(item.fileURL))
-                                packages.requestStart(url: item.fileURL)
-                            }
-                        }
-                    }
-                    Button("查看原始 IPA", systemImage: "shippingbox") {
-                        openPackage(.file(item.fileURL))
-                    }
-                    Button("导出文件", systemImage: "square.and.arrow.up") {
-                        share = SharedFile(url: item.fileURL)
-                    }
-                    Button("删除任务及文件", systemImage: "trash", role: .destructive) {
-                        askDelete([.tf(item.id)])
-                    }
-                    .disabled(packages.protects(url: item.fileURL))
-                }
-        }
-    }
-
-    private func removeTFWithUndo(_ item: TFProductItem) {
-        guard !packages.protects(url: item.fileURL) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        do {
-            try store.removeTFProductWithUndo(item)
-        } catch {
-            store.errorMessage = error.localizedDescription
-        }
-    }
-    #endif
 
     private func importPicked(_ files: [URL]) {
         guard !files.isEmpty else { return }
@@ -1417,15 +709,9 @@ struct DownloadsView: View {
     }
     private func askDelete(_ items: Set<SelectionItem>) {
         var requestedJobIDs = Set<UUID>()
-        #if canImport(TestFlightKit)
-        var requestedTFBundles = Set<String>()
-        #endif
         for item in items {
             switch item {
             case .job(let id): requestedJobIDs.insert(id)
-            #if canImport(TestFlightKit)
-            case .tf(let bundleID): requestedTFBundles.insert(bundleID)
-            #endif
             }
         }
         pendingDeleteJobs = Set(
@@ -1436,12 +722,6 @@ struct DownloadsView: View {
                     && $0.status != .pausing
             }.map(\.id)
         )
-        #if canImport(TestFlightKit)
-        pendingDeleteTF = tfProducts.items.filter {
-            requestedTFBundles.contains($0.id)
-                && !packages.protects(url: $0.fileURL)
-        }
-        #endif
         if pendingDeleteCount == 0 { store.infoMessage = AppText.text("任务处理完成后才能删除") }
         else { confirmingDelete = true }
     }
