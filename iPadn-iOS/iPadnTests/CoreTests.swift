@@ -235,25 +235,17 @@ final class CoreTests: XCTestCase {
         // The test host was not installed by TrollStore, so its button stays hidden.
         XCTAssertFalse(AppUpdateService.installedByTrollStore)
 
-        // When GitHub lists `-lite-unsigned.ipa` alphabetically before `-unsigned.ipa`,
-        // `package` must still resolve to Standard while `litePackage` captures Lite.
+        // When GitHub lists another IPA alphabetically before the standard one,
+        // `package` must still resolve to the standard asset.
         let dualJSON = ###"{"tag_name":"v2.2.1","html_url":"https://github.com/mengangs/ipadn/releases/tag/v2.2.1","draft":false,"prerelease":false,"published_at":"2026-11-18T10:00:00Z","body":"## iPadn 2.2.1\n- Fix","assets":[{"name":"build-info.json","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/build-info.json","size":240},{"name":"iPadn-2.2.1-lite-unsigned.ipa","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/iPadn-2.2.1-lite-unsigned.ipa","size":49800000},{"name":"iPadn-2.2.1-lite-unsigned.ipa.sha256","browser_download_url":"https://github.com/x-lite.sha256","size":95},{"name":"iPadn-2.2.1-unsigned.ipa","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/iPadn-2.2.1-unsigned.ipa","size":50742804}]}"###
         let dual = try XCTUnwrap(AppUpdateService.parse(Data(dualJSON.utf8)))
-        XCTAssertTrue(dual.hasBothVariants)
         XCTAssertEqual(dual.package?.lastPathComponent, "iPadn-2.2.1-unsigned.ipa")
         XCTAssertEqual(dual.packageSize, 50_742_804)
-        XCTAssertEqual(dual.litePackage?.lastPathComponent, "iPadn-2.2.1-lite-unsigned.ipa")
-        XCTAssertEqual(dual.litePackageSize, 49_800_000)
-        XCTAssertEqual(AppUpdateService.defaultVariant(for: dual, preferred: .standard), .standard)
-        XCTAssertEqual(AppUpdateService.defaultVariant(for: dual, preferred: .lite), .lite)
-        XCTAssertEqual(AppUpdateService.packageFile(for: dual, variant: .standard).lastPathComponent, "iPadn-2.2.1.ipa")
-        XCTAssertEqual(AppUpdateService.packageFile(for: dual, variant: .lite).lastPathComponent, "iPadn-2.2.1-lite.ipa")
-        for variant in [AppRelease.Variant.standard, .lite] {
-            let updateURL = try XCTUnwrap(AppUpdateService.trollStoreURL(for: dual, variant: variant))
-            let components = try XCTUnwrap(URLComponents(url: updateURL, resolvingAgainstBaseURL: false))
-            let expected = try XCTUnwrap(variant == .standard ? dual.package : dual.litePackage)
-            XCTAssertEqual(components.queryItems, [URLQueryItem(name: "url", value: expected.absoluteString)])
-        }
+        XCTAssertEqual(AppUpdateService.packageFile(for: dual).lastPathComponent, "iPadn-2.2.1.ipa")
+        let updateURL = try XCTUnwrap(AppUpdateService.trollStoreURL(for: dual))
+        let components = try XCTUnwrap(URLComponents(url: updateURL, resolvingAgainstBaseURL: false))
+        let expected = try XCTUnwrap(dual.package)
+        XCTAssertEqual(components.queryItems, [URLQueryItem(name: "url", value: expected.absoluteString)])
 
         // Metadata-only manifest hosted on the `updates` branch (Afdian distribution, no direct IPA links).
         let afdianJSON = ###"{"version":"2.3.6","published_at":"2026-12-03T12:00:00Z","page":"https://afdian.com/a/mengangs","notes":"## iPadn 2.3.6\n- 修复问题"}"###
@@ -262,7 +254,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(afdian.page.absoluteString, "https://afdian.com/a/mengangs")
         XCTAssertFalse(afdian.hasAnyPackage)
         XCTAssertNil(afdian.package)
-        XCTAssertNil(afdian.litePackage)
         XCTAssertNotNil(afdian.published)
 
         // GitHub Contents API base64 wrapper fallback must also decode transparently.
