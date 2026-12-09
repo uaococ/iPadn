@@ -143,6 +143,19 @@ struct DownloadsView: View {
             #if canImport(TestFlightKit)
             tfProducts.refresh()
             #endif
+            // The rows show each finished file's encryption state, so detect
+            // them here too: the detail page used to be the only trigger,
+            // which left every row blank on first entry.
+            for job in manager.jobs where job.status == .completed {
+                if let file = manager.fileURL(job) {
+                    await packages.detect(file)
+                }
+            }
+            #if canImport(TestFlightKit)
+            for item in filteredTFItems {
+                await packages.detect(item.fileURL)
+            }
+            #endif
             if store.settings.updateNotifications { await store.checkForUpdates() }
             // Automatic starts are coordinated by RootView, including while
             // this tab is not visible. Existing products are never replaced.
@@ -460,7 +473,7 @@ struct DownloadsView: View {
         let hasDecrypted = job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
-        let encryptionState = manager.fileURL(job).flatMap { packages.detections[$0]?.state }
+        let encryptionState = manager.fileURL(job).flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
         return DownloadTaskRow(
             snapshot: job,
             progress: manager.progress(for: job.id),
@@ -1053,7 +1066,7 @@ struct DownloadsView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    switch packages.detections[item.fileURL]?.state {
+                    switch packages.listedEncryptionState(for: item.fileURL) {
                     case .encrypted:
                         HStack(spacing: 3) {
                             Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
@@ -1142,7 +1155,7 @@ struct DownloadsView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    switch packages.detections[item.fileURL]?.state {
+                    switch packages.listedEncryptionState(for: item.fileURL) {
                     case .encrypted:
                         HStack(spacing: 3) {
                             Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
