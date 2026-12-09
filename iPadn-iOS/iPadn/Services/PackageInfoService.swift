@@ -103,14 +103,6 @@ struct QuickBuildInfo: Equatable, Sendable {
     var platformKey: String = "ios"
 
     var isEmpty: Bool { sdk.isEmpty && xcode.isEmpty }
-    var compactLabel: String {
-        let shortSDK = Self.stripBuildSuffix(sdk)
-        let shortXcode = Self.stripBuildSuffix(xcode)
-        return [shortSDK.isEmpty ? "" : "SDK " + shortSDK, shortXcode]
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-    }
-
     private static func stripBuildSuffix(_ value: String) -> String {
         guard let range = value.range(of: " ("), value.hasSuffix(")") else { return value }
         let prefix = String(value[..<range.lowerBound])
