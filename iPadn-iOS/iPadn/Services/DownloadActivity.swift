@@ -23,7 +23,7 @@ final class DownloadActivity {
     private var lastSentAt = Date.distantPast
     private var lastBgLogAt = Date.distantPast
     private var refreshScheduled = false
-    /// The downloads (regular + TestFlight) the activity was showing at the last refresh.
+    /// The downloads the activity was showing at the last refresh.
     private var shownKeys = Set<String>()
 
     var hasActiveActivity: Bool {
@@ -63,10 +63,6 @@ final class DownloadActivity {
                 manager.$waitingForWiFi.map { _ in () }.eraseToAnyPublisher(),
                 manager.$isLoaded.map { _ in () }.eraseToAnyPublisher(),
             ]
-            #if canImport(TestFlightKit)
-            publishers.append(TFHomeModel.shared.$activeDownloads.map { _ in () }.eraseToAnyPublisher())
-            publishers.append(TFHomeModel.shared.$rows.map { _ in () }.eraseToAnyPublisher())
-            #endif
             subscription = Publishers.MergeMany(publishers)
                 .sink { [weak self] _ in self?.scheduleRefresh() }
         }
@@ -136,49 +132,6 @@ final class DownloadActivity {
                 waitsForSilentInstall: manager.waitsForSilentInstall(job.id)
             ))
         }
-        #if canImport(TestFlightKit)
-        let tfModel = TFHomeModel.shared
-        var seenTF = Set<String>()
-        for item in tfModel.activeDownloads {
-            seenTF.insert(item.id)
-            let state = tfModel.rows[item.id] ?? TFRowState()
-            let phase: ActivityTaskSnapshot.Phase
-            switch state.stage {
-            case .downloading: phase = .running
-            case .verifying: phase = .processing
-            case .resolving, .installing: phase = .queued
-            case .paused: phase = .paused
-            case .done: phase = .completed
-            case .failed: phase = .failed
-            case .idle: continue
-            }
-            let speed = phase == .running ? (tfModel.metrics(for: item.id)?.rate(at: uptime) ?? 0) : 0
-            result.append(ActivityTaskSnapshot(
-                key: "tf:" + item.id,
-                name: item.displayName,
-                phase: phase,
-                written: state.received,
-                expected: state.total,
-                speed: speed,
-                waitsForSilentInstall: false
-            ))
-        }
-        for key in shownKeys where key.hasPrefix("tf:") {
-            let appID = String(key.dropFirst(3))
-            guard !seenTF.contains(appID) else { continue }
-            if let outcome = tfModel.recentTerminalOutcome(for: appID) {
-                result.append(ActivityTaskSnapshot(
-                    key: key,
-                    name: outcome.name,
-                    phase: outcome.completed ? .completed : .failed,
-                    written: outcome.bytes,
-                    expected: outcome.bytes,
-                    speed: 0,
-                    waitsForSilentInstall: outcome.fileURL.map { manager.isExternalSilentInstallPending(fileURL: $0) } ?? false
-                ))
-            }
-        }
-        #endif
         return result
     }
 
