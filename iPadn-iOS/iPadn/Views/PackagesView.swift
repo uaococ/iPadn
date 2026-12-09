@@ -632,9 +632,9 @@ struct PackagesView: View {
                 .accessibilityIdentifier("packages.tf." + item.id)
                 .revealActions(
                     id: "pkg.tf." + item.id,
-                    leadingReveal: false,
                     enabled: !ui.protects(url: item.fileURL),
                     restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
+                    leadingReveal: false,
                     [
                         .delete(fills: true) {
                             guard !ui.protects(url: item.fileURL) else {

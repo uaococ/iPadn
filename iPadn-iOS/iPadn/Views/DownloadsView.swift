@@ -861,8 +861,8 @@ struct DownloadsView: View {
         .accessibilityIdentifier("download.tf.active." + item.id)
         .revealActions(
             id: "download.tf.active." + item.id,
-            leadingReveal: false,
             enabled: !editing && state.stage != .verifying,
+            leadingReveal: false,
             [
                 .delete(isFailed ? "移除" : "删除", fills: true) {
                     UX.tapLight()
@@ -1240,9 +1240,9 @@ struct DownloadsView: View {
                 .accessibilityIdentifier("download.tf." + item.id)
                 .revealActions(
                     id: "download.tf." + item.id,
-                    leadingReveal: false,
                     enabled: !actionBusy && !packages.protects(url: item.fileURL),
                     restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
+                    leadingReveal: false,
                     [
                         .delete(fills: true) { removeTFWithUndo(item) },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
