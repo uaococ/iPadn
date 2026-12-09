@@ -81,7 +81,7 @@ final class AppIconService: ObservableObject {
 
     // External IPA re-signing tools can remove the uncompiled alternate PNGs.
     // supportsAlternateIcons alone does not prove that the installed bundle is complete.
-    static func bundledAlternateIsAvailable(_ name: String = "AppIconFlat", in bundle: Bundle = .main) -> Bool {
+    static func bundledAlternateIsAvailable(_ name: String = "AppIconFlatLight", in bundle: Bundle = .main) -> Bool {
         guard let icons = bundle.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any],
               let alternates = icons["CFBundleAlternateIcons"] as? [String: Any],
               let entry = alternates[name] as? [String: Any],
@@ -149,7 +149,7 @@ final class AppIconService: ObservableObject {
         // be on screen; asking for the primary would change nothing, so set
         // an alternate first.
         if choice.alternateName == nil, UIApplication.shared.alternateIconName == nil,
-           let restated = [Self.rememberedAlternate, "AppIconFlat"].compactMap({ $0 }).first(where: { Self.bundledAlternateIsAvailable($0) }),
+           let restated = [Self.rememberedAlternate, "AppIconFlatLight"].compactMap({ $0 }).first(where: { Self.bundledAlternateIsAvailable($0) }),
            Self.rememberedAlternate != nil || (reapplyPrimary && choice == current) {
             _ = await request(Self.systemSelection(for: restated))
             try? await Task.sleep(for: .milliseconds(800))
