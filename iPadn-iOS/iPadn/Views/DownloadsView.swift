@@ -162,7 +162,7 @@ struct DownloadsView: View {
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .toolbar {
             ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-                Button { showingActions = true } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
+                Button { showingActions = true } label: { Image(systemName: "plus") }
                     .disabled(actionBusy || editing).accessibilityLabel("添加下载").accessibilityIdentifier("downloads.add")
                 if hasAnyDownloads {
                     Menu {
@@ -180,7 +180,6 @@ struct DownloadsView: View {
                         }
                     } label: {
                         Image(systemName: filter.symbol)
-                            .frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel(AppText.text("筛选下载任务，当前\(filter.title)")).accessibilityIdentifier("download.filter.menu")
                 }
                 Button(editing ? "完成" : "编辑") {
