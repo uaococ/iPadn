@@ -110,27 +110,11 @@ final class DecryptRecordStore: ObservableObject {
         let cacheKey = "\(name)|\(record.bundleID ?? "")|\(record.sourceBytes)"
         if let cached = sourceURLCache[cacheKey] { return cached }
         let docs = FairPlayEnvironment.documentsDirectory
-        let tfRoot = docs.appendingPathComponent("TestFlight", isDirectory: true)
-        let stem = Self.safeBasename((name as NSString).deletingPathExtension)
-        let bundle = Self.safeBasename(record.bundleID)
         var candidates: [URL] = [
             docs.appendingPathComponent(name),
             docs.appendingPathComponent("Packages", isDirectory: true)
                 .appendingPathComponent(name),
         ]
-        for b in [bundle, stem].compactMap({ $0 }) {
-            let bundleDir = tfRoot.appendingPathComponent(b, isDirectory: true)
-            candidates.append(bundleDir.appendingPathComponent(name))
-            if let subdirs = try? fileManager.contentsOfDirectory(
-                at: bundleDir,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            ) {
-                for sub in subdirs {
-                    candidates.append(sub.appendingPathComponent(name))
-                }
-            }
-        }
         let matchesExpectedSize: (URL) -> Bool = { url in
             guard record.sourceBytes > 0 else { return true }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
@@ -140,35 +124,6 @@ final class DecryptRecordStore: ObservableObject {
         if let exact = existingCandidates.first(where: matchesExpectedSize) ?? existingCandidates.first {
             sourceURLCache[cacheKey] = exact
             return exact
-        }
-        var fallbackHits: [URL] = []
-        if let dirs = try? fileManager.contentsOfDirectory(
-            at: tfRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) {
-            for dir in dirs {
-                let direct = dir.appendingPathComponent(name)
-                if fileManager.fileExists(atPath: direct.path) {
-                    fallbackHits.append(direct)
-                }
-                if let subdirs = try? fileManager.contentsOfDirectory(
-                    at: dir,
-                    includingPropertiesForKeys: [.isDirectoryKey],
-                    options: [.skipsHiddenFiles]
-                ) {
-                    for sub in subdirs {
-                        let nested = sub.appendingPathComponent(name)
-                        if fileManager.fileExists(atPath: nested.path) {
-                            fallbackHits.append(nested)
-                        }
-                    }
-                }
-            }
-        }
-        if let hit = fallbackHits.first(where: matchesExpectedSize) ?? fallbackHits.first {
-            sourceURLCache[cacheKey] = hit
-            return hit
         }
         sourceURLCache[cacheKey] = nil
         return nil
