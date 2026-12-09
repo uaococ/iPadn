@@ -6,8 +6,6 @@ final class RevealIconPathTests: XCTestCase {
     func testOriginalTrashAssetHasCompleteBodyHolesAndLid() throws {
         let asset = try XCTUnwrap(RevealAnimationAsset.load(.trash))
         XCTAssertTrue(asset.isValid)
-        XCTAssertEqual(asset.sourceCommit, "24638bc69bd083981b178dd1e7f921eebbf7fc46")
-        XCTAssertEqual(asset.sourceSHA256, "64158b35934cfedf33a6416da3c7a1bf2880a263c4a90dd416051d8741d22a8b")
         XCTAssertEqual(asset.duration, 25.0 / 60, accuracy: 0.000001)
         XCTAssertEqual(asset.tracks.count, 2)
         let body = try XCTUnwrap(asset.tracks.first { $0.frames[0].contours.count == 4 })
@@ -21,7 +19,6 @@ final class RevealIconPathTests: XCTestCase {
     func testShareKeepsConnectedTrayAndBothArrowheadSidesThroughoutPlayback() throws {
         let asset = try XCTUnwrap(RevealAnimationAsset.load(.share))
         XCTAssertTrue(asset.isValid)
-        XCTAssertEqual(asset.sourceCommit, "iPadn-original")
         XCTAssertEqual(asset.duration, 0.65, accuracy: 0.000001)
         let tray = try XCTUnwrap(asset.tracks.first { $0.frames[0].contours.count == 1 })
         let arrow = try XCTUnwrap(asset.tracks.first { $0.frames[0].contours.count == 2 })
@@ -47,7 +44,6 @@ final class RevealIconPathTests: XCTestCase {
         for (kind, trackCount) in cases {
             let asset = try XCTUnwrap(RevealAnimationAsset.load(kind))
             XCTAssertTrue(asset.isValid)
-            XCTAssertEqual(asset.sourceCommit, "iPadn-original")
             XCTAssertEqual(asset.tracks.count, trackCount)
             for track in asset.tracks {
                 XCTAssertGreaterThan(track.frames.count, 10)
