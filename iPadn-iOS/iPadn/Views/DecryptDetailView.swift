@@ -113,24 +113,12 @@ struct DecryptDetailView: View {
         let style = DecryptOutcomeStyle(record)
         let job = sourceJob(record)
         let source = ui.source(for: record, manager: manager)
-        #if canImport(TestFlightKit)
-        let tfItem = source.flatMap { TFProductIndex.shared.item(forFile: $0) }
-        let isTF = record.isTestFlight == true || tfItem != nil || source?.path.contains("/TestFlight/") == true
-        let title = PackageStage.displayName(job?.app.name ?? tfItem?.displayName ?? record.appName)
-        let tfVersion = tfItem?.versionBuildLabel ?? ""
-        #else
-        let isTF = record.isTestFlight == true
         let title = PackageStage.displayName(job?.app.name ?? record.appName)
-        let tfVersion = ""
-        #endif
         let version = (record.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let versionText = !tfVersion.isEmpty ? tfVersion : (version.isEmpty ? "" : "v\(version)")
+        let versionText = version.isEmpty ? "" : "v\(version)"
         let sizeText = (ui.currentOutput(record) != nil ? record.outputBytes : record.sourceBytes)
             .flatMap { $0 > 0 ? Int64($0).byteLabel : nil } ?? ""
         let detailPlatform: String? = {
-            #if canImport(TestFlightKit)
-            if let badge = tfItem?.nonPhonePlatformBadge { return badge }
-            #endif
             if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
             return nil
         }()
@@ -143,11 +131,8 @@ struct DecryptDetailView: View {
                     Text(verbatim: title)
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
-                    if isTF || detailPlatform != nil || !subtitle.isEmpty {
+                    if detailPlatform != nil || !subtitle.isEmpty {
                         HStack(spacing: 5) {
-                            if isTF {
-                                TestFlightIcon(size: 14)
-                            }
                             if let detailPlatform {
                                 PlatformGlyph(platform: detailPlatform, size: 13)
                             }
