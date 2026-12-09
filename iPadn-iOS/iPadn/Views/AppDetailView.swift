@@ -14,8 +14,6 @@ struct AppDetailView: View {
     @State private var manualID = ""
     @State private var versionSearch = ""
     @State private var versionError: String?
-    /// Apple's full list, on unless turned off; remembered across apps.
-    @AppStorage("storage_officialVersions") private var official = true
     /// Shown above a public list when Apple's could not be used.
     @State private var versionNote: String?
     /// Version number, date and IPA size per version ID, kept outside `@State` so
@@ -272,7 +270,7 @@ struct AppDetailView: View {
     /// Lists from Apple carry only version IDs; each row then reads its own
     /// number and date. Other lists use what is already known.
     /// Apple's list needs a signed-in account; otherwise the public list is shown.
-    private var usesApple: Bool { official && apple.active != nil }
+    private var usesApple: Bool { apple.active != nil }
     private var readsMetadata: Bool { usesApple && versionNote == nil && !metadataStopped }
     var body: some View {
         // A scroll view of drawn cards in a single flat LazyVStack, so screenshots run edge
@@ -670,22 +668,18 @@ struct AppDetailView: View {
         .padding(.horizontal, CardSection<EmptyView, EmptyView>.pageMargin + 20)
         .padding(.bottom, 10)
 
-        versionCardRow(first: true) {
-            Toggle("从 Apple 获取完整版本列表", isOn: $official).font(.subheadline)
-                .disabled(apple.active == nil)
-        }
         if let versionError {
-            versionCardRow { InlineIssue(message: versionError) { reloadID += 1 } }
+            versionCardRow(first: true) { InlineIssue(message: versionError) { reloadID += 1 } }
         }
         if let versionNote {
-            versionCardRow {
+            versionCardRow(first: versionError == nil) {
                 Label(versionNote, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
             }
         }
         if versions.count > 6 {
-            versionCardRow { SearchInput(text: $versionSearch, placeholder: "筛选版本号或版本 ID") }
+            versionCardRow(first: versionError == nil && versionNote == nil) { SearchInput(text: $versionSearch, placeholder: "筛选版本号或版本 ID") }
         }
-        versionCardRow { dateRangeControls }
+        versionCardRow(first: versionError == nil && versionNote == nil && versions.count <= 6) { dateRangeControls }
         if versions.isEmpty && versionsLoading {
             // Placeholders where the rows will be, instead of a spinner row
             // that appears and disappears.
@@ -1492,7 +1486,7 @@ private struct VersionRowView: View {
 
     @ViewBuilder
     private func headerContent(name: String, known: Bool, reading: Bool) -> some View {
-        Text(known ? "版本 \(name)" : reading ? "版本 0.0.0" : "未知版本")
+        Text(known ? "v\(name)" : reading ? "v0.0.0" : "未知版本")
             .font(.body.weight(.semibold))
             .redacted(reason: reading ? .placeholder : [])
             .fixedSize(horizontal: false, vertical: true)
