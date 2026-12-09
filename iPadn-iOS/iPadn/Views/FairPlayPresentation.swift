@@ -162,9 +162,6 @@ final class FairPlayPresentation: ObservableObject {
     func iconURL(for url: URL, job: DownloadJob?, manager: DownloadManager) -> URL? {
         if let job { return manager.packageIconURL(job) ?? job.app.iconURL }
         if let icon = localMetadata[url]?.iconURL { return icon }
-        #if canImport(TestFlightKit)
-        if let icon = TFProductIndex.shared.item(forFile: url)?.iconURL { return icon }
-        #endif
         return nil
     }
 
@@ -175,9 +172,6 @@ final class FairPlayPresentation: ObservableObject {
         }
         if let source = records.sourceURL(for: record) {
             if let icon = localMetadata[source]?.iconURL { return icon }
-            #if canImport(TestFlightKit)
-            if let icon = TFProductIndex.shared.item(forFile: source)?.iconURL { return icon }
-            #endif
         }
         return nil
     }
@@ -235,19 +229,7 @@ final class FairPlayPresentation: ObservableObject {
     private func start(url: URL, job: DownloadJob?, automatic: Bool) {
         guard FileManager.default.fileExists(atPath: url.path) else { message = AppText.text("原始 IPA 已不存在，请重新导入。"); return }
         let meta = localMetadata[url]
-        #if canImport(TestFlightKit)
-        let tfItem = TFProductIndex.shared.item(forFile: url)
-        let tfDisplayName = tfItem?.displayName
-        let tfBundleID = tfItem?.bundleID
-        let tfVersion = tfItem?.shortVersion.isEmpty == false ? tfItem?.shortVersion : nil
-        let tfIconURL = tfItem?.iconURL
-        #else
-        let tfDisplayName: String? = nil
-        let tfBundleID: String? = nil
-        let tfVersion: String? = nil
-        let tfIconURL: URL? = nil
-        #endif
-        let name = job?.app.name ?? tfDisplayName ?? meta?.name ?? url.deletingPathExtension().lastPathComponent
+        let name = job?.app.name ?? meta?.name ?? url.deletingPathExtension().lastPathComponent
         if automatic {
             service.autoStartIfNeeded(source: url, displayName: name, appName: name, jobID: job?.id)
         } else {
@@ -255,10 +237,10 @@ final class FairPlayPresentation: ObservableObject {
                           origin: job?.asset == nil && job?.sourceURL == nil ? .imported : .manual)
         }
         if let id = service.activeRecordID {
-            let fallbackIcon = job.flatMap({ DownloadManagerIcon.url($0) }) ?? meta?.iconURL ?? tfIconURL
+            let fallbackIcon = job.flatMap({ DownloadManagerIcon.url($0) }) ?? meta?.iconURL
             records.update(id: id) { record in
-                record.bundleID = job?.app.bundleID ?? meta?.bundleID ?? tfBundleID
-                record.version = job?.app.version ?? meta?.version ?? tfVersion
+                record.bundleID = job?.app.bundleID ?? meta?.bundleID
+                record.version = job?.app.version ?? meta?.version
                 record.detection = detections[url]
             }
             Task.detached(priority: .utility) { [url, id, fallbackIcon] in
