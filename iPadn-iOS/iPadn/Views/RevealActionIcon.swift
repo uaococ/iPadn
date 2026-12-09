@@ -77,8 +77,6 @@ struct RevealAnimationAsset: Decodable, Sendable {
     let version: Int
     let canvas: [Double]
     let duration: Double
-    let sourceSHA256: String
-    let sourceCommit: String
     let tracks: [Track]
 
     var isValid: Bool {
