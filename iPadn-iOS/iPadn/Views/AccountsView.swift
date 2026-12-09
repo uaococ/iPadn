@@ -126,13 +126,20 @@ private struct AccountsListContent: View {
                         .accessibilityHint(AppText.text("当前下载账号，点按展开或收起，侧滑移除"))
                     }
                     .padding(.vertical, 6)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 0, trailing: 20))
+                    // The reveal row already pads its content 20pt horizontally; an extra
+                    // leading/trailing inset here would push the avatar and chevron 20pt
+                    // in from the other account rows below.
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(
                         CompatibleCardShape(
                             top: CardSection<EmptyView, EmptyView>.cornerRadius,
                             bottom: accountsExpanded ? 0 : CardSection<EmptyView, EmptyView>.cornerRadius
                         )
                         .fill(Color(.secondarySystemGroupedBackground))
+                        // Expand: square the bottom corners instantly so the incoming rows
+                        // meet a flush edge (no ~1s notch at the seam). Collapse: wait until
+                        // the rows below have left before rounding the corners back.
+                        .animation(accountsExpanded ? nil : .easeOut(duration: 0.25).delay(0.45), value: accountsExpanded)
                     )
                     .revealDelete(id: "account." + account.id, enabled: true,
                                   grouping: .first,
@@ -160,7 +167,6 @@ private struct AccountsListContent: View {
                             AccountAvatar(account: nil, size: 60)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("登录 Apple 账户").font(.title3.weight(.semibold))
-                                Text("同步已购项目并下载你拥有许可的应用").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }.padding(.vertical, 6)
                     }
