@@ -9,13 +9,11 @@ struct PackageInstallationView: View {
     let job: DownloadJob
     /// Opened because the download just finished: start installing right away.
     var startsAutomatically = false
-    /// Optional explicit IPA file URL for external packages (such as TestFlight builds)
+    /// Optional explicit IPA file URL for external packages
     /// that live outside `DownloadManager`'s managed jobs directory.
     var packageFileURL: URL? = nil
     /// Optional explicit icon URL for external packages.
     var packageIconURL: URL? = nil
-    /// TestFlight IPAs carry SINF without an App Store `iTunesMetadata.plist` purchase record.
-    var isTestFlight = false
     /// False for SINF-transferred IPAs that intentionally omit `iTunesMetadata.plist`.
     var supportsUpdateBlocking = true
     /// Called when native installation completes successfully.
@@ -58,11 +56,8 @@ struct PackageInstallationView: View {
                             Text(job.app.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                             let subtitle = [job.userFacingVersion.isEmpty ? "" : AppText.text("版本 \(job.userFacingVersion)"), job.app.size > 0 ? job.app.size.byteLabel : ""]
                                 .filter { !$0.isEmpty }.joined(separator: " · ")
-                            if isTestFlight || !subtitle.isEmpty {
+                            if !subtitle.isEmpty {
                                 HStack(spacing: 5) {
-                                    if isTestFlight {
-                                        TestFlightIcon(size: 14)
-                                    }
                                     if !subtitle.isEmpty {
                                         Text(subtitle)
                                             .font(.subheadline).foregroundStyle(.secondary)
@@ -126,7 +121,7 @@ struct PackageInstallationView: View {
                 } else if let message {
                     Section { Label(message, systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.primary) }
                 }
-                if native && !isTestFlight && supportsUpdateBlocking {
+                if native && supportsUpdateBlocking {
                     Section {
                         Toggle("阻止 App Store 更新", isOn: $blockUpdates)
                             .disabled(nativePhase != nil)
@@ -140,42 +135,22 @@ struct PackageInstallationView: View {
                         LabeledContent("安装方式", value: store.settings.installationMethodTitle)
                     }.accessibilityIdentifier("installation.settings")
                     .disabled(nativePhase != nil)
-                    if !isTestFlight, let boundAccount = job.account, !boundAccount.isEmpty {
+                    if let boundAccount = job.account, !boundAccount.isEmpty {
                         LabeledContent("绑定账号", value: boundAccount)
                     }
-                    if isTestFlight && !native {
-                        InlineIssue(message: AppText.text("TestFlight 未解密原包不支持一键安装或 OTA（会在桌面留下无法验证的小云朵），请切换到「原生安装」，或在解密后再用自签工具安装。"))
-                    }
-                    if isTestFlight {
-                        DisclosureGroup("提示「无法验证」或出现小云朵？") {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Text("• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Text("• 不装官方 TestFlight：可对该包使用「解密导出」，再用自签工具重新签名安装。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 4)
+                    DisclosureGroup("安装后打不开或提示登录 App Store？") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text("• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text("• 若不想在系统登录该账号，可在「解密」对该包使用「转移 SINF 授权」或「解密」后再安装。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
-                    } else {
-                        DisclosureGroup("安装后打不开或提示登录 App Store？") {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Text("• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Text("• 若不想在系统登录该账号，可在「解密」对该包使用「转移 SINF 授权」或「解密」后再安装。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 4)
-                        }
+                        .padding(.vertical, 4)
                     }
                 } footer: {
                     if native {
@@ -280,7 +255,7 @@ struct PackageInstallationView: View {
             }
             do {
                 guard let file = resolvedFileURL else { throw ToolError.message(AppText.text("找不到安装包文件，请重新下载。")) }
-                let outcome = try await NativeInstaller.install(package: file, bundleID: job.app.bundleID, blockUpdates: !isTestFlight && supportsUpdateBlocking && blockUpdates) { phase in
+                let outcome = try await NativeInstaller.install(package: file, bundleID: job.app.bundleID, blockUpdates: supportsUpdateBlocking && blockUpdates) { phase in
                     Task { @MainActor in
                         guard attempt == current, nativePhase != nil else { return }
                         nativePhase = phase
@@ -293,18 +268,16 @@ struct PackageInstallationView: View {
                 guard attempt == current else { return }
                 UX.feedback()
                 onInstalled?()
-                message = (!isTestFlight && outcome.after?.recognisedByAppStore == false)
+                message = (outcome.after?.recognisedByAppStore == false)
                     ? AppText.text("安装完成，但系统没有保留这个安装包的购买记录，App Store 可能无法识别它。")
                     : outcome.upgraded ? AppText.text("已覆盖安装，原有数据保留。") : AppText.text("安装完成。")
-                if !isTestFlight {
-                    if blockUpdates {
-                        store.keepVersion(true, of: job)
-                        if outcome.after?.updatesBlocked == true {
-                            message = (message ?? "") + "\n" + AppText.text("已阻止 App Store 更新，并已静音 iPadn 对此版本的新版本提醒。")
-                        }
-                    } else if store.keepsVersion(job) {
-                        store.keepVersion(false, of: job)
+                if blockUpdates {
+                    store.keepVersion(true, of: job)
+                    if outcome.after?.updatesBlocked == true {
+                        message = (message ?? "") + "\n" + AppText.text("已阻止 App Store 更新，并已静音 iPadn 对此版本的新版本提醒。")
                     }
+                } else if store.keepsVersion(job) {
+                    store.keepVersion(false, of: job)
                 }
             } catch is CancellationError {
                 guard attempt == current else { return }
