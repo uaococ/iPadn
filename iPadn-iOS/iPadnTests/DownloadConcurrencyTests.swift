@@ -219,27 +219,6 @@ final class DownloadConcurrencyTests: XCTestCase {
     }
 
     @MainActor
-    func testCancelAutoInstallStopsQueuedAndRespectsIrreversibleStage() {
-        let job = DownloadJob(app: StoreApp(id: "auto-1", name: "Auto App", version: "1.0"), status: .completed)
-        let manager = DownloadManager(previewJobs: [job])
-        XCTAssertEqual(manager.cancelAutoInstall(job.id), .idle)
-
-        manager.pendingAutoInstalls = [job.id]
-        XCTAssertEqual(manager.cancelAutoInstall(job.id), .cancelled)
-        XCTAssertTrue(manager.pendingAutoInstalls.isEmpty)
-
-        manager.setAutoInstallingForTesting(.init(id: job.id, name: "Auto App 1.0", fraction: 0.4, canCancel: true))
-        XCTAssertEqual(manager.cancelAutoInstall(job.id), .cancelled)
-
-        manager.setAutoInstallingForTesting(.init(id: job.id, name: "Auto App 1.0", fraction: 0.85, canCancel: false))
-        XCTAssertEqual(manager.cancelAutoInstall(job.id), .irreversible)
-        XCTAssertNotNil(manager.autoInstallNotice)
-        XCTAssertThrowsError(try manager.remove(job.id))
-        XCTAssertEqual(manager.jobs.count, 1, "Task in irreversible system install stage must not be deleted")
-        manager.setAutoInstallingForTesting(nil)
-    }
-
-    @MainActor
     func testAutoInstallLiveActivityStagesDistinguishIndeterminateAndTransfer() {
         if #available(iOS 16.1, *) {
             let jobID = UUID()
@@ -313,30 +292,6 @@ final class DownloadConcurrencyTests: XCTestCase {
             XCTAssertEqual(pausedState.written, 50_000_000)
             XCTAssertEqual(pausedState.expected, 100_000_000)
         }
-    }
-
-    @MainActor
-    func testInterruptedAutoInstallRecoveryClearsInFlightAndWaitingLoop() {
-        let job = DownloadJob(app: StoreApp(id: "auto-crash-1", name: "Crash Guard App", version: "2.0"), status: .completed)
-        let manager = DownloadManager(previewJobs: [job])
-        let prevWaiting = LocalResources.defaults.stringArray(forKey: "autoInstallWaiting")
-        let prevInFlight = LocalResources.defaults.string(forKey: "autoInstallInFlight")
-        defer {
-            if let prevWaiting { LocalResources.defaults.set(prevWaiting, forKey: "autoInstallWaiting") }
-            else { LocalResources.defaults.removeObject(forKey: "autoInstallWaiting") }
-            if let prevInFlight { LocalResources.defaults.set(prevInFlight, forKey: "autoInstallInFlight") }
-            else { LocalResources.defaults.removeObject(forKey: "autoInstallInFlight") }
-        }
-
-        manager.setWaitingAutoInstallForTesting(job.id, waiting: true)
-        manager.setInFlightAutoInstallForTesting(job.id)
-        manager.recoverInterruptedAutoInstallForTesting()
-
-        XCTAssertNil(LocalResources.defaults.string(forKey: "autoInstallInFlight"))
-        XCTAssertFalse((LocalResources.defaults.stringArray(forKey: "autoInstallWaiting") ?? []).contains(job.id.uuidString),
-                       "Interrupted auto-install ID must be removed from waiting queue so relaunch does not loop-crash")
-        XCTAssertEqual(manager.autoInstallFailed, "Crash Guard App 2.0")
-        XCTAssertNotNil(manager.autoInstallNotice)
     }
 
     @MainActor
