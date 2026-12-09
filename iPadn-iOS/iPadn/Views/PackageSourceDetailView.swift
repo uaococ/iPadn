@@ -19,19 +19,10 @@ struct PackageSourceDetailView: View {
     private var exists: Bool { url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
     private var attempts: [DecryptRecord] { url.map { ui.attempts(url: $0, jobID: jobID) } ?? [] }
     private var localMeta: StandalonePackageMeta? { url.flatMap { ui.localMetadata[$0] } }
-    #if canImport(TestFlightKit)
-    private var tfItem: TFProductItem? { url.flatMap { TFProductIndex.shared.item(forFile: $0) } }
-    #endif
 
     private var name: String {
-        #if canImport(TestFlightKit)
-        let tfName = tfItem?.displayName
-        #else
-        let tfName: String? = nil
-        #endif
         return PackageStage.displayName(
             job?.app.name
-                ?? tfName
                 ?? localMeta?.name
                 ?? url?.deletingPathExtension().lastPathComponent
                 ?? AppText.text("原始 IPA")
@@ -45,13 +36,6 @@ struct PackageSourceDetailView: View {
             version = job.conciseVersionLabel
             bytes = job.app.size
         } else {
-            #if canImport(TestFlightKit)
-            if let tfItem {
-                version = tfItem.versionBuildLabel
-                bytes = tfItem.fileSize
-                return [version, bytes > 0 ? bytes.byteLabel : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-            }
-            #endif
             let v = (localMeta?.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             version = v.isEmpty ? "" : "v\(v)"
             bytes = localMeta?.bytes ?? 0
@@ -62,9 +46,6 @@ struct PackageSourceDetailView: View {
     private var iconURL: URL? {
         if let job { return manager.packageIconURL(job) ?? job.app.iconURL }
         if let icon = localMeta?.iconURL { return icon }
-        #if canImport(TestFlightKit)
-        if let icon = tfItem?.iconURL { return icon }
-        #endif
         return nil
     }
 
@@ -168,26 +149,13 @@ struct PackageSourceDetailView: View {
                     Text(verbatim: name)
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
-                    let isTF: Bool = {
-                        #if canImport(TestFlightKit)
-                        return tfItem != nil || url?.path.contains("/TestFlight/") == true
-                        #else
-                        return false
-                        #endif
-                    }()
                     let clientPlatform: String? = {
-                        #if canImport(TestFlightKit)
-                        if let p = tfItem?.clientPlatformKey { return p }
-                        #endif
                         if let p = quickBuildInfo?.platformKey { return p }
                         if let label = job?.platformLabel, label != "IPA" { return label }
                         return nil
                     }()
-                    if isTF || clientPlatform != nil || !subtitleText.isEmpty {
+                    if clientPlatform != nil || !subtitleText.isEmpty {
                         HStack(spacing: 5) {
-                            if isTF {
-                                TestFlightIcon(size: 14)
-                            }
                             if let clientPlatform {
                                 PlatformGlyph(platform: clientPlatform, size: 14)
                             }
@@ -330,9 +298,6 @@ struct PackageSourceDetailView: View {
     }
 
     private var resolvedDetailPlatform: String? {
-        #if canImport(TestFlightKit)
-        if let p = tfItem?.clientPlatformKey { return p }
-        #endif
         if let p = quickBuildInfo?.platformKey { return p }
         if let label = job?.platformLabel, label != "IPA" { return label }
         return nil
@@ -364,21 +329,9 @@ struct PackageSourceDetailView: View {
                     ui.markFilesChanged()
                     store.infoMessage = AppText.text("已删除原始 IPA")
                 } else if let url {
-                    #if canImport(TestFlightKit)
-                    if let tfItem = TFProductIndex.shared.item(forFile: url) {
-                        TFProductIndex.shared.delete(tfItem)
-                        ui.markFilesChanged()
-                        store.infoMessage = AppText.text("已删除原始 IPA")
-                    } else {
-                        try FileManager.default.removeItem(at: url)
-                        ui.markFilesChanged()
-                        store.infoMessage = AppText.text("已删除原始 IPA")
-                    }
-                    #else
                     try FileManager.default.removeItem(at: url)
                     ui.markFilesChanged()
                     store.infoMessage = AppText.text("已删除原始 IPA")
-                    #endif
                 }
                 dismiss()
             } catch { store.errorMessage = error.localizedDescription }
