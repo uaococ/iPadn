@@ -50,11 +50,8 @@ final class FairPlayService: ObservableObject {
 
     init() {
         autoDecryptOnComplete = UserDefaults.standard.bool(forKey: Self.autoKey)
-        if UserDefaults.standard.object(forKey: Self.stripMetadataKey) == nil {
-            stripStoreMetadata = true
-        } else {
-            stripStoreMetadata = UserDefaults.standard.bool(forKey: Self.stripMetadataKey)
-        }
+        // 34(3): always strip store/account metadata after decrypt; no toggle.
+        stripStoreMetadata = true
     }
 
     var isRunning: Bool { phase == .running }

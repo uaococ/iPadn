@@ -1059,36 +1059,6 @@
 			isa = PBXBuildFile;
 			fileRef = 07B91807410A843BBA1314A5;
 		};
-		FA3C2B56B0C9C931EB4B0AA5 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Views/TestFlightComponents.swift";
-			sourceTree = "<group>";
-		};
-		4E27733AA39EB239B5404889 = {
-			isa = PBXBuildFile;
-			fileRef = FA3C2B56B0C9C931EB4B0AA5;
-		};
-		B93F220FCF756F4336898293 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Views/TestFlightDetailView.swift";
-			sourceTree = "<group>";
-		};
-		19B4DBEA5B7AFE890ED6B1BF = {
-			isa = PBXBuildFile;
-			fileRef = B93F220FCF756F4336898293;
-		};
-		48649E6CB7A57132B76E2CA9 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Views/TestFlightHomeView.swift";
-			sourceTree = "<group>";
-		};
-		858F940AE68B7FF8A3B70480 = {
-			isa = PBXBuildFile;
-			fileRef = 48649E6CB7A57132B76E2CA9;
-		};
 		8FFC3DA4E441E51F10BB4BDD = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1118,16 +1088,6 @@
 		048737C92F69EE7792D86FB8 = {
 			isa = PBXBuildFile;
 			fileRef = 3A47D75DC1A27D9B3FD97B04;
-		};
-		7353FA7C4AD68B3D602432BC = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "../TestFlightKit/SigningCapability.swift";
-			sourceTree = "<group>";
-		};
-		602C803087A12AEA20D12013 = {
-			isa = PBXBuildFile;
-			fileRef = 7353FA7C4AD68B3D602432BC;
 		};
 		D05E572A50390E96676EFEC2 = {
 			isa = PBXFileReference;
@@ -1849,13 +1809,9 @@
 				8F3C4A2C2A23AD616C842FC2,
 				2A6123AA668AF32CCFD14F3B,
 				07B91807410A843BBA1314A5,
-				FA3C2B56B0C9C931EB4B0AA5,
-				B93F220FCF756F4336898293,
-				48649E6CB7A57132B76E2CA9,
 				8FFC3DA4E441E51F10BB4BDD,
 				8A4DEA75A35CD9D1C0FF762C,
 				3A47D75DC1A27D9B3FD97B04,
-				7353FA7C4AD68B3D602432BC,
 				D05E572A50390E96676EFEC2,
 				BDA25E943027C6B038C43D07,
 				8FEB83A29956DE0B59952846,
@@ -2057,13 +2013,9 @@
 				0B6B430B276D5498EE548533,
 				8EC9B11F6D5AB55D221E9B4F,
 				C6D0230308EF258E44323DB5,
-				4E27733AA39EB239B5404889,
-				19B4DBEA5B7AFE890ED6B1BF,
-				858F940AE68B7FF8A3B70480,
 				6A154E22B7CCF6928D3D30BF,
 				5B8632E80D35F5043533FD9E,
 				048737C92F69EE7792D86FB8,
-				602C803087A12AEA20D12013,
 				A1F4EF592471EABF4786BF74,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

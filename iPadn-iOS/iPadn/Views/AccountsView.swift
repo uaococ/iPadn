@@ -242,12 +242,6 @@ private struct AccountsListContent: View {
                     }
                         .accessibilityIdentifier("account.wifi-transfer")
                 }
-                NavigationLink(value: AccountRoute.testFlight) {
-                    Label("TestFlight", systemImage: "airplane")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("account.testflight")
                 NavigationLink(value: AccountRoute.settings(.downloads)) {
                     Label("下载", systemImage: "arrow.down.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)

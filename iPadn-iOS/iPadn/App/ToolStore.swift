@@ -3,9 +3,6 @@ import Combine
 import SwiftUI
 import UIKit
 import UserNotifications
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 
 struct SearchHistoryItem: Codable, Identifiable {
     var id: String { term }
@@ -223,9 +220,7 @@ enum AccountRoute: Hashable, Codable {
     case reauthenticate(String)
     case installedApps
     case wifiTransfer
-    case testFlight
     case settings(SettingsView.Page)
-    case searchRegions
     case installation
     case credentials
     case storage
@@ -560,6 +555,14 @@ final class ToolStore: ObservableObject {
         }.store(in: &subscriptions)
         // A switch, sign-in or sign-out (not the restored account at launch).
         lastAccountID = apple.activeID
+        // Region and platform are auto-detected now (no manual selection):
+        // the region follows the signed-in account's storefront, the
+        // platform follows this device. The account-switch handler keeps
+        // the region in sync afterwards; the device never changes.
+        if let country = apple.active.flatMap({ StoreService.country(forStorefront: $0.storeFront) }) {
+            settings.store.country = country
+        }
+        settings.store.platform = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
         cacheLoadTask = Task { await loadCachedState() }
     }
 

@@ -15,14 +15,6 @@ struct SearchView: View {
     @State private var searchCardWidth: CGFloat = 0
     @State private var recentHeaderWidth: CGFloat = 0
     @State private var recentFooterWidth: CGFloat = 0
-    private var displayedRegions: [String] {
-        var list = store.settings.searchRegions
-        let active = store.settings.store.country.uppercased()
-        if !active.isEmpty && !list.contains(active) {
-            list.insert(active, at: 0)
-        }
-        return list.isEmpty ? StoreRegions.defaultSearchRegions : list
-    }
     var body: some View {
         List {
             Section {
@@ -35,10 +27,6 @@ struct SearchView: View {
                         if abs(searchCardWidth - nextWidth) > 0.5 { searchCardWidth = nextWidth }
                     }
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { regionPicker; platformPicker }
-                }
-                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 8, trailing: 0))
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
 
@@ -190,35 +178,8 @@ struct SearchView: View {
         // The charts come after what the user searched and follows.
         DiscoverSection()
     }
-
-    private func chip(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol).font(.caption.weight(.semibold))
-            Text(title).font(.subheadline.weight(.medium))
-            Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-        }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 12).frame(minHeight: 32)
-        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-        .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
-    }
-    private var regionPicker: some View {
-        Menu {
-            Picker("商店地区", selection: $store.settings.store.country) {
-                ForEach(displayedRegions, id: \.self) { code in Text(StoreRegions.name(code)).tag(code) }
-            }
-        } label: { chip(StoreRegions.name(store.settings.store.country), symbol: "globe") }
-        .accessibilityLabel("商店地区")
-    }
-    private var platformPicker: some View {
-        Menu {
-            Picker("应用平台", selection: $store.settings.store.platform) {
-                ForEach(AppPlatform.allCases) { platform in Label(platform.title, systemImage: platform.symbol).tag(platform) }
-            }
-        } label: { chip(store.settings.store.platform.title, symbol: store.settings.store.platform.symbol) }
-        .accessibilityLabel("应用平台：\(store.settings.store.platform.title)")
-    }
 }
+
 
 /// App Store's top-right account button: avatar with a quick account switcher.
 /// Persists optional user-picked account avatars in `Application Support/AccountAvatars/`.

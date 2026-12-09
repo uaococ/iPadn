@@ -81,15 +81,6 @@ struct PackageSourceDetailView: View {
         List {
             heroSection
             if exists, let url {
-                if ui.detections[url]?.state != .plain {
-                    Section {
-                        Toggle("解密后清理商店与账号信息", isOn: $service.stripStoreMetadata)
-                            .disabled(service.isRunning)
-                            .accessibilityIdentifier("source.strip-store-metadata")
-                    } footer: {
-                        Text("默认开启。完全解密将自动移除 META-INF、iTunesMetadata.plist、_MASReceipt 与 SC_Info；部分解密仍保留 SC_Info。")
-                    }
-                }
                 detailsSection(url)
                 exportSection
             }

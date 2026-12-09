@@ -492,8 +492,6 @@ struct ToolSettings: Codable, Equatable {
     var appUpdateCheck = true
     /// Sends a local notification when a new iPadn release is found in the background.
     var appUpdateNotifications = true
-    /// Storefronts shown in the search page region picker.
-    var searchRegions = StoreRegions.defaultSearchRegions
     /// Storefronts compared on the price page and tracked for followed apps.
     var priceRegions = StoreRegions.defaultComparison
     /// Currency prices are converted to for comparison.
@@ -548,7 +546,7 @@ struct ToolSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case store, maxConcurrentDownloads, maxQueuedDownloads, searchLimit, notifications
         case useSignerCache, appearance, plistServer, versionSources, localInstallation, localInstallHost
-        case automaticInstallation, updateNotifications, watchNotifications, searchRegions, priceRegions, baseCurrency, appUpdateCheck, appUpdateNotifications, targetPrices
+        case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, appUpdateCheck, appUpdateNotifications, targetPrices
         case appearanceSchema, compatibleDownloadMode, nativeInstallation, versionSourcesSchema, appLock, appLockDelay, showDiscover, showAppReviews
         case wifiOnlyDownloads, autoInstall
         case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle, directTranslation
@@ -582,11 +580,6 @@ struct ToolSettings: Codable, Equatable {
         directTranslation = try values.decodeIfPresent(Bool.self, forKey: .directTranslation) ?? directTranslation
         watchNotifications = try values.decodeIfPresent(Bool.self, forKey: .watchNotifications) ?? watchNotifications
         targetPrices = try values.decodeIfPresent(Bool.self, forKey: .targetPrices) ?? targetPrices
-        var seenSearchRegions = Set<String>()
-        let decodedSearchRegions = (try values.decodeIfPresent([String].self, forKey: .searchRegions) ?? searchRegions)
-            .map { $0.uppercased() }
-            .filter { StoreRegions.codes.contains($0) && seenSearchRegions.insert($0).inserted }
-        searchRegions = decodedSearchRegions.isEmpty ? searchRegions : decodedSearchRegions
         var seenRegions = Set<String>()
         let regions = (try values.decodeIfPresent([String].self, forKey: .priceRegions) ?? priceRegions)
             .map { $0.uppercased() }

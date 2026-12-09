@@ -11,7 +11,6 @@ struct PackagesView: View {
     @ObservedObject private var records = DecryptRecordStore.shared
     @ObservedObject private var packageRemovals = PackageFileRemovalStore.shared
 
-    @State private var products = false
     @State private var picking = false
     @State private var importing = false
     @State private var term = ""
@@ -88,20 +87,6 @@ struct PackagesView: View {
         }
     }
 
-    private var filteredStandalone: [URL] {
-        standalone.filter { url in
-            let meta = ui.localMetadata[url]
-            return matches([meta?.name ?? "", meta?.version ?? "", meta?.bundleID ?? "", url.lastPathComponent])
-        }.sorted { lhs, rhs in
-            let lMeta = ui.localMetadata[lhs], rMeta = ui.localMetadata[rhs]
-            let lName = PackageStage.displayName(lMeta?.name ?? lhs.deletingPathExtension().lastPathComponent)
-            let rName = PackageStage.displayName(rMeta?.name ?? rhs.deletingPathExtension().lastPathComponent)
-            if sort == 1 { return lName.localizedStandardCompare(rName) == .orderedAscending }
-            if sort == 2 { return (lMeta?.bytes ?? 0) > (rMeta?.bytes ?? 0) }
-            return lName.localizedStandardCompare(rName) == .orderedAscending
-        }
-    }
-
     private var allOutputs: [DecryptRecord] {
         records.records.filter { ui.currentOutput($0) != nil && $0.state != .plain }
     }
@@ -131,43 +116,14 @@ struct PackagesView: View {
         orphanedOutputs.filter { matches([$0.lastPathComponent]) }
     }
 
-    #if canImport(TestFlightKit)
-    private var filteredTFItems: [TFProductItem] {
-        tfProducts.items.filter { item in
-            matches([item.displayName, item.shortVersion, item.buildVersion, item.bundleID, "TestFlight", "TF"])
-        }.sorted { lhs, rhs in
-            if sort == 1 { return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending }
-            if sort == 2 { return lhs.fileSize > rhs.fileSize }
-            return lhs.modifiedAt > rhs.modifiedAt
-        }
-    }
-    private var tfCount: Int { tfProducts.items.count }
-    #else
-    private var tfCount: Int { 0 }
-    #endif
-
-    private var originalCount: Int { allOriginals.count + standalone.count + tfCount }
     private var outputCount: Int { allOutputs.count + orphanedOutputs.count }
-    private var allEmpty: Bool { originalCount == 0 && outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
+    private var allEmpty: Bool { outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     private var hasVisibleItems: Bool {
-        if products { return !(outputs.isEmpty && filteredOrphans.isEmpty) }
-        #if canImport(TestFlightKit)
-        return !(originals.isEmpty && filteredStandalone.isEmpty && filteredTFItems.isEmpty)
-        #else
-        return !(originals.isEmpty && filteredStandalone.isEmpty)
-        #endif
+        return !(outputs.isEmpty && filteredOrphans.isEmpty)
     }
     private var selectableItems: [SelectionItem] {
-        if products {
-            return outputs.compactMap { !service.isRunning ? .output($0.id) : nil }
-                + filteredOrphans.compactMap { !service.isRunning ? .orphan($0) : nil }
-        }
-        var items: [SelectionItem] = originals.compactMap { !ui.protects($0.id) ? .job($0.id) : nil }
-            + filteredStandalone.compactMap { !ui.protects(url: $0) ? .standalone($0) : nil }
-        #if canImport(TestFlightKit)
-        items.append(contentsOf: filteredTFItems.compactMap { !ui.protects(url: $0.fileURL) ? .tf($0.id) : nil })
-        #endif
-        return items
+        return outputs.compactMap { !service.isRunning ? .output($0.id) : nil }
+            + filteredOrphans.compactMap { !service.isRunning ? .orphan($0) : nil }
     }
 
     var body: some View {
@@ -214,9 +170,7 @@ struct PackagesView: View {
             .actionConfirmation(
                 isPresented: $confirmingBatchDelete,
                 title: "删除 \(selection.count) 个安装包？",
-                message: products
-                    ? "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
-                    : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留。",
+                message: "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。",
                 confirmTitle: "删除所选"
             ) {
                 executeBatchDelete()
@@ -250,7 +204,6 @@ struct PackagesView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .compatibleOnChange(of: products) { _ in selection.removeAll() }
             .compatibleOnChange(of: term) { _ in
                 guard !selection.isEmpty else { return }
                 selection.formIntersection(Set(selectableItems))
@@ -273,13 +226,11 @@ struct PackagesView: View {
     private var library: some View {
         List {
             Section {
-                PageHeader(title: "解密")
+                PageHeader(title: "已解密项目")
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
                 if !allEmpty || !term.isEmpty {
                     SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    categoryPicker
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
             }
@@ -309,11 +260,11 @@ struct PackagesView: View {
                 Section {
                     VStack(spacing: 4) {
                         EmptyState(
-                            title: "添加你的第一个 IPA",
-                            message: "导入安装包，或在下载完成后到这里处理和管理。",
-                            symbol: "shippingbox",
-                            actionTitle: "导入 IPA"
-                        ) { picking = true }
+                            title: "还没有解密产物",
+                            message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。",
+                            symbol: "lock.open",
+                            actionTitle: "前往下载"
+                        ) { store.selectTab(.downloads) }
                         Button("前往下载") { store.selectTab(.downloads) }
                             .font(.subheadline.weight(.medium))
                             .buttonStyle(.borderless)
@@ -323,28 +274,8 @@ struct PackagesView: View {
                 }
                 .listRowBackground(Color.clear)
             } else {
-                if products { productSections } else { originalSections }
+                productSections
             }
-        }
-    }
-
-    @ViewBuilder private var categoryPicker: some View {
-        let originalLabel = AppText.text("原始 IPA（\(originalCount)）")
-        let outputLabel = AppText.text("已解密（\(outputCount)）")
-        if typeSize.isAccessibilitySize {
-            Picker("解密分类", selection: $products) {
-                Text(verbatim: originalLabel).tag(false)
-                Text(verbatim: outputLabel).tag(true)
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel("解密分类")
-        } else {
-            Picker("解密分类", selection: $products) {
-                Text(verbatim: originalLabel).tag(false)
-                Text(verbatim: outputLabel).tag(true)
-            }.pickerStyle(.segmented).labelsHidden()
         }
     }
 
@@ -377,9 +308,6 @@ struct PackagesView: View {
                     }
                 }
             } else {
-                Button("导入", systemImage: "plus") { picking = true }
-                    .disabled(importing)
-                    .accessibilityIdentifier("packages.choose")
                 moreMenu
             }
         }
@@ -527,160 +455,6 @@ struct PackagesView: View {
         }
     }
 
-    @ViewBuilder private var originalSections: some View {
-        let currentOriginals = originals
-        let currentStandalone = filteredStandalone
-        #if canImport(TestFlightKit)
-        let tfItems = filteredTFItems
-        #endif
-        let unifiedOriginals: [UnifiedOriginalEntry] = {
-            var entries: [UnifiedOriginalEntry] = currentOriginals.map { .job($0) }
-            #if canImport(TestFlightKit)
-            entries.append(contentsOf: tfItems.map { .tf($0) })
-            #endif
-            entries.sort { lhs, rhs in
-                if sort == 1 { return lhs.sortName.localizedStandardCompare(rhs.sortName) == .orderedAscending }
-                if sort == 2 { return lhs.sortSize > rhs.sortSize }
-                return lhs.sortDate > rhs.sortDate
-            }
-            return entries
-        }()
-        if unifiedOriginals.isEmpty && currentStandalone.isEmpty {
-            Section {
-                if term.isEmpty {
-                    EmptyState(
-                        title: "还没有原始 IPA",
-                        message: "点右上角导入安装包，或从下载页获取应用。",
-                        symbol: "shippingbox",
-                        actionTitle: "导入 IPA"
-                    ) { picking = true }
-                } else {
-                    EmptyState(
-                        title: "没有匹配的安装包",
-                        message: "试试换个关键词，或清除搜索条件。",
-                        symbol: "magnifyingglass",
-                        actionTitle: "清除搜索"
-                    ) { term = "" }
-                }
-            }.listRowBackground(Color.clear)
-        } else {
-            if !unifiedOriginals.isEmpty {
-                Section {
-                    ForEach(unifiedOriginals) { entry in
-                        switch entry {
-                        case .job(let job):
-                            originalJobRow(job)
-                        #if canImport(TestFlightKit)
-                        case .tf(let item):
-                            tfProductRow(item)
-                        #endif
-                        }
-                    }
-                } footer: {
-                    if currentStandalone.isEmpty {
-                        Text("原始 IPA 是处理来源，可能已加密，也可能本来就未加密。")
-                    }
-                }
-            }
-            if !currentStandalone.isEmpty {
-                Section {
-                    ForEach(currentStandalone, id: \.self) { url in
-                        standaloneRow(url)
-                    }
-                } header: {
-                    if !unifiedOriginals.isEmpty { Text("本地文件") }
-                } footer: {
-                    Text("原始 IPA 是处理来源，可能已加密，也可能本来就未加密。")
-                }
-            }
-        }
-    }
-
-    #if canImport(TestFlightKit)
-    private func tfProductRow(_ item: TFProductItem) -> some View {
-        let result = ui.attempts(url: item.fileURL).first
-        let hasOutput = result.flatMap { ui.currentOutput($0) } != nil
-        let status = PackageStage.sourceSummary(
-            checking: ui.detecting.contains(item.fileURL),
-            detection: ui.detections[item.fileURL],
-            latest: result,
-            hasOutput: hasOutput
-        )
-        let sizeText = item.fileSize > 0 ? item.fileSize.byteLabel : ""
-        let metadata = [item.versionBuildLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
-        let row = PackageLibraryRow(
-            name: item.displayName,
-            icon: item.iconURL,
-            metadata: metadata,
-            status: status.text,
-            symbol: status.symbol,
-            color: status.color,
-            isTestFlight: true,
-            platform: item.nonPhonePlatformBadge
-        )
-
-        let suggestedExportName: String = {
-            let ver = [item.shortVersion, item.buildVersion]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .joined(separator: "_")
-            return ver.isEmpty ? "\(item.displayName).ipa" : "\(item.displayName)_\(ver).ipa"
-        }()
-
-        return selectableRow(.tf(item.id), disabled: ui.protects(url: item.fileURL), content: { row }) {
-            packageNavRow(route: .file(item.fileURL)) { row }
-                .accessibilityIdentifier("packages.tf." + item.id)
-                .revealActions(
-                    id: "pkg.tf." + item.id,
-                    enabled: !ui.protects(url: item.fileURL),
-                    restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
-                    [
-                        .delete(fills: true) {
-                            guard !ui.protects(url: item.fileURL) else {
-                                store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-                                return
-                            }
-                            do {
-                                try store.removeTFProductWithUndo(item, fromPackages: true)
-                            } catch {
-                                store.errorMessage = error.localizedDescription
-                            }
-                        },
-                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(item.fileURL, suggestedName: suggestedExportName, kind: .share)
-                        }
-                    ]
-                )
-                .contextMenu {
-                    if item.canInstallOnCurrentDevice {
-                        Button("安装", systemImage: "square.and.arrow.down") {
-                            installingTFItem = item
-                        }
-                    }
-                    if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
-                        Button("查看解密结果", systemImage: "checkmark.circle") { ui.navigate(.record(output.id)) }
-                        Button("重新解密", systemImage: "arrow.clockwise") { ui.requestStart(url: item.fileURL) }
-                    } else if ui.detections[item.fileURL]?.state != .plain {
-                        Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: item.fileURL) }
-                    }
-                    Button("保存原始 IPA", systemImage: "folder") { exportFile(item.fileURL, suggestedName: suggestedExportName, kind: .save) }
-                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(item.fileURL, suggestedName: suggestedExportName, kind: .share) }
-                    Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(item.fileURL, force: true) } }
-                    Button("删除原始 IPA", systemImage: "trash", role: .destructive) { requestDeleteTFProduct(item) }
-                        .disabled(ui.protects(url: item.fileURL))
-                }
-        }
-    }
-
-    private func requestDeleteTFProduct(_ item: TFProductItem) {
-        guard !ui.protects(url: item.fileURL) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        pendingDelete = .tfProduct(item)
-    }
-    #endif
-
     private func packageNavRow<Content: View>(route: PackageRoute, @ViewBuilder content: () -> Content) -> some View {
         Button {
             ui.push(route)
@@ -725,116 +499,6 @@ struct PackagesView: View {
         }
     }
 
-    @ViewBuilder
-    private func originalJobRow(_ job: DownloadJob) -> some View {
-        if let url = manager.fileURL(job) {
-            let result = ui.attempts(url: url, jobID: job.id).first
-            let hasOutput = result.flatMap { ui.currentOutput($0) } != nil
-            let status = PackageStage.sourceSummary(
-                checking: ui.detecting.contains(url),
-                detection: ui.detections[url],
-                latest: result,
-                hasOutput: hasOutput
-            )
-            let metadata = [job.conciseVersionLabel, job.app.size > 0 ? job.app.size.byteLabel : ""]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
-            let rowName = PackageStage.displayName(job.app.name)
-            let jobPlatform: String? = (job.platformLabel == "tvOS" || job.platformLabel == "iPad") ? job.platformLabel : nil
-            let row = PackageLibraryRow(
-                name: rowName,
-                icon: manager.packageIconURL(job) ?? job.app.iconURL,
-                metadata: metadata,
-                status: status.text,
-                symbol: status.symbol,
-                color: status.color,
-                platform: jobPlatform
-            )
-            selectableRow(.job(job.id), disabled: ui.protects(job.id), content: { row }) {
-                packageNavRow(route: .source(job.id)) { row }
-                    .revealActions(
-                        id: "pkg.job." + job.id.uuidString,
-                        enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
-                        restored: manager.recentlyRestoredIDs.contains(job.id),
-                        [
-                            .delete(fills: true) { swipeDeleteOriginalJob(job) },
-                            RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                                exportFile(url, suggestedName: rowName + ".ipa", kind: .share)
-                            }
-                        ]
-                    )
-                    .contextMenu {
-                        if let active = result, active.id == service.activeRecordID, service.isRunning {
-                            Button("查看解密进度", systemImage: "circle.dotted") { ui.navigate(.record(active.id)) }
-                        } else if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
-                            Button("查看解密结果", systemImage: "checkmark.circle") { ui.navigate(.record(output.id)) }
-                            Button("重新解密", systemImage: "arrow.clockwise") { ui.requestStart(url: url, job: job) }
-                        } else if ui.detections[url]?.state != .plain {
-                            Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url, job: job) }
-                        }
-                        Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: rowName + ".ipa", kind: .save) }
-                        Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: rowName + ".ipa", kind: .share) }
-                        Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(url, force: true) } }
-                        Button("删除原始 IPA", systemImage: "trash", role: .destructive) { requestDeleteOriginalJob(job) }
-                            .disabled(ui.protects(job.id))
-                    }
-            }
-        }
-    }
-
-    private func standaloneRow(_ url: URL) -> some View {
-        let meta = ui.localMetadata[url]
-        let displayName = PackageStage.displayName(meta?.name ?? url.deletingPathExtension().lastPathComponent)
-        let result = ui.attempts(url: url).first
-        let hasOutput = result.flatMap { ui.currentOutput($0) } != nil
-        let status = PackageStage.sourceSummary(
-            checking: ui.detecting.contains(url),
-            detection: ui.detections[url],
-            latest: result,
-            hasOutput: hasOutput
-        )
-        let version = (meta?.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let bytes = meta?.bytes ?? 0
-        let sizeText = bytes > 0 ? bytes.byteLabel : ""
-        let metadata = [version.isEmpty ? "" : "v\(version)", sizeText, AppText.text("本地文件")]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-        let row = PackageLibraryRow(
-            name: displayName,
-            icon: meta?.iconURL,
-            metadata: metadata,
-            status: status.text,
-            symbol: status.symbol,
-            color: status.color
-        )
-
-        return selectableRow(.standalone(url), disabled: ui.protects(url: url), content: { row }) {
-            packageNavRow(route: .file(url)) { row }
-                .revealActions(
-                    id: "pkg.file." + PackageOutputPolicy.canonicalPath(url),
-                    enabled: !ui.protects(url: url),
-                    restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
-                    [
-                        .delete(fills: true) { swipeDeleteStandaloneFile(url) },
-                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            exportFile(url, suggestedName: displayName + ".ipa", kind: .share)
-                        }
-                    ]
-                )
-                .contextMenu {
-                    if let output = result, DecryptOutcomeStyle(output) == .success, ui.currentOutput(output) != nil {
-                        Button("查看解密结果", systemImage: "checkmark.circle") { ui.navigate(.record(output.id)) }
-                        Button("重新解密", systemImage: "arrow.clockwise") { ui.requestStart(url: url) }
-                    } else if ui.detections[url]?.state != .plain {
-                        Button("解密 IPA", systemImage: "lock.open") { ui.requestStart(url: url) }
-                    }
-                    Button("保存原始 IPA", systemImage: "folder") { exportFile(url, suggestedName: displayName + ".ipa", kind: .save) }
-                    Button("分享原始 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: displayName + ".ipa", kind: .share) }
-                    Button("重新检查", systemImage: "arrow.triangle.2.circlepath") { Task { await ui.detect(url, force: true) } }
-                    Button("删除文件", systemImage: "trash", role: .destructive) { requestDeleteStandaloneFile(url) }
-                        .disabled(ui.protects(url: url))
-                }
-        }
-    }
-
     @ViewBuilder private var productSections: some View {
         let currentOutputs = outputs
         let currentOrphans = filteredOrphans
@@ -854,10 +518,10 @@ struct PackagesView: View {
                 if term.isEmpty {
                     EmptyState(
                         title: "还没有解密产物",
-                        message: "在「原始 IPA」中选择应用发起解密，完成后产物会出现在这里。",
+                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。",
                         symbol: "lock.open",
-                        actionTitle: "查看原始 IPA"
-                    ) { products = false }
+                        actionTitle: "前往下载"
+                    ) { store.selectTab(.downloads) }
                 } else {
                     EmptyState(
                         title: "没有匹配的安装包",
@@ -1298,7 +962,6 @@ struct PackagesView: View {
         importProcessed = 0
         importSucceeded = 0
         importAllowsAutoOpen = urls.count == 1
-        products = false
         term = ""
         importIssue = nil
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
@@ -1331,11 +994,6 @@ struct DecryptOptionsView: View {
                 Toggle("下载完成后自动解密", isOn: $service.autoDecryptOnComplete)
             } footer: {
                 Text("同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
-            }
-            Section {
-                Toggle("解密后清理商店与账号信息", isOn: $service.stripStoreMetadata)
-            } footer: {
-                Text("开启后，完全解密的 IPA 将自动移除 META-INF、iTunesMetadata.plist（含 Apple ID、姓名与购买记录）及已不再需要的 SC_Info 目录，避免导出或分享时暴露账号信息；部分解密时仍会保留 SC_Info。")
             }
             Section {
                 NavigationLink {

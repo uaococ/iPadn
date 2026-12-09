@@ -460,12 +460,14 @@ struct DownloadsView: View {
         let hasDecrypted = job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+        let encryptionState = manager.fileURL(job).flatMap { packages.detections[$0]?.state }
         return DownloadTaskRow(
             snapshot: job,
             progress: manager.progress(for: job.id),
             update: update,
             kept: store.keepsVersion(job),
             decrypted: hasDecrypted,
+            encryptionState: encryptionState,
             editing: editing,
             inspecting: { inspecting = job },
             primary: { primary(job) },
@@ -617,7 +619,7 @@ struct DownloadsView: View {
             }()
             List {
                 Section {
-                    PageHeader(title: "下载")
+                    PageHeader(title: "已下载项目")
                         .onScrolledUnderBar { headerAway = $0 }
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
                     if hasAnyDownloads {
@@ -727,7 +729,7 @@ struct DownloadsView: View {
                                                 inspectingPackage = PackageInspectTarget(file: file, job: job)
                                             }
                                         }
-                                        if job.status == .completed, job.rawFormat == nil, manager.fileURL(job) != nil {
+                                        if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.detections[file]?.state != .plain {
                                             if let record = packageRecord(job) {
                                                 let style = DecryptOutcomeStyle(record)
                                                 if style == .running {
@@ -1051,14 +1053,31 @@ struct DownloadsView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    TaskStatusPill(status: .completed)
-                    if hasDecrypted {
+                    switch packages.detections[item.fileURL]?.state {
+                    case .encrypted:
                         HStack(spacing: 3) {
-                            Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
-                            Text("已解密")
+                            Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
+                            Text("已加密")
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
+                        if hasDecrypted {
+                            HStack(spacing: 3) {
+                                Image(systemName: "checkmark.circle.fill").imageScale(.small).accessibilityHidden(true)
+                                Text("已有解密产物")
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.green)
+                        }
+                    case .plain:
+                        HStack(spacing: 3) {
+                            Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
+                            Text("未加密")
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.green)
+                    default:
+                        EmptyView()
                     }
                 }
             }
@@ -1123,7 +1142,24 @@ struct DownloadsView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    TaskStatusPill(status: .completed)
+                    switch packages.detections[item.fileURL]?.state {
+                    case .encrypted:
+                        HStack(spacing: 3) {
+                            Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
+                            Text("已加密")
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+                    case .plain:
+                        HStack(spacing: 3) {
+                            Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
+                            Text("未加密")
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.green)
+                    default:
+                        EmptyView()
+                    }
                 }
 
                 Section("任务信息") {
@@ -1179,17 +1215,25 @@ struct DownloadsView: View {
                 }
 
                 Section("解密") {
-                    if let record {
-                        let style = DecryptOutcomeStyle(record)
-                        if style == .running {
-                            Button("查看解密进度", systemImage: "circle.dotted") {
-                                inspectingTFItem = nil
-                                openPackage(.record(record.id))
-                            }
-                        } else if style == .success && packages.currentOutput(record) != nil {
-                            Button("查看解密结果", systemImage: "lock.open") {
-                                inspectingTFItem = nil
-                                openPackage(.record(record.id))
+                    if packages.detections[item.fileURL]?.state != .plain {
+                        if let record {
+                            let style = DecryptOutcomeStyle(record)
+                            if style == .running {
+                                Button("查看解密进度", systemImage: "circle.dotted") {
+                                    inspectingTFItem = nil
+                                    openPackage(.record(record.id))
+                                }
+                            } else if style == .success && packages.currentOutput(record) != nil {
+                                Button("查看解密结果", systemImage: "lock.open") {
+                                    inspectingTFItem = nil
+                                    openPackage(.record(record.id))
+                                }
+                            } else {
+                                Button("解密 IPA", systemImage: "lock.open") {
+                                    inspectingTFItem = nil
+                                    openPackage(.file(item.fileURL))
+                                    packages.requestStart(url: item.fileURL)
+                                }
                             }
                         } else {
                             Button("解密 IPA", systemImage: "lock.open") {
@@ -1197,12 +1241,6 @@ struct DownloadsView: View {
                                 openPackage(.file(item.fileURL))
                                 packages.requestStart(url: item.fileURL)
                             }
-                        }
-                    } else {
-                        Button("解密 IPA", systemImage: "lock.open") {
-                            inspectingTFItem = nil
-                            openPackage(.file(item.fileURL))
-                            packages.requestStart(url: item.fileURL)
                         }
                     }
                     Button("查看原始 IPA", systemImage: "shippingbox") {
@@ -1259,22 +1297,24 @@ struct DownloadsView: View {
                     Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                         inspectingPackage = PackageInspectTarget(file: item.fileURL, job: nil)
                     }
-                    if let record {
-                        let style = DecryptOutcomeStyle(record)
-                        if style == .running {
-                            Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
-                        } else if style == .success && packages.currentOutput(record) != nil {
-                            Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
+                    if packages.detections[item.fileURL]?.state != .plain {
+                        if let record {
+                            let style = DecryptOutcomeStyle(record)
+                            if style == .running {
+                                Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
+                            } else if style == .success && packages.currentOutput(record) != nil {
+                                Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
+                            } else {
+                                Button("解密 IPA", systemImage: "lock.open") {
+                                    openPackage(.file(item.fileURL))
+                                    packages.requestStart(url: item.fileURL)
+                                }
+                            }
                         } else {
                             Button("解密 IPA", systemImage: "lock.open") {
                                 openPackage(.file(item.fileURL))
                                 packages.requestStart(url: item.fileURL)
                             }
-                        }
-                    } else {
-                        Button("解密 IPA", systemImage: "lock.open") {
-                            openPackage(.file(item.fileURL))
-                            packages.requestStart(url: item.fileURL)
                         }
                     }
                     Button("查看原始 IPA", systemImage: "shippingbox") {
@@ -1416,6 +1456,7 @@ struct DownloadTaskRow: View {
     /// Kept at this version: no update reminders.
     var kept = false
     var decrypted = false
+    var encryptionState: EncryptionState? = nil
     var editing = false
     var inspecting: () -> Void
     var primary: () -> Void
@@ -1529,16 +1570,37 @@ struct DownloadTaskRow: View {
         }
     }
     @ViewBuilder private var completedStatusItems: some View {
-        TaskStatusPill(status: job.status)
-        if decrypted {
+        switch encryptionState {
+        case .encrypted:
             HStack(spacing: 3) {
-                Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
-                Text("已解密")
+                Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
+                Text("已加密")
             }
             .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
+            if decrypted {
+                HStack(spacing: 3) {
+                    Image(systemName: "checkmark.circle.fill").imageScale(.small).accessibilityHidden(true)
+                    Text("已有解密产物")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.green)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityElement(children: .combine)
+            }
+        case .plain:
+            HStack(spacing: 3) {
+                Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
+                Text("未加密")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.green)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityElement(children: .combine)
+        default:
+            EmptyView()
         }
     }
     private var progressText: String {

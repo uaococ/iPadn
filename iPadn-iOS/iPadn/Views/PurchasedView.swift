@@ -257,10 +257,6 @@ struct PurchasedView: View {
                 if apple.active != nil {
                     SearchInput(text: $term, placeholder: "搜索已购项目或 App ID", capsule: true)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    Picker("购买时间", selection: $months) {
-                        Text("全部").tag(0); Text("1 个月").tag(1); Text("6 个月").tag(6); Text("1 年").tag(12)
-                    }.pickerStyle(.segmented)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)

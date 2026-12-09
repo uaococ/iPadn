@@ -125,7 +125,7 @@ struct TFProductItem: Identifiable, Equatable {
 }
 
 /// Read-only index of downloaded TestFlight products on disk (`Documents/TestFlight/*/*.ipa`).
-/// Keeps `DownloadsView`, `PackagesView`, and `TestFlightHomeView` synchronized without touching
+/// Keeps `DownloadsView` and `PackagesView` synchronized without touching
 /// `DownloadManager`'s `DownloadJob` model.
 @MainActor
 final class TFProductIndex: ObservableObject {
@@ -299,7 +299,7 @@ final class TFProductIndex: ObservableObject {
     }
 
     /// Permanently deletes a single TestFlight IPA build on disk and synchronizes
-    /// `TestFlightHomeView`, `DownloadsView`, and `PackagesView` immediately.
+    /// `DownloadsView` and `PackagesView` immediately.
     func delete(_ item: TFProductItem) {
         Self.removeFilesOnDisk(fileURL: item.fileURL, bundleID: item.bundleID)
         finishDelete(item)

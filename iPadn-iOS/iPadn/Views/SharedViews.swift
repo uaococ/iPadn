@@ -767,12 +767,8 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                     InstalledAppsView()
                 case .wifiTransfer:
                     WiFiTransferView()
-                case .testFlight:
-                    TestFlightRouteDestination()
                 case .settings(let page):
                     SettingsView(page: page)
-                case .searchRegions:
-                    SearchRegionsView()
                 case .installation:
                     InstallationSettingsView()
                 case .credentials:
@@ -789,32 +785,6 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
             }
             .onAppear { store.accountNav.notePresented(route) }
         }
-    }
-}
-
-/// TestFlight entry point.
-///
-/// The page lives in the `TestFlightKit` package target, which only links in the
-/// device (xtool) build; every other build gets an explicit "unavailable" page
-/// instead of a compile error, so Xcode and CI stay green.
-private struct TestFlightRouteDestination: View {
-    var body: some View {
-        #if canImport(TestFlightKit)
-        TestFlightHomeView()
-        #else
-        List {
-            Section {
-                EmptyState(
-                    title: "TestFlight 不可用",
-                    message: "当前构建未包含 TestFlight 模块。",
-                    symbol: "airplane"
-                )
-            }
-        }
-        .toolPage()
-        .navigationTitle("TestFlight")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }
 
