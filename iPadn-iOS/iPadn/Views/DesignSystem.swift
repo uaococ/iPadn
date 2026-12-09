@@ -301,7 +301,6 @@ struct RowCapsule: View {
 /// App Store button display state for pill-to-ring morph animations.
 enum AppStoreActionPhase: Equatable {
     case capsule(title: String, filled: Bool = false, enabled: Bool = true)
-    case cloud(enabled: Bool = true)
     case loading
     case downloading(Double)
     case processing
@@ -310,13 +309,8 @@ enum AppStoreActionPhase: Equatable {
     var isCircular: Bool {
         switch self {
         case .loading, .downloading, .processing, .completedCheck: return true
-        case .capsule, .cloud: return false
+        case .capsule: return false
         }
-    }
-
-    var isCloud: Bool {
-        if case .cloud = self { return true }
-        return false
     }
 
     var isProcessing: Bool {
@@ -331,7 +325,7 @@ enum AppStoreActionPhase: Equatable {
 
     var isEnabled: Bool {
         switch self {
-        case .capsule(_, _, let enabled), .cloud(let enabled): return enabled
+        case .capsule(_, _, let enabled): return enabled
         case .loading, .downloading, .processing, .completedCheck: return true
         }
     }
@@ -394,26 +388,23 @@ struct AppStoreActionButton: View {
         switch phase {
         case .downloading(let fraction): return fraction
         case .loading, .processing, .completedCheck: return nil
-        case .capsule, .cloud: return nil
+        case .capsule: return nil
         }
     }
     private var targetWidth: CGFloat {
         if isCircular { return ringSize }
-        if phase.isCloud { return max(34, ringSize) }
         return max(74, pillWidth)
     }
     private var targetHeight: CGFloat {
         if isCircular { return ringSize }
-        if phase.isCloud { return max(30, ringSize) }
         return max(30, pillHeight)
     }
 
     @ViewBuilder private var morphBody: some View {
         let circular = isCircular
-        let cloud = phase.isCloud
         let completedCheck = phase.isCompletedCheck
         let processingRing = usesSpinningProcessingRing && phase.isProcessing
-        let showPill = !circular && !cloud
+        let showPill = !circular
         ZStack {
             ZStack {
                 Capsule()
@@ -447,19 +438,6 @@ struct AppStoreActionButton: View {
             .frame(width: targetWidth, height: targetHeight)
             .clipShape(Capsule())
             .animation(morphAnimation, value: circular)
-            .animation(morphAnimation, value: cloud)
-
-            Image(systemName: "icloud.and.arrow.down")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(UX.tint)
-                .opacity(cloud ? 1 : 0)
-                .scaleEffect(cloud || reduceMotion ? 1 : 0.6)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : (cloud ? .easeOut(duration: 0.16).delay(0.06) : .easeOut(duration: 0.10)),
-                    value: cloud
-                )
 
             if circular {
                 Group {
@@ -493,7 +471,6 @@ struct AppStoreActionButton: View {
         }
         .frame(width: targetWidth, height: targetHeight)
         .animation(morphAnimation, value: circular)
-        .animation(morphAnimation, value: cloud)
         .animation(morphAnimation, value: completedCheck)
         .animation(morphAnimation, value: processingRing)
         .background {
@@ -1583,17 +1560,6 @@ extension View {
         if #available(iOS 17, *) { sensoryFeedback(.selection, trigger: trigger) }
         else { onChange(of: trigger) { _ in UX.feedback() } }
     }
-    @ViewBuilder func compatiblePresentationCornerRadius(_ radius: CGFloat) -> some View {
-        if #available(iOS 26, *) {
-            // iOS 26 Liquid Glass floating sheets automatically compute display-concentric
-            // corner radii; overriding with a small fixed radius breaks concentricity.
-            self
-        } else if #available(iOS 16.4, *) {
-            presentationCornerRadius(radius)
-        } else {
-            self
-        }
-    }
     @ViewBuilder func compatibleListSectionSpacing(_ spacing: CGFloat) -> some View {
         if #available(iOS 17, *) { listSectionSpacing(spacing) }
         else { self }
@@ -1676,11 +1642,6 @@ private struct GeometryObserver<Value: Equatable>: View {
 }
 
 extension ToolbarItemPlacement {
-    static var compatibleTopBarLeading: Self {
-        if #available(iOS 17, *) { return .topBarLeading }
-        return .navigationBarLeading
-    }
-
     static var compatibleTopBarTrailing: Self {
         if #available(iOS 17, *) { return .topBarTrailing }
         return .navigationBarTrailing
