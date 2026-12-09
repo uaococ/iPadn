@@ -2,7 +2,7 @@
 
 **目录 / Contents**：[简体中文](#新增与改进) · [分发方式说明](#-分发方式与开源说明) · [English](#english) · [Distribution Notice](#distribution-notice)
 
-本次 **v2.4.0** 聚焦 **群内真实使用反馈与界面转场细节打磨**：修复 **iPadOS 26.5 台前调度 2FA 验证码键盘无法唤起**、**FairPlay 解密失败提示被误脱敏为 `[REDACTED]`**、**TestFlight 详情右滑闪黑 / 点头像父窗口胶囊变扁黑线**、**撤销删除恢复行黑线残留** 以及 **「已购项目」已下架应用列表图标需点进详情才显示** 等问题；新增 **iPadOS 18/26 原生顶部悬浮液态玻璃胶囊 ↔ 侧边栏切换**、**全应用 5 大主页面标题位置统一对齐**、**TestFlight 列表持久化排序**、**自定义头像随账号备份导入导出**、**账号列表直接显示商店地区** 与 **付费应用详情页直显价格**，同时将 **解密后清理商店与账号信息** 改为默认开启并完善 **标准版 / 精简版（Lite）** 与 **无 Wi‑Fi 回环安装** 说明。安装包均未签名，请使用自用签名工具签名后安装。
+本次 **v2.4.0** 聚焦 **群内真实使用反馈与界面转场细节打磨**：修复 **iPadOS 26.5 台前调度 2FA 验证码键盘无法唤起**、**FairPlay 解密失败提示被误脱敏为 `[REDACTED]`**、**TestFlight 详情右滑闪黑 / 点头像父窗口胶囊变扁黑线**、**撤销删除恢复行黑线残留** 以及 **「已购项目」已下架应用列表图标需点进详情才显示** 等问题；新增 **iPadOS 18/26 原生顶部悬浮液态玻璃胶囊 ↔ 侧边栏切换**、**全应用 5 大主页面标题位置统一对齐**、**TestFlight 列表持久化排序**、**自定义头像随账号备份导入导出**、**账号列表直接显示商店地区** 与 **付费应用详情页直显价格**，同时将 **解密后清理商店与账号信息** 改为默认开启并完善 **无 Wi‑Fi 回环安装** 说明。安装包均未签名，请使用自用签名工具签名后安装。
 
 ### 新增与改进
 
@@ -22,8 +22,7 @@
   - 「账号」页所有账号行直接显示对应 **商店地区**（如 `商店地区：US / CN`），多区账号一目了然。
   - 账号配置备份（`.ipadnbackup`）新增 **自定义头像** 同步导出与校验导入（导入上限提升至 `16 MB`，导入时按已载入账号过滤防孤儿文件，自动重编码为 `512×512` 规范图像）。
   - 付费应用详情页顶部信息条前置显示 **当前商店价格与地区**（免费与已下架应用保持简洁不占栏）。
-- **明确标准版 / 精简版（Lite）区别与无 Wi‑Fi 回环安装提示**
-  - 在应用内更新页与文档中明确说明：**标准版与精简版核心功能完全一致，可登录的 Apple 账号数量也没有任何差别**；Lite 仅移除灵动岛/小组件扩展以节省个人免费签名 3 App ID 额度，拥有签名证书、巨魔或 LiveContainer 推荐直接使用标准版。
+- **明确无 Wi‑Fi 回环安装提示**
   - 统一将原生安装网络文案调整为「连接 Wi‑Fi」，并在「安装设置」与文档中补充 **无 Wi‑Fi 环境下开启飞行模式 + 代理回环（`10.7.0.1`）离线安装技巧**、8 款主流代理工具回环配置指引及防仿冒站点 `ipadn.cn` 安全声明。
   - 同步补齐全部 16 条新增与更新词条的 11 种语言本地化翻译。
 
@@ -36,7 +35,6 @@
   - 公开 GitHub 仓库（`mengangs/ipadn`）保持在 **`v2.3.5`** 归档留存，不再推送新版本代码或公开免费安装包。
   - 自 **`v2.3.6`** 起，本项目继续严格遵循 **GPL-2.0-or-later** 协议，每次更新均统一提供官方编译版未签名 IPA 及同版本主仓库源码归档：
     - `iPadn-2.4.0-unsigned.ipa`（标准版，含灵动岛实时活动与桌面小组件，有签名证书 / 巨魔 / LiveContainer 推荐直接安装）
-    - `iPadn-2.4.0-lite-unsigned.ipa`（精简版，仅移除扩展以节省个人免费签名 App ID 配额，核心功能与可登录 Apple 账号数量完全一致）
     - `source-v2.4.0.tar.gz`（同版本主仓库 GPL-2.0 源码归档）
 - **官方 Telegram 公告频道**：👉 [**https://t.me/ipadn_official**](https://t.me/ipadn_official)（仅发布版本更新公告与获取指引）。
 - **验证与海外 USDT 发货 Bot**：👉 [**@ipadn_bot**](https://t.me/ipadn_bot)（爱发电订单自助验证进赞助群；海外 USDT BEP20 赞助提交 TxID 或截图人工审核后直接私聊发包）。
@@ -46,7 +44,7 @@
 
 ### English
 
-**v2.4.0** focuses on **real sponsor-group feedback and native transition polish**: fixes **iPadOS 26.5 Stage Manager missing 2FA keyboards**, **FairPlay guidance being mistakenly wiped to `[REDACTED]`**, **TestFlight detail swipe-back black flashes / flattened capsules with black outlines behind modal sheets**, **undo-delete restoration dark-line artifacts**, and **delisted app icons not loading in the Purchased list until opened**; adds **native iPadOS 18/26 `.sidebarAdaptable` floating Liquid Glass top capsule ↔ sidebar morphing**, **unified header alignment across all 5 root tabs**, **persistent TestFlight sorting**, **custom avatar backup/restore**, **storefront regions on all account rows**, **paid app prices in the detail info strip**, **metadata stripping enabled by default**, and clearer **Standard vs. Lite** and **offline Airplane Mode loopback install** guidance. All packages are unsigned—sign with your own tool before installing.
+**v2.4.0** focuses on **real sponsor-group feedback and native transition polish**: fixes **iPadOS 26.5 Stage Manager missing 2FA keyboards**, **FairPlay guidance being mistakenly wiped to `[REDACTED]`**, **TestFlight detail swipe-back black flashes / flattened capsules with black outlines behind modal sheets**, **undo-delete restoration dark-line artifacts**, and **delisted app icons not loading in the Purchased list until opened**; adds **native iPadOS 18/26 `.sidebarAdaptable` floating Liquid Glass top capsule ↔ sidebar morphing**, **unified header alignment across all 5 root tabs**, **persistent TestFlight sorting**, **custom avatar backup/restore**, **storefront regions on all account rows**, **paid app prices in the detail info strip**, **metadata stripping enabled by default**, and clearer **offline Airplane Mode loopback install** guidance. All packages are unsigned—sign with your own tool before installing.
 
 #### Fixes & Improvements Since v2.3.9
 
@@ -66,15 +64,14 @@
   - Displays each account's storefront region directly on all rows in **Accounts**.
   - Included per-account custom avatars in encrypted `.ipadnbackup` exports/imports (16 MB import cap, validated & re-encoded to `512×512`, filtered to imported accounts to prevent orphans).
   - Surfaced paid app prices and storefront region directly in the App Detail top info strip.
-- **Clearer Standard vs. Lite & Offline Loopback Install Guidance**
-  - Clarified across in-app update views and docs that **Standard and Lite share identical features and Apple Account limits**—Lite only removes extensions to save 1 App ID slot for free personal sideloading, whereas Standard is recommended for certificate, TrollStore, and LiveContainer users.
+- **Clearer Offline Loopback Install Guidance**
   - Updated native install copy to "Connect to Wi‑Fi", added the offline **Airplane Mode + `10.7.0.1` loopback** tip alongside 8 mainstream proxy loopback guides and the `ipadn.cn` impersonation warning, and completed all 11-language localizations across 16 new/updated strings.
 
 #### Distribution Notice
 - **Get Builds & Matching Source on Afdian (One-Time Sponsorship)**: [**https://afdian.com/a/mengangs**](https://afdian.com/a/mengangs)
   - Sponsorship on Afdian is a **one-time sponsorship** (not a required monthly subscription — Afdian's platform UI only displays "/month"); once verified, you retain ongoing access to future builds and matching source archives in the sponsor group or via `@ipadn_bot`. Selecting multiple months for extra support is warmly welcome—it keeps updates going strong, and future new projects will be opened first to higher-tier sponsors.
   - The public GitHub repository (`mengangs/ipadn`) remains archived at **`v2.3.5`**.
-  - Starting with **`v2.3.6`**, official compiled unsigned Standard (`iPadn-2.4.0-unsigned.ipa`) and Lite (`iPadn-2.4.0-lite-unsigned.ipa`) builds together with the matching main-repository GPL-2.0 source archive (`source-v2.4.0.tar.gz`) are distributed together.
+  - Starting with **`v2.3.6`**, official compiled unsigned build (`iPadn-2.4.0-unsigned.ipa`) together with the matching main-repository GPL-2.0 source archive (`source-v2.4.0.tar.gz`) is distributed.
 - **Official Telegram Channel**: [**https://t.me/ipadn_official**](https://t.me/ipadn_official) (release announcements only).
 - **Verification & Overseas USDT Delivery Bot**: [**@ipadn_bot**](https://t.me/ipadn_bot) (verify Afdian orders for sponsor group access, or submit overseas USDT BEP20 proof for manual review and direct DM delivery).
 - Released under [GPL-2.0-or-later](LICENSE) for authorized personal backups, testing, and research; iPadn has no standalone official website (`ipadn.cn` is an unauthorized impersonation site) and is unaffiliated with Apple Inc., with all account or data risks assumed by the user.
