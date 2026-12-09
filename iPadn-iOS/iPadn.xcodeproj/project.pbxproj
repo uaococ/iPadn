@@ -169,26 +169,6 @@
 			isa = PBXBuildFile;
 			fileRef = 0D7793336967BAC68EF84AA3;
 		};
-		77BE20F05C95CF0C3CDD1102 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/AppReleaseFeed.swift";
-			sourceTree = "<group>";
-		};
-		DF17CC0ED5E25791D522742C = {
-			isa = PBXBuildFile;
-			fileRef = 77BE20F05C95CF0C3CDD1102;
-		};
-		135F5A5E3C8029531EAFCC61 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/AppUpdateService.swift";
-			sourceTree = "<group>";
-		};
-		D049070A4AAA6DF92E0DC832 = {
-			isa = PBXBuildFile;
-			fileRef = 135F5A5E3C8029531EAFCC61;
-		};
 		88FD0C0038F36D6C93A24DF2 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -589,16 +569,6 @@
 			isa = PBXBuildFile;
 			fileRef = C4E202139941DE609BFBB95D;
 		};
-		F8D87A859B53A21E1B034F23 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/TFAccountBridge.swift";
-			sourceTree = "<group>";
-		};
-		1CB9482AF1DD7F6F686BCA53 = {
-			isa = PBXBuildFile;
-			fileRef = F8D87A859B53A21E1B034F23;
-		};
 		38AA7D7D513266924221C9CA = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -708,16 +678,6 @@
 		81760043801C5EA796AC3B07 = {
 			isa = PBXBuildFile;
 			fileRef = 64ED8F7AAAC933FAC771090F;
-		};
-		51D958971B0F3CA6069C330F = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Views/AppUpdateView.swift";
-			sourceTree = "<group>";
-		};
-		5B43C4134FAB32D4721B5D05 = {
-			isa = PBXBuildFile;
-			fileRef = 51D958971B0F3CA6069C330F;
 		};
 		466D597620E6DD9E4CE9BA7C = {
 			isa = PBXFileReference;
@@ -1059,16 +1019,6 @@
 			isa = PBXBuildFile;
 			fileRef = 2A6123AA668AF32CCFD14F3B;
 		};
-		07B91807410A843BBA1314A5 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Views/SupportView.swift";
-			sourceTree = "<group>";
-		};
-		C6D0230308EF258E44323DB5 = {
-			isa = PBXBuildFile;
-			fileRef = 07B91807410A843BBA1314A5;
-		};
 		8FFC3DA4E441E51F10BB4BDD = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1278,126 +1228,6 @@
 			isa = PBXBuildFile;
 			fileRef = 393950C9B69B23E630913278;
 		};
-		B16C09C8BC30D4CC7B42836D = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconAuto60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		5D0F67C75A14F5F9E05AFB4A = {
-			isa = PBXBuildFile;
-			fileRef = B16C09C8BC30D4CC7B42836D;
-		};
-		07498F436E837AD5A8268353 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconAuto60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		C803CD311DF260E5BC8296F3 = {
-			isa = PBXBuildFile;
-			fileRef = 07498F436E837AD5A8268353;
-		};
-		870DDB71219A07952B19FBC0 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconAuto76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		060DF06315B22D1494FBA5C1 = {
-			isa = PBXBuildFile;
-			fileRef = 870DDB71219A07952B19FBC0;
-		};
-		5D9649A51B9F0BDB19E9377D = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconAuto83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		AF91536BB00E9E0CFECB0128 = {
-			isa = PBXBuildFile;
-			fileRef = 5D9649A51B9F0BDB19E9377D;
-		};
-		FF3D58AB2F2CF8034CC4A64B = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconDark60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		1F6B5918830E525B26CA2857 = {
-			isa = PBXBuildFile;
-			fileRef = FF3D58AB2F2CF8034CC4A64B;
-		};
-		42FAD9E00872B3342914BC7A = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconDark60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		B68002DCBA53A7D8535E6AB9 = {
-			isa = PBXBuildFile;
-			fileRef = 42FAD9E00872B3342914BC7A;
-		};
-		E2EDD0DC28ECB5E0F589B155 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconDark76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		81CA868A05D21377B8155CA3 = {
-			isa = PBXBuildFile;
-			fileRef = E2EDD0DC28ECB5E0F589B155;
-		};
-		670703C23A059F6901E85B6E = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconDark83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		CE5C9AE38EDE5672A0774B91 = {
-			isa = PBXBuildFile;
-			fileRef = 670703C23A059F6901E85B6E;
-		};
-		52FEBFC053EFD8D5AD8FBDAE = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlat60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		9A39C74DC51FF01633F2AD8D = {
-			isa = PBXBuildFile;
-			fileRef = 52FEBFC053EFD8D5AD8FBDAE;
-		};
-		82AD8E6B914B0BB31CBA9B11 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlat60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		45F9EBF0142585DF1A781006 = {
-			isa = PBXBuildFile;
-			fileRef = 82AD8E6B914B0BB31CBA9B11;
-		};
-		2B780F1867938A461415D98E = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlat76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		58D918330C63133861E70DAC = {
-			isa = PBXBuildFile;
-			fileRef = 2B780F1867938A461415D98E;
-		};
-		6BF1CF7E89075DD6094AB019 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlat83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		95463069DC570A81FEE54109 = {
-			isa = PBXBuildFile;
-			fileRef = 6BF1CF7E89075DD6094AB019;
-		};
 		B1E20DC347439AF2CCE8DC53 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
@@ -1477,46 +1307,6 @@
 		46355C88DA743D4AFADFD637 = {
 			isa = PBXBuildFile;
 			fileRef = 4887376D01512C51B383F8C1;
-		};
-		B26F040CCBAE339F7721AB0E = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconLight60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		BEDB0CC2F4CE347D1793906A = {
-			isa = PBXBuildFile;
-			fileRef = B26F040CCBAE339F7721AB0E;
-		};
-		3849CF0A51E8C59852BA2AA7 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconLight60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		D88837F6AA48FD415FEECB70 = {
-			isa = PBXBuildFile;
-			fileRef = 3849CF0A51E8C59852BA2AA7;
-		};
-		262CA155926835A2731AAAC8 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconLight76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		24A062F85F4E9CAF47208597 = {
-			isa = PBXBuildFile;
-			fileRef = 262CA155926835A2731AAAC8;
-		};
-		F3DB2492E80217C25964B1F3 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconLight83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		2A280DED43E92EB23BB2A361 = {
-			isa = PBXBuildFile;
-			fileRef = F3DB2492E80217C25964B1F3;
 		};
 		C1E36C75A6B6E7BC0D47881C = {
 			isa = PBXFileReference;
@@ -1730,8 +1520,6 @@
 				7E60346E3184636F15C36607,
 				0BD07ACE3BF45E1B7AA5D034,
 				0D7793336967BAC68EF84AA3,
-				77BE20F05C95CF0C3CDD1102,
-				135F5A5E3C8029531EAFCC61,
 				88FD0C0038F36D6C93A24DF2,
 				03223D703FED7749D0182600,
 				13CED9008CBE668A4EA6BA76,
@@ -1772,7 +1560,6 @@
 				31547E2843918E8C8FFD186C,
 				20DF3E39BC0667C304A58585,
 				C4E202139941DE609BFBB95D,
-				F8D87A859B53A21E1B034F23,
 				38AA7D7D513266924221C9CA,
 				8D3F10DEB232C4E90A76532F,
 				0384F4C246C41B42E5BF258E,
@@ -1784,7 +1571,6 @@
 				179AE521F9E371EE4200EDB4,
 				517C9B106B82C603FEF475A6,
 				64ED8F7AAAC933FAC771090F,
-				51D958971B0F3CA6069C330F,
 				466D597620E6DD9E4CE9BA7C,
 				D3C6267A5BA12AFB2BDCD4A2,
 				2CD4131D13B3D6CE52269AD4,
@@ -1819,7 +1605,6 @@
 				B8B5827DB7B30C5EF9E4CE8E,
 				8F3C4A2C2A23AD616C842FC2,
 				2A6123AA668AF32CCFD14F3B,
-				07B91807410A843BBA1314A5,
 				8FFC3DA4E441E51F10BB4BDD,
 				8A4DEA75A35CD9D1C0FF762C,
 				3A47D75DC1A27D9B3FD97B04,
@@ -1832,18 +1617,6 @@
 				0DCDD6B6150838BA6D7A2C9C,
 				B48068D2D8523DD400DE9F9C,
 				393950C9B69B23E630913278,
-				B16C09C8BC30D4CC7B42836D,
-				07498F436E837AD5A8268353,
-				870DDB71219A07952B19FBC0,
-				5D9649A51B9F0BDB19E9377D,
-				FF3D58AB2F2CF8034CC4A64B,
-				42FAD9E00872B3342914BC7A,
-				E2EDD0DC28ECB5E0F589B155,
-				670703C23A059F6901E85B6E,
-				52FEBFC053EFD8D5AD8FBDAE,
-				82AD8E6B914B0BB31CBA9B11,
-				2B780F1867938A461415D98E,
-				6BF1CF7E89075DD6094AB019,
 				B1E20DC347439AF2CCE8DC53,
 				08AAF37A844A16A250497AF6,
 				4BB7DF0D7799199BCC36286A,
@@ -1852,10 +1625,6 @@
 				F32DB995308CB01F625CF433,
 				123CB017A7B5873D61497751,
 				4887376D01512C51B383F8C1,
-				B26F040CCBAE339F7721AB0E,
-				3849CF0A51E8C59852BA2AA7,
-				262CA155926835A2731AAAC8,
-				F3DB2492E80217C25964B1F3,
 				C1E36C75A6B6E7BC0D47881C,
 			);
 			path = iPadn;
@@ -1935,8 +1704,6 @@
 				149794F5729071AD82D12787,
 				E0631520F368539F2C0854C8,
 				D8129C13FC18530BE758CA16,
-				DF17CC0ED5E25791D522742C,
-				D049070A4AAA6DF92E0DC832,
 				36F3F0285F00499BB5753DC1,
 				D9FE40E25730AE6E6B295708,
 				0B798648110D3E2411FCDAA4,
@@ -1977,7 +1744,6 @@
 				18EF1CFA61D8BE029D93713A,
 				79C9C7B781E2036A0BD109DC,
 				4290A7A571B139F6D5141896,
-				1CB9482AF1DD7F6F686BCA53,
 				CBFEDEF39522479580B5BC1B,
 				EF16DC337AA53E117BEE4F7A,
 				DBCACF27EEC498B372174DEC,
@@ -1989,7 +1755,6 @@
 				7532C26779F64E89AE34C747,
 				78AD8E8121015CDF5BC77E36,
 				81760043801C5EA796AC3B07,
-				5B43C4134FAB32D4721B5D05,
 				4A9662AA68301F38F18D0A3B,
 				4A1456E521603078F6BC51C6,
 				B35E3E7EA9BC008421F01002,
@@ -2024,7 +1789,6 @@
 				E68DE723119F75E73EA2FB8A,
 				0B6B430B276D5498EE548533,
 				8EC9B11F6D5AB55D221E9B4F,
-				C6D0230308EF258E44323DB5,
 				6A154E22B7CCF6928D3D30BF,
 				5B8632E80D35F5043533FD9E,
 				048737C92F69EE7792D86FB8,
@@ -2045,18 +1809,6 @@
 				205361543E379B7DFD2D6733,
 				4850C12D6B2731E5117A603F,
 				85310CBF180B460ABE6CA437,
-				5D0F67C75A14F5F9E05AFB4A,
-				C803CD311DF260E5BC8296F3,
-				060DF06315B22D1494FBA5C1,
-				AF91536BB00E9E0CFECB0128,
-				1F6B5918830E525B26CA2857,
-				B68002DCBA53A7D8535E6AB9,
-				81CA868A05D21377B8155CA3,
-				CE5C9AE38EDE5672A0774B91,
-				9A39C74DC51FF01633F2AD8D,
-				45F9EBF0142585DF1A781006,
-				58D918330C63133861E70DAC,
-				95463069DC570A81FEE54109,
 				E7F3703136205FD16FC1CCCF,
 				CF6959F587DF978F9357F85F,
 				E53F7EC5A67DC13AEA4FE99A,
@@ -2065,10 +1817,6 @@
 				B158637B29C311A0175E1715,
 				33C760F83BF421BDDF4BF208,
 				46355C88DA743D4AFADFD637,
-				BEDB0CC2F4CE347D1793906A,
-				D88837F6AA48FD415FEECB70,
-				24A062F85F4E9CAF47208597,
-				2A280DED43E92EB23BB2A361,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
