@@ -8,13 +8,9 @@ struct PackageInfoView: View {
     /// The download it belongs to; other downloads of the same app can then
     /// be compared with it in Pro mode.
     var job: DownloadJob? = nil
-    var isTestFlight: Bool = false
     @State private var info: PackageInfo?
     @State private var issue: String?
 
-    private var detectedTestFlight: Bool {
-        isTestFlight || file.path.contains("/TestFlight/")
-    }
 
     var body: some View {
         Form {
@@ -22,9 +18,6 @@ struct PackageInfoView: View {
                 Section("概览") {
                     LabeledContent("客户端") {
                         HStack(spacing: 6) {
-                            if detectedTestFlight {
-                                TestFlightIcon(size: 14)
-                            }
                             PlatformGlyph(platform: info.platformKey, size: 14)
                             Text(verbatim: PlatformGlyph.displayName(for: info.platformKey))
                                 .foregroundStyle(.secondary)
