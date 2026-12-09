@@ -1253,17 +1253,6 @@ private struct DeveloperAppsStrip: View {
     }
 }
 
-private extension View {
-    @ViewBuilder func measureLegacyWidth(_ width: Binding<CGFloat>) -> some View {
-        if #available(iOS 17, *) { self }
-        else {
-            compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in
-                if abs(width.wrappedValue - nextWidth) > 0.5 { width.wrappedValue = nextWidth }
-            }
-        }
-    }
-}
-
 @MainActor
 private final class DetailHeaderScrollObserver: ObservableObject {
     @Published var scrolledAway = false
