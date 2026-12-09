@@ -704,6 +704,7 @@ struct DownloadsView: View {
                                     .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
                                     // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
                                     .revealActions(id: "download." + job.id.uuidString,
+                                                   leadingReveal: false,
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
                                                    restored: manager.recentlyRestoredIDs.contains(job.id),
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
@@ -860,6 +861,7 @@ struct DownloadsView: View {
         .accessibilityIdentifier("download.tf.active." + item.id)
         .revealActions(
             id: "download.tf.active." + item.id,
+            leadingReveal: false,
             enabled: !editing && state.stage != .verifying,
             [
                 .delete(isFailed ? "移除" : "删除", fills: true) {
@@ -1238,6 +1240,7 @@ struct DownloadsView: View {
                 .accessibilityIdentifier("download.tf." + item.id)
                 .revealActions(
                     id: "download.tf." + item.id,
+                    leadingReveal: false,
                     enabled: !actionBusy && !packages.protects(url: item.fileURL),
                     restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
                     [

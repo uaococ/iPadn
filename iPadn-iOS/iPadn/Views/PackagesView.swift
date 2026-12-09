@@ -632,6 +632,7 @@ struct PackagesView: View {
                 .accessibilityIdentifier("packages.tf." + item.id)
                 .revealActions(
                     id: "pkg.tf." + item.id,
+                    leadingReveal: false,
                     enabled: !ui.protects(url: item.fileURL),
                     restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
                     [
@@ -753,6 +754,7 @@ struct PackagesView: View {
                 packageNavRow(route: .source(job.id)) { row }
                     .revealActions(
                         id: "pkg.job." + job.id.uuidString,
+                        leadingReveal: false,
                         enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
                         restored: manager.recentlyRestoredIDs.contains(job.id),
                         [
@@ -810,6 +812,7 @@ struct PackagesView: View {
             packageNavRow(route: .file(url)) { row }
                 .revealActions(
                     id: "pkg.file." + PackageOutputPolicy.canonicalPath(url),
+                    leadingReveal: false,
                     enabled: !ui.protects(url: url),
                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
                     [
@@ -892,6 +895,7 @@ struct PackagesView: View {
                             packageNavRow(route: .unlinked(url)) { row }
                                 .revealActions(
                                     id: "pkg.orphan." + PackageOutputPolicy.canonicalPath(url),
+                                    leadingReveal: false,
                                     enabled: !service.isRunning,
                                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
                                     [
@@ -959,6 +963,7 @@ struct PackagesView: View {
             packageNavRow(route: .record(record.id)) { row }
                 .revealActions(
                     id: "pkg.out." + record.id.uuidString,
+                    leadingReveal: false,
                     enabled: !service.isRunning && outputURL != nil,
                     restored: packageRemovals.recentlyRestoredRecordIDs.contains(record.id),
                     [

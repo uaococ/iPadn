@@ -267,6 +267,8 @@ final class RevealDismissOverlay: NSObject, UIGestureRecognizerDelegate {
 
 private struct RevealGestureAttachment: UIViewRepresentable {
     let enabled: Bool
+    /// False keeps only the trailing reveal: a closed row never starts toward the leading edge.
+    let leadingReveal: Bool
     let revealing: Bool
     let isOwner: () -> Bool
     let currentOffset: () -> CGFloat
@@ -314,7 +316,11 @@ private struct RevealGestureAttachment: UIViewRepresentable {
                 guard let self, let anchor = self.anchor, let host = self.host, self.parent.enabled else { return false }
                 let point = anchor.convert(origin, from: host)
                 // Leave the leading edge to the system's back swipe.
-                return !(self.layoutX(point.x) < 20 && self.layoutSign * direction > 0)
+                if self.layoutX(point.x) < 20 && self.layoutSign * direction > 0 { return false }
+                // Rows that keep only the trailing reveal must not start toward
+                // the leading edge; an already open row can still be swiped shut.
+                if !self.parent.leadingReveal && self.parent.currentOffset() == 0 && self.layoutSign * direction > 0 { return false }
+                return true
             }
             recognizer.horizontalIntent = { [weak self] in self?.cancelRowPresses() }
         }
@@ -758,6 +764,7 @@ private struct RevealDeleteModifier: ViewModifier {
     let separatorInset: CGFloat?
     let style: RevealActionStyle
     let restored: Bool
+    let leadingReveal: Bool
     let actions: [RevealAction]
     private var primary: RevealAction { actions[0] }
     private var title: LocalizedStringKey { primary.title }
@@ -884,7 +891,7 @@ private struct RevealDeleteModifier: ViewModifier {
                 lastVisibleY = y
             }
             .background {
-                RevealGestureAttachment(enabled: enabled && !driver.isFilling, revealing: abs(driver.offset) > 1, isOwner: { RevealCoordinator.shared.active == id }, currentOffset: { driver.offset }, close: { RevealCoordinator.shared.clear(id, immediately: false) }) { state, translation, velocity, location, initialDirection in
+                RevealGestureAttachment(enabled: enabled && !driver.isFilling, leadingReveal: leadingReveal, revealing: abs(driver.offset) > 1, isOwner: { RevealCoordinator.shared.active == id }, currentOffset: { driver.offset }, close: { RevealCoordinator.shared.clear(id, immediately: false) }) { state, translation, velocity, location, initialDirection in
                     switch state {
                     case .began:
                         direction = driver.offset == 0 ? initialDirection : (driver.offset > 0 ? 1 : -1)
@@ -982,8 +989,8 @@ extension View {
         revealActions(id: id, enabled: enabled, grouping: grouping, separatorInset: separatorInset, style: style, restored: restored, [.delete(title, fills: fills, action: action)])
     }
     /// Swipe to reveal several buttons; the first is the primary (full swipe).
-    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, _ actions: [RevealAction]) -> some View {
-        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, actions: actions))
+    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, leadingReveal: Bool = true, _ actions: [RevealAction]) -> some View {
+        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, leadingReveal: leadingReveal, actions: actions))
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
