@@ -771,7 +771,7 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                 case .installation:
                     InstallationSettingsView()
                 case .credentials:
-                    ProModeCredentialsDestination()
+                    CredentialsRouteDestination()
                 case .storage:
                     StorageView()
                 case .versionSource(let id):
@@ -783,7 +783,7 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
     }
 }
 
-private struct ProModeCredentialsDestination: View {
+private struct CredentialsRouteDestination: View {
     var body: some View {
         CredentialsView()
     }
