@@ -28,13 +28,6 @@ struct FairPlayLine: Sendable {
 /// used when a run explicitly opts in.
 enum FairPlayEnvironment {
 
-    /// App Group identifiers this build may use: an explicit Info.plist value,
-    /// then whatever the embedded provisioning profile authorises (so the app is
-    /// not tied to one certificate), then the identifiers of the research builds.
-    /// Whatever `SigningCapability` resolved. One resolver for the whole app: the profile
-    /// parse, the writability probe and the process cache all live there.
-    static var groupCandidates: [String] { SigningCapability.groups() }
-
     /// The shared container this build may stage in, or nil when the signing grants none.
     /// Deliberately no fallback: FairPlay only reads that container, so pretending otherwise
     /// would turn "no capability" into an obscure EPERM later.
