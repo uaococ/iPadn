@@ -161,16 +161,9 @@ struct DownloadsView: View {
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .toolbar {
-            ToolbarItemGroup(placement: .compatibleTopBarLeading) {
-                Button(editing ? "完成" : "编辑") {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing.toggle()
-                        if !editing { selection.removeAll() }
-                    }
-                    UX.feedback()
-                }
-                .disabled(!hasAnyDownloads)
-                .accessibilityIdentifier("downloads.edit")
+            ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
+                Button { showingActions = true } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
+                    .disabled(actionBusy || editing).accessibilityLabel("添加下载").accessibilityIdentifier("downloads.add")
                 if hasAnyDownloads {
                     Menu {
                         // Buttons rather than a Picker: each menu item keeps its
@@ -190,10 +183,15 @@ struct DownloadsView: View {
                             .frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel(AppText.text("筛选下载任务，当前\(filter.title)")).accessibilityIdentifier("download.filter.menu")
                 }
-            }
-            ToolbarItem(placement: .compatibleTopBarTrailing) {
-                Button { showingActions = true } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
-                    .disabled(actionBusy || editing).accessibilityLabel("添加下载").accessibilityIdentifier("downloads.add")
+                Button(editing ? "完成" : "编辑") {
+                    withAnimation(UX.motion(reduceMotion)) {
+                        editing.toggle()
+                        if !editing { selection.removeAll() }
+                    }
+                    UX.feedback()
+                }
+                .disabled(!hasAnyDownloads)
+                .accessibilityIdentifier("downloads.edit")
             }
         }
         .safeAreaInset(edge: .bottom) {

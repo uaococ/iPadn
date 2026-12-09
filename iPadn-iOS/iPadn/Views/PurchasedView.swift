@@ -251,29 +251,7 @@ struct PurchasedView: View {
         let hasMore = displayed.count < visible.count
         List {
             Section {
-                PageHeader(title: "已购项目") {
-                    Menu {
-                        Button("同步完整购买历史", systemImage: "clock.arrow.circlepath") {
-                            Task { await store.refreshOwned(fullHistory: true) }
-                        }
-                        .disabled(store.ownedLoading)
-                        Button("找出已下架的应用", systemImage: "archivebox") { findDelisted() }
-                            .disabled(store.owned.isEmpty || store.checkingListings)
-                        Button("导出为表格", systemImage: "tablecells") { export() }
-                            .disabled(store.owned.isEmpty)
-                    } label: {
-                        ZStack {
-                            if store.checkingListings { ProgressView().controlSize(.small) }
-                            else { Image(systemName: "ellipsis").font(.body.weight(.semibold)) }
-                        }
-                        .frame(width: 36, height: 36).background(Color(.tertiarySystemFill), in: Circle())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Circle())
-                    }
-                    .disabled(apple.active == nil || selecting)
-                    .accessibilityLabel("更多操作")
-                    .accessibilityIdentifier("purchased.more")
-                }
+                PageHeader(title: "已购项目")
                 .onScrolledUnderBar { headerAway = $0 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
                 if apple.active != nil {
@@ -437,6 +415,28 @@ struct PurchasedView: View {
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
+        .toolbar {
+            ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
+                Menu {
+                    Button("同步完整购买历史", systemImage: "clock.arrow.circlepath") {
+                        Task { await store.refreshOwned(fullHistory: true) }
+                    }
+                    .disabled(store.ownedLoading)
+                    Button("找出已下架的应用", systemImage: "archivebox") { findDelisted() }
+                        .disabled(store.owned.isEmpty || store.checkingListings)
+                    Button("导出为表格", systemImage: "tablecells") { export() }
+                        .disabled(store.owned.isEmpty)
+                } label: {
+                    ZStack {
+                        if store.checkingListings { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "ellipsis.circle") }
+                    }
+                }
+                .disabled(apple.active == nil || selecting)
+                .accessibilityLabel("更多操作")
+                .accessibilityIdentifier("purchased.more")
+            }
+        }
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
         .refreshable { if apple.active != nil { await store.refreshOwned() } }
         .task(id: term) {
