@@ -124,11 +124,10 @@ swiftc iPadn-iOS/iPadn/Views/DiagnosticRedactor.swift iPadn-iOS/iPadn/Views/Pack
 /tmp/fp_redact_check
 ```
 
-IPA 打包后可使用以下脚本做完整校验（标准版与 `--lite` 精简版）：
+IPA 打包后可使用以下脚本做完整校验：
 
 ```bash
 python3 iPadn-iOS/scripts/verify_ipa.py --min-sdk 26.0 --require-high-refresh <ipa路径>
-python3 iPadn-iOS/scripts/verify_ipa.py --lite --min-sdk 26.0 --require-high-refresh <lite-ipa路径>
 python3 tools/fp_ipa_check.py <ipa路径>
 ```
 
@@ -147,7 +146,7 @@ GitHub Actions 会对每个 PR 和 `main` 分支执行设备编译、IPA 检查�
 | `iPadn-unsigned-ipa` | 未签名标准版安装包与校验信息 |
 | `iPadn-build-diagnostics` | 构建日志与测试结果 |
 
-手动运行工作流并勾选 `run_tests` 与 `publish_release`，会在全部检查通过后发布 GitHub Release，发布说明取自仓库根目录的 `RELEASE_NOTES.md`，随后自动生成 `iPadn-<version>-lite-unsigned.ipa` 并通过 `scripts/generate_altstore_source.py` 更新 `altstore-source.json`。已存在的同名 Release 不会被覆盖；推送 `v*` 标签触发发布时使用该标签对应的源码，并要求标签与 IPA 三段版本号完全一致。
+手动运行工作流并勾选 `run_tests` 与 `publish_release`，会在全部检查通过后发布 GitHub Release，发布说明取自仓库根目录的 `RELEASE_NOTES.md`，随后通过 `scripts/generate_altstore_source.py` 更新 `altstore-source.json`。已存在的同名 Release 不会被覆盖；推送 `v*` 标签触发发布时使用该标签对应的源码，并要求标签与 IPA 三段版本号完全一致。
 
 发布前手动运行应开启 `run_tests`、`run_ui_tests`；只能发布完整检查通过的同一提交产物，核对源码、SHA-256、IPA 校验和测试摘要。
 
