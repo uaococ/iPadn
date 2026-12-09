@@ -81,8 +81,6 @@ parser.add_argument('--require-high-refresh', action='store_true',
                     default=os.environ.get('IPADN_REQUIRE_HIGH_REFRESH') == '1')
 parser.add_argument('--bundle-id', action='append', default=[],
                     help='Additional allowed CFBundleIdentifier for local device signing verification (or set IPADN_ALLOWED_BUNDLE_IDS).')
-parser.add_argument('--lite', action='store_true',
-                    help='Verify lite variant where PlugIns/iPadnLiveActivity.appex has been removed.')
 parser.add_argument('--strict-oss', action='store_true',
                     help='Also reject proprietary binaries or unsourced prebuilt artifacts (e.g., .so, .wasm, unicorn_x86.js).')
 args = parser.parse_args()
@@ -164,16 +162,13 @@ with zipfile.ZipFile(ipa) as archive:
     has_native_symbols = any(symbol in executable for symbol in native_symbols)
     native = has_native_symbols or (prefix + 'idevice-MIT.txt') in namelist
     extension = prefix + 'PlugIns/iPadnLiveActivity.appex/'
-    if args.lite:
-        assert not any(name.startswith(extension) for name in namelist), 'Lite IPA must not contain Live Activity extension'
     if native or os.environ.get('IPADN_REQUIRE_NATIVE') == '1':
         for symbol in native_symbols:
             assert symbol in executable, 'Native installation symbol missing: ' + symbol.decode()
         assert (prefix + 'idevice-MIT.txt') in namelist, 'Missing native installation license notice (idevice-MIT.txt)'
-        if not args.lite:
-            assert extension + 'Info.plist' in namelist, 'Missing pairing Live Activity extension'
-            extension_info = plistlib.loads(archive.read(extension + 'Info.plist'))
-            assert extension_info['CFBundleIdentifier'].endswith('.LiveActivity'), 'Unexpected extension identifier'
+        assert extension + 'Info.plist' in namelist, 'Missing pairing Live Activity extension'
+        extension_info = plistlib.loads(archive.read(extension + 'Info.plist'))
+        assert extension_info['CFBundleIdentifier'].endswith('.LiveActivity'), 'Unexpected extension identifier'
         assert info.get('NSSupportsLiveActivities') is True, 'Live Activities not declared'
         for service in ['_remotepairing._tcp', '_remotepairing-pairable-host._tcp']:
             assert service in info.get('NSBonjourServices', []), 'Missing Bonjour service declaration: ' + service
@@ -209,7 +204,6 @@ with zipfile.ZipFile(ipa) as archive:
 
 report = {
     'passed': True,
-    'lite': args.lite,
     'strict_oss': args.strict_oss,
     'version': info['CFBundleShortVersionString'],
     'build': info['CFBundleVersion'],
@@ -221,7 +215,7 @@ report = {
                'third-party license notices (ZIPFoundation, RevealAnimations, SAPRuntime BSD/LGPL)',
                'FairPlayCore C core linked',
                'no provisioning profile or signing envelope',
-               'lite mode (LiveActivity stripped)' if args.lite else 'standard mode',
+               'standard mode',
                'Mach-O LC_BUILD_VERSION sdk >= ' + args.min_sdk if args.min_sdk else 'Mach-O LC_BUILD_VERSION present',
                'CADisableMinimumFrameDurationOnPhone=true' if args.require_high_refresh else 'high refresh opt-in checked',
                'Mac PKG bridge linked' if macpkg else 'Mac PKG bridge not linked',
@@ -229,6 +223,6 @@ report = {
     'not_run': ['Apple authorization', 'real-device installation', 'launch animation'],
 }
 (ROOT / 'build').mkdir(exist_ok=True)
-report_name = 'build/ipa-lite-verification.json' if args.lite else 'build/ipa-verification.json'
+report_name = 'build/ipa-verification.json'
 (ROOT / report_name).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print(json.dumps(report, ensure_ascii=False, indent=2))
