@@ -79,7 +79,6 @@ final class FairPlayService: ObservableObject {
                                    sourceName: source.lastPathComponent,
                                    sourceBytes: bytes,
                                    appName: appName ?? displayName,
-                                   isTestFlight: source.path.contains("/TestFlight/") ? true : nil,
                                    strippedStoreMetadata: shouldStripStoreMetadata,
                                    state: .running,
                                    origin: origin)
