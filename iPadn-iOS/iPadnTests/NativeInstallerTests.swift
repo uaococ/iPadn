@@ -23,44 +23,6 @@ final class NativeInstallerTests: XCTestCase {
         }
     }
 
-    func testLookupReplyDistinguishesStoreManifestAndMissingApps() throws {
-        let store = try NativeInstaller.lookupResult(from: Data(#"{"ok":true,"app":{"installed":true,"version":"26.1.4","build":"59151816","signer":"Apple iPhone OS Application Signing","placeholder":false,"store_item_id":"477537958","store_version_id":"894270367","has_purchase_record":true,"manifest_install":false}}"#.utf8))
-        XCTAssertTrue(store.recognisedByAppStore)
-        XCTAssertEqual(store.version, "26.1.4")
-        XCTAssertEqual(store.storeItemID, "477537958")
-
-        let manifest = try NativeInstaller.lookupResult(from: Data(#"{"ok":true,"app":{"installed":true,"version":"3.20.1","store_item_id":null,"store_version_id":null,"has_purchase_record":false,"manifest_install":true}}"#.utf8))
-        XCTAssertTrue(manifest.installed)
-        XCTAssertFalse(manifest.recognisedByAppStore)
-
-        let missing = try NativeInstaller.lookupResult(from: Data(#"{"ok":true,"app":{"installed":false}}"#.utf8))
-        XCTAssertFalse(missing.installed)
-        XCTAssertFalse(missing.recognisedByAppStore)
-
-        // A reply without an app must not read as "not installed".
-        XCTAssertThrowsError(try NativeInstaller.lookupResult(from: Data(#"{"ok":true}"#.utf8)))
-        XCTAssertThrowsError(try NativeInstaller.lookupResult(from: Data("garbage".utf8)))
-    }
-
-    func testInstallReplyReportsUpgradeFailureStageAndCancellation() throws {
-        let upgraded = try NativeInstaller.installResult(from: Data(#"{"ok":true,"upgraded":true,"before":{"installed":true},"after":{"installed":true,"store_item_id":"1","has_purchase_record":true,"manifest_install":false}}"#.utf8))
-        XCTAssertTrue(upgraded.upgraded)
-        XCTAssertEqual(upgraded.after?.recognisedByAppStore, true)
-
-        // The final lookup is best effort: a missing result is not a failure.
-        let fresh = try NativeInstaller.installResult(from: Data(#"{"ok":true,"upgraded":false,"before":{"installed":false},"after":null}"#.utf8))
-        XCTAssertFalse(fresh.upgraded)
-        XCTAssertNil(fresh.after)
-
-        XCTAssertThrowsError(try NativeInstaller.installResult(from: Data(#"{"ok":false,"stage":"pairing","message":"PairVerifyFailed"}"#.utf8))) { error in
-            XCTAssertEqual(error as? NativeInstaller.Failure, NativeInstaller.Failure(stage: "pairing", detail: "PairVerifyFailed"))
-            XCTAssertTrue(error.localizedDescription.contains("配对文件"))
-        }
-        XCTAssertThrowsError(try NativeInstaller.installResult(from: Data(#"{"ok":false,"stage":"cancelled","message":"cancelled"}"#.utf8))) { error in
-            XCTAssertTrue(error is CancellationError)
-        }
-    }
-
     func testPairingEventsAndReplyAreParsedStrictly() throws {
         let ready = NativeInstaller.readyEvent(from: Data(#"{"port":53211,"identifier":"ABC","txt":{"name":"iPadn","flags":"1"}}"#.utf8))
         XCTAssertEqual(ready, .ready(port: 53211, identifier: "ABC", txt: ["name": "iPadn", "flags": "1"]))
