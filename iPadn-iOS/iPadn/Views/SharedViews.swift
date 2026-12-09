@@ -272,9 +272,6 @@ struct SignerWebView: UIViewRepresentable {
 
 struct RootView: View {
     @ObservedObject private var packages = FairPlayPresentation.shared
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfBadge = TFTransferBadge.shared
-    #endif
     @State private var completedPackageIDs: Set<UUID> = []
     @State private var seededCompletedPackages = false
     @State private var handledPackageProbe = false
@@ -309,11 +306,7 @@ struct RootView: View {
 
     private var downloadsBadge: Int {
         let normal = downloads.jobs.filter { DownloadFilter.active.includes($0.status) }.count
-        #if canImport(TestFlightKit)
-        return normal + tfBadge.activeCount
-        #else
         return normal
-        #endif
     }
 
     private var tabSelectionBinding: Binding<TabID> {
@@ -660,9 +653,6 @@ struct IPadTopTabBarStrip: View {
     @EnvironmentObject private var tabs: TabState
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.colorScheme) private var colorScheme
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfBadge = TFTransferBadge.shared
-    #endif
 
     private struct Item: Identifiable {
         let id: TabID
@@ -686,11 +676,7 @@ struct IPadTopTabBarStrip: View {
 
     private var downloadsBadge: Int {
         let normal = downloads.jobs.filter { DownloadFilter.active.includes($0.status) }.count
-        #if canImport(TestFlightKit)
-        return normal + tfBadge.activeCount
-        #else
         return normal
-        #endif
     }
 
     var body: some View {
