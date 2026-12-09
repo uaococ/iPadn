@@ -188,7 +188,7 @@ final class SAPSigner: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
             .replacingOccurrences(of: ":", with: "")
             .uppercased()
         guard cleaned.count == 12, cleaned.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
-            throw ToolError.message(AppText.text("设备标识无效，请检查专业模式设置"))
+            throw ToolError.message(AppText.text("设备标识无效，请检查账号与设备标识设置"))
         }
         return cleaned
     }

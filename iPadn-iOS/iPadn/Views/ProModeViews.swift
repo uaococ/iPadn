@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-/// 专业模式: the device identifier Apple sees and each account's sign-in
-/// token. Only reachable when 专业模式 is on.
+/// 账号与设备标识: the device identifier Apple sees and each account's sign-in
+/// token.
 struct CredentialsView: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var apple: AppleService

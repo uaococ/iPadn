@@ -227,8 +227,8 @@ final class FairPlayService: ObservableObject {
     }
 
     /// Called when a download row becomes completed and auto mode is on.
-    /// The caller is responsible for the 专业模式 gate: switching it off must not
-    /// stop a run that is already going, but no new run may start.
+    /// Switching auto mode off must not stop a run that is already going,
+    /// but no new run may start.
     func autoStartIfNeeded(source: URL, displayName: String,
                            appName: String? = nil, jobID: UUID? = nil) {
         guard autoDecryptOnComplete, !isRunning else { return }

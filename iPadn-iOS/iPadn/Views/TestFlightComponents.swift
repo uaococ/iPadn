@@ -633,15 +633,13 @@ struct TFInstallSheet: View {
                     .disabled(isInstalling)
                     .accessibilityLabel(Text("分享安装包"))
 
-                    if store.settings.proMode {
-                        Button {
-                            startDecrypt()
-                        } label: {
-                            Label("解密导出（可选）", systemImage: "lock.open")
-                        }
-                        .disabled(isInstalling)
-                        .accessibilityLabel(Text("解密导出（可选）"))
+                    Button {
+                        startDecrypt()
+                    } label: {
+                        Label("解密导出（可选）", systemImage: "lock.open")
                     }
+                    .disabled(isInstalling)
+                    .accessibilityLabel(Text("解密导出（可选）"))
 
                     Button(role: .destructive) {
                         confirmingDelete = true
@@ -653,11 +651,7 @@ struct TFInstallSheet: View {
                 } header: {
                     Text("更多操作")
                 } footer: {
-                    if store.settings.proMode {
-                        Text("直接安装无需解密；仅在需要脱壳 IPA 文件时使用「解密导出」。")
-                    } else {
-                        Text("直接安装无需解密；如需解密导出 IPA，请先在「设置」中开启「专业模式」。")
-                    }
+                    Text("直接安装无需解密；仅在需要脱壳 IPA 文件时使用「解密导出」。")
                 }
             }
             .toolPage()

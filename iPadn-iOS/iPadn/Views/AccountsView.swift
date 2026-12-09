@@ -246,19 +246,8 @@ private struct AccountsListContent: View {
                     .accessibilityIdentifier("settings.installation")
                 NavigationLink(value: AccountRoute.settings(.maintenance)) { Label("备份与维护", systemImage: "wrench.and.screwdriver") }
                     .accessibilityIdentifier("settings.page.maintenance")
-            }
-            .simultaneousGesture(collapseAccountsGesture)
-            Section {
-                Toggle("专业模式", isOn: Binding(get: { store.settings.proMode }, set: { store.settings.proMode = $0 }))
-                    .accessibilityIdentifier("settings.pro-mode")
-                if store.settings.proMode {
-                    NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
-                        .accessibilityIdentifier("settings.credentials")
-                }
-            } footer: {
-                Text(store.settings.proMode
-                     ? "可以在下载任务详情中浏览安装包内容、查看账号令牌和设备标识，并在「应用包」页对 IPA 发起 FairPlay 解密与导出。"
-                     : "打开后可以浏览安装包内容、查看账号令牌、修改设备标识，并启用「应用包」解密功能。")
+                NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
+                    .accessibilityIdentifier("settings.credentials")
             }
             .simultaneousGesture(collapseAccountsGesture)
             Section {

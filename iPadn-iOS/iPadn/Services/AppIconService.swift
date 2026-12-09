@@ -4,7 +4,7 @@ import Combine
 @MainActor
 final class AppIconService: ObservableObject {
     /// Light or dark icon: following the system appearance (iOS 18), or fixed.
-    /// Only the flat icon remains; the primary (default) icon is the light flat icon.
+    /// Only the flat icon remains; the primary (default) icon follows the system.
     enum Theme: String, CaseIterable, Identifiable {
         case automatic, light, dark
         var id: String { rawValue }
@@ -12,17 +12,17 @@ final class AppIconService: ObservableObject {
     }
     struct Selection: Equatable {
         var theme: Theme
-        /// nil is the primary icon (flat, light).
+        /// nil is the primary icon (flat, follows the system).
         var alternateName: String? {
             switch theme {
-            case .automatic: return "AppIconFlat"
-            case .light: return nil
+            case .automatic: return nil
+            case .light: return "AppIconFlatLight"
             case .dark: return "AppIconFlatDark"
             }
         }
     }
 
-    static let primary = Selection(theme: .light)
+    static let primary = Selection(theme: .automatic)
     @Published private(set) var current = AppIconService.primary
     var theme: Theme { current.theme }
     @Published private(set) var changing = false
@@ -47,10 +47,10 @@ final class AppIconService: ObservableObject {
     static func systemSelection(for alternateIconName: String?) -> Selection {
         // Legacy dimensional alternates were removed; map them to the closest flat theme.
         switch alternateIconName {
-        case nil, "AppIconFlatLight", "AppIconLight":
+        case nil, "AppIconFlat", "AppIconAuto":
             return primary
-        case "AppIconFlat", "AppIconAuto":
-            return Selection(theme: .automatic)
+        case "AppIconFlatLight", "AppIconLight":
+            return Selection(theme: .light)
         case "AppIconFlatDark", "AppIconDark":
             return Selection(theme: .dark)
         default:

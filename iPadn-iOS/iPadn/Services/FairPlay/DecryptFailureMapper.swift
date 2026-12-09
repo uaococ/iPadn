@@ -32,7 +32,7 @@ enum DecryptFailureMapper {
             return DecryptFailure(kind: .taskConflict,
                                   title: AppText.text("已有任务在运行"),
                                   reason: AppText.text("同一时间只运行一个解密任务，避免重复读写同一个包。"),
-                                  advice: AppText.text("等当前任务结束后再开始，或在「应用包」里查看进度。"),
+                                  advice: AppText.text("等当前任务结束后再开始，或在「解密」里查看进度。"),
                                   details: details,
                                   errno: errno)
 

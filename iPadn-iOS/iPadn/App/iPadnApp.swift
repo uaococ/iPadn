@@ -68,7 +68,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // No fixture tasks or synthetic results enter the product UI.
         if CommandLine.arguments.contains("--fp-ux") {
             let store = AppContainer.shared
-            store.settings.proMode = true
             store.selectTab(.packages)
             if CommandLine.arguments.contains("--ux-dark") { store.settings.appearance = "dark" }
             if CommandLine.arguments.contains("--ux-light") { store.settings.appearance = "light" }

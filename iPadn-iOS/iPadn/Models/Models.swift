@@ -500,8 +500,6 @@ struct ToolSettings: Codable, Equatable {
     var baseCurrency = "CNY"
     /// Use foreground in-process downloads to bypass nsurlsessiond sandbox issues on enterprise resigns.
     var compatibleDownloadMode = false
-    /// Shows tools for advanced users: package contents, tokens, device ID.
-    var proMode = false
     /// The Discover section (top charts) on the search page.
     var showDiscover = true
     /// Reviews card and review loading on the app detail page.
@@ -550,7 +548,7 @@ struct ToolSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case store, maxConcurrentDownloads, maxQueuedDownloads, searchLimit, notifications
         case useSignerCache, appearance, plistServer, versionSources, localInstallation, localInstallHost
-        case automaticInstallation, updateNotifications, proMode, watchNotifications, searchRegions, priceRegions, baseCurrency, appUpdateCheck, appUpdateNotifications, targetPrices
+        case automaticInstallation, updateNotifications, watchNotifications, searchRegions, priceRegions, baseCurrency, appUpdateCheck, appUpdateNotifications, targetPrices
         case appearanceSchema, compatibleDownloadMode, nativeInstallation, versionSourcesSchema, appLock, appLockDelay, showDiscover, showAppReviews
         case wifiOnlyDownloads, autoInstall
         case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle, directTranslation
@@ -564,7 +562,6 @@ struct ToolSettings: Codable, Equatable {
         searchLimit = min(200, max(1, try values.decodeIfPresent(Int.self, forKey: .searchLimit) ?? searchLimit))
         notifications = try values.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
         updateNotifications = try values.decodeIfPresent(Bool.self, forKey: .updateNotifications) ?? updateNotifications
-        proMode = try values.decodeIfPresent(Bool.self, forKey: .proMode) ?? proMode
         showDiscover = try values.decodeIfPresent(Bool.self, forKey: .showDiscover) ?? showDiscover
         showAppReviews = try values.decodeIfPresent(Bool.self, forKey: .showAppReviews) ?? showAppReviews
         appLock = try values.decodeIfPresent(Bool.self, forKey: .appLock) ?? appLock

@@ -297,19 +297,13 @@ struct RootView: View {
 
     private let searchDestination = Destination(id: .search, title: "首页", symbol: "magnifyingglass", kind: .tabSearch)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let packagesDestination = Destination(id: .packages, title: "应用包", symbol: "shippingbox.fill", kind: .tabPackages)
+    private let packagesDestination = Destination(id: .packages, title: "解密", symbol: "shippingbox.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape.fill", kind: .tabAccount)
 
-    /// 已购 sits between 首页 and 下载; 应用包 sits between 下载 and 设置,
-    /// and only exists while 专业模式 is on.
+    /// 已购 sits between 首页 and 下载; 解密 sits between 下载 and 设置.
     private var destinations: [Destination] {
-        var list: [Destination] = [searchDestination, purchasedDestination, downloadsDestination]
-        if store.settings.proMode {
-            list.append(packagesDestination)
-        }
-        list.append(accountsDestination)
-        return list
+        [searchDestination, purchasedDestination, downloadsDestination, packagesDestination, accountsDestination]
     }
 
     private var tabOrder: [TabID] { destinations.map(\.id) }
@@ -364,11 +358,9 @@ struct RootView: View {
                         .tabItem { tabLabel(downloadsDestination) }
                         .badge(downloadsBadge)
                         .tag(TabID.downloads)
-                    if store.settings.proMode {
-                        pageStack(.packages)
-                            .tabItem { tabLabel(packagesDestination) }
-                            .tag(TabID.packages)
-                    }
+                    pageStack(.packages)
+                        .tabItem { tabLabel(packagesDestination) }
+                        .tag(TabID.packages)
                     pageStack(.accounts)
                         .tabItem { tabLabel(accountsDestination) }
                         .tag(TabID.accounts)
@@ -420,7 +412,6 @@ struct RootView: View {
             #endif
         }
         .compatibleOnChange(of: packages.navigationRevision) { _ in
-            guard store.settings.proMode else { packages.clearPath(); return }
             tabs.select(.packages, in: tabOrder)
         }
         .onReceive(packages.service.$phase.removeDuplicates()) { phase in
@@ -439,7 +430,7 @@ struct RootView: View {
             }
             let added = current.subtracting(completedPackageIDs)
             completedPackageIDs = current
-            guard store.settings.proMode, packages.service.autoDecryptOnComplete else { return }
+            guard packages.service.autoDecryptOnComplete else { return }
             for job in downloads.jobs where added.contains(job.id) && job.rawFormat == nil && (job.asset != nil || job.sourceURL != nil) {
                 if let url = downloads.fileURL(job), packages.attempts(url: url, jobID: job.id).isEmpty {
                     packages.requestStart(url: url, job: job, automatic: true)
@@ -461,16 +452,6 @@ struct RootView: View {
         } message: { Text("同一时间只能处理一份 IPA。当前操作没有加入队列。") }
         .compatibleOnChange(of: packages.message) { message in
             if let message { store.infoMessage = message; packages.message = nil }
-        }
-        .compatibleOnChange(of: store.settings.proMode) { _ in
-            // 专业模式 toggled: keep the current page identity without animating
-            // UITabBarController child insertion, and fall back to 下载 when 应用包 disappears.
-            tabs.reconcile(with: tabOrder)
-            if !store.settings.proMode {
-                packages.replacement = nil
-                packages.clearPath()
-                store.accountNav.removeRoutes { $0 == .credentials }
-            }
         }
         .alert("确认通过外部链接下载？", isPresented: Binding(
             get: { store.externalDownloadPrompt != nil },
@@ -556,10 +537,8 @@ struct RootView: View {
                 pageStack(.downloads)
             }
             .badge(downloadsBadge)
-            if store.settings.proMode {
-                Tab(packagesDestination.title, systemImage: packagesDestination.symbol, value: TabID.packages) {
-                    pageStack(.packages)
-                }
+            Tab(packagesDestination.title, systemImage: packagesDestination.symbol, value: TabID.packages) {
+                pageStack(.packages)
             }
             Tab(accountsDestination.title, systemImage: accountsDestination.symbol, value: TabID.accounts) {
                 pageStack(.accounts)
@@ -588,8 +567,8 @@ struct RootView: View {
             // Mount only the active section's NavigationStack inside NavigationSplitView's
             // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
             // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
-            // buttons and blocking Account sub-page pushes when Pro Mode adds PackagesView.
-            let activeTab: TabID = (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
+            // buttons and blocking Account sub-page pushes with PackagesView mounted.
+            let activeTab: TabID = tabs.id
             Group {
                 switch activeTab {
                 case .search: pageStack(.search)
@@ -697,15 +676,13 @@ struct IPadTopTabBarStrip: View {
             Item(id: .purchased, title: "已购"),
             Item(id: .downloads, title: "下载")
         ]
-        if store.settings.proMode {
-            list.append(Item(id: .packages, title: "应用包"))
-        }
+        list.append(Item(id: .packages, title: "解密"))
         list.append(Item(id: .accounts, title: "设置"))
         return list
     }
 
     private var activeTab: TabID {
-        (tabs.id == .packages && !store.settings.proMode) ? .search : tabs.id
+        tabs.id
     }
 
     private var downloadsBadge: Int {
@@ -842,14 +819,8 @@ private struct TestFlightRouteDestination: View {
 }
 
 private struct ProModeCredentialsDestination: View {
-    @EnvironmentObject private var store: ToolStore
-    @Environment(\.dismiss) private var dismiss
     var body: some View {
         CredentialsView()
-            .onAppear { if !store.settings.proMode { dismiss() } }
-            .compatibleOnChange(of: store.settings.proMode) { enabled in
-                if !enabled { dismiss() }
-            }
     }
 }
 

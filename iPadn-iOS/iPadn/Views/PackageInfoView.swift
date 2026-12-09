@@ -104,7 +104,7 @@ struct PackageInfoView: View {
                         .padding(.vertical, 2)
                     }
                 }
-                if let job, store.settings.proMode, !otherVersions(of: job).isEmpty {
+                if let job, !otherVersions(of: job).isEmpty {
                     Section {
                         ForEach(otherVersions(of: job)) { other in
                             NavigationLink { compare(job, other) } label: {

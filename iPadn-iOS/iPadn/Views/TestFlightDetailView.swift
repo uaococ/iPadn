@@ -98,9 +98,7 @@ struct TestFlightDetailView: View {
 
     private var incompatibleNoticeText: String {
         if let build = selectedBuild, !build.isNativeToPhone {
-            return store.settings.proMode
-                ? AppText.text("“\(displayName)”的 \(build.displayName) 测试版可下载 IPA 后分享、导出或解密，无法在当前设备上直接安装。")
-                : AppText.text("“\(displayName)”的 \(build.displayName) 测试版可下载 IPA 后分享或导出，无法在当前设备上直接安装。")
+            return AppText.text("“\(displayName)”的 \(build.displayName) 测试版可下载 IPA 后分享、导出或解密，无法在当前设备上直接安装。")
         }
         let platforms = (detail?.incompatiblePlatforms ?? []).joined(separator: " / ")
         if platforms.isEmpty {
@@ -689,32 +687,30 @@ struct TestFlightDetailView: View {
                 }
                 .buttonStyle(.plain)
 
-                if store.settings.proMode {
-                    Divider().padding(.leading, 16)
+                Divider().padding(.leading, 16)
 
-                    Button {
-                        UX.tapLight()
-                        switch FairPlayPresentation.shared.startStandaloneDecrypt(url: packageURL, displayName: displayName) {
-                        case let .started(recordID):
-                            decryptTarget = TFDecryptTarget(id: recordID)
-                        case let .unavailable(reason):
-                            decryptError = reason
-                            UX.warning()
-                        }
-                    } label: {
-                        HStack {
-                            Label("解密导出（可选）", systemImage: "lock.open")
-                            Spacer()
-                            Image(systemName: "chevron.forward")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 48)
-                        .contentShape(Rectangle())
+                Button {
+                    UX.tapLight()
+                    switch FairPlayPresentation.shared.startStandaloneDecrypt(url: packageURL, displayName: displayName) {
+                    case let .started(recordID):
+                        decryptTarget = TFDecryptTarget(id: recordID)
+                    case let .unavailable(reason):
+                        decryptError = reason
+                        UX.warning()
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    HStack {
+                        Label("解密导出（可选）", systemImage: "lock.open")
+                        Spacer()
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }

@@ -646,7 +646,7 @@ enum NativeInstaller {
                 || lowered.contains("0xe800801f")
                 || lowered.contains("provisioning profile")
                 || lowered.contains("beta profile") {
-                return AppText.text("本机缺少该应用的有效描述文件（0xe8008015），系统无法验证签名。\n\n若为 TestFlight 安装包：\n• 免解密原生直装：请先在苹果官方「TestFlight」App 安装过一次该应用（写入 30 天测试描述文件），之后即可在 iPadn 原生安装或降级历史版本；\n• 不装官方 TestFlight：可在专业模式对该包「解密导出」后用自签工具重签安装。")
+                return AppText.text("本机缺少该应用的有效描述文件（0xe8008015），系统无法验证签名。\n\n若为 TestFlight 安装包：\n• 免解密原生直装：请先在苹果官方「TestFlight」App 安装过一次该应用（写入 30 天测试描述文件），之后即可在 iPadn 原生安装或降级历史版本；\n• 不装官方 TestFlight：可对该包「解密导出」后用自签工具重签安装。")
             }
             if lowered.contains("applicationverificationfailed") || lowered.contains("verification") {
                 return AppText.text("系统无法验证这个安装包。请确认它是用当前登录设备 App Store 的账号获取的，或重新下载。")

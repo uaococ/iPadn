@@ -144,7 +144,7 @@ struct PackageInstallationView: View {
                         LabeledContent("绑定账号", value: boundAccount)
                     }
                     if isTestFlight && !native {
-                        InlineIssue(message: AppText.text("TestFlight 未解密原包不支持一键安装或 OTA（会在桌面留下无法验证的小云朵），请切换到「原生安装」，或在专业模式解密后再用自签工具安装。"))
+                        InlineIssue(message: AppText.text("TestFlight 未解密原包不支持一键安装或 OTA（会在桌面留下无法验证的小云朵），请切换到「原生安装」，或在解密后再用自签工具安装。"))
                     }
                     if isTestFlight {
                         DisclosureGroup("提示「无法验证」或出现小云朵？") {
@@ -155,7 +155,7 @@ struct PackageInstallationView: View {
                                 Text("• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
-                                Text("• 不装官方 TestFlight：可在专业模式对该包使用「解密导出」，再用自签工具重新签名安装。")
+                                Text("• 不装官方 TestFlight：可对该包使用「解密导出」，再用自签工具重新签名安装。")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -170,7 +170,7 @@ struct PackageInstallationView: View {
                                 Text("• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
-                                Text("• 若不想在系统登录该账号，可在专业模式「应用包」对该包使用「转移 SINF 授权」或「解密」后再安装。")
+                                Text("• 若不想在系统登录该账号，可在「解密」对该包使用「转移 SINF 授权」或「解密」后再安装。")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }

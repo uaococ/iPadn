@@ -93,19 +93,8 @@ struct SearchView: View {
     }
 
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
-        let downloaded = store.settings.store.platform.supportsIPA
-            && store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
         return NavigationLink { AppDetailView(app: app) } label: {
-            AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
-                StoreDownloadActionButton(
-                    app: app,
-                    idleTitle: store.settings.store.platform.supportsIPA ? (downloaded ? "下载" : "获取") : "获取 PKG",
-                    filled: false,
-                    insideNavigationLink: true,
-                    alignment: .center,
-                    idleAccessibilityLabel: AppText.text("\(downloaded ? "下载" : "获取") \(app.name)")
-                )
-            }
+            AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") })
         }
         .contextMenu {
             Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {

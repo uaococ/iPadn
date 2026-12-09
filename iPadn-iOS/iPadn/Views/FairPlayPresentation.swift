@@ -168,7 +168,6 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     func requestStart(url: URL, job: DownloadJob? = nil, automatic: Bool = false) {
-        guard AppContainer.shared.settings.proMode else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
             if !automatic { message = AppText.text("原始 IPA 已不存在，请重新导入。") }
             return
@@ -208,7 +207,6 @@ final class FairPlayPresentation: ObservableObject {
 
     func confirmReplacement(_ request: StartRequest) {
         replacement = nil
-        guard AppContainer.shared.settings.proMode else { return }
         guard !service.isRunning else { busy = true; return }
         let current = collisionURLs(source: request.url)
         guard current.map(signature) == request.signatures else {
@@ -220,7 +218,6 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     private func start(url: URL, job: DownloadJob?, automatic: Bool) {
-        guard AppContainer.shared.settings.proMode else { return }
         guard FileManager.default.fileExists(atPath: url.path) else { message = AppText.text("原始 IPA 已不存在，请重新导入。"); return }
         let meta = localMetadata[url]
         #if canImport(TestFlightKit)
@@ -278,9 +275,6 @@ final class FairPlayPresentation: ObservableObject {
     /// enforcing file existence, single-active-run guard, and full metadata/icon recording
     /// (never hijacking another running job's `activeRecordID`).
     func startStandaloneDecrypt(url: URL, displayName: String) -> StandaloneDecryptOutcome {
-        guard AppContainer.shared.settings.proMode else {
-            return .unavailable(AppText.text("请先在「设置」中开启「专业模式」后再使用解密功能。"))
-        }
         guard FileManager.default.fileExists(atPath: url.path) else {
             return .unavailable(AppText.text("原始 IPA 已不存在，请重新导入。"))
         }

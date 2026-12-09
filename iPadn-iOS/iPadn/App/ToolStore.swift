@@ -310,7 +310,7 @@ final class TabState: ObservableObject {
         select(order[index], in: order)
     }
 
-    /// The array changed (专业模式 toggled): keep the same page when possible.
+    /// The tab order changed: keep the same page when possible.
     func reconcile(with order: [TabID]) {
         select(id, in: order)
     }
@@ -338,12 +338,6 @@ final class ToolStore: ObservableObject {
                 cacheWrites.async { LocalResources.defaults.set(encoded, forKey: LocalResources.settings) }
             } catch { errorMessage = AppText.text("设置保存失败：\(error.localizedDescription)") }
             downloads.configure(settings)
-            if oldValue.proMode != settings.proMode {
-                tabs.reconcile(with: tabOrder)
-                if !settings.proMode {
-                    accountNav.removeRoutes { $0 == .credentials }
-                }
-            }
             let validSourceIDs = Set(settings.versionSources.map(\.id))
             accountNav.removeRoutes { route in
                 if case .versionSource(let id) = route { return !validSourceIDs.contains(id) }
@@ -364,10 +358,7 @@ final class ToolStore: ObservableObject {
     let tabs = TabState()
     let accountNav = AccountNavigation()
     var tabOrder: [TabID] {
-        var order: [TabID] = [.search, .downloads]
-        if settings.proMode { order.append(.packages) }
-        order.append(contentsOf: [.purchased, .accounts])
-        return order
+        [.search, .downloads, .packages, .purchased, .accounts]
     }
     func selectTab(_ id: TabID) {
         tabs.select(id, in: tabOrder)
@@ -1476,7 +1467,7 @@ final class ToolStore: ObservableObject {
         let noticeID = reusingBanner ? (undoNotice?.id ?? UUID()) : UUID()
         let revision = reusingBanner ? (undoNotice?.revision ?? 0) + 1 : 1
         let bannerText = removalUndoStyle == .packages
-            ? AppText.text("已删除 \(totalCount) 个应用包")
+            ? AppText.text("已删除 \(totalCount) 个安装包")
             : AppText.text("已删除 \(totalCount) 项任务与文件")
         let notice = UndoNotice(
             id: noticeID,
@@ -1518,7 +1509,7 @@ final class ToolStore: ObservableObject {
     #if canImport(TestFlightKit)
     func removeTFProductWithUndo(_ item: TFProductItem, fromPackages: Bool = false) throws {
         guard let receipt = try TFProductIndex.shared.removeReversibly(item) else {
-            infoMessage = fromPackages ? AppText.text("已删除 1 个应用包") : AppText.text("已删除 1 项任务与文件")
+            infoMessage = fromPackages ? AppText.text("已删除 1 个安装包") : AppText.text("已删除 1 项任务与文件")
             return
         }
         presentRemovalUndoNotice(
@@ -2238,6 +2229,13 @@ final class ToolStore: ObservableObject {
         downloads.jobs.contains {
             $0.app.id == app.id && $0.status == .completed && jobMatchesPlatform($0, platform: platform)
         }
+    }
+
+    /// Whether this app is in the current account's purchased list.
+    /// Used to label the detail-page action button "下载" instead of "获取"
+    /// for apps the account already owns.
+    func isOwned(_ app: StoreApp) -> Bool {
+        owned.contains { $0.id == app.id }
     }
 
     func triggerAppStoreAction(

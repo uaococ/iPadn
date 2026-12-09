@@ -279,7 +279,7 @@ struct DecryptDetailView: View {
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 } else {
-                    Text("原始 IPA 已不存在，请返回应用包导入。")
+                    Text("原始 IPA 已不存在，请返回解密导入。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

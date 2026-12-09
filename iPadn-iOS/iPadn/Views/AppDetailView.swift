@@ -468,6 +468,7 @@ struct AppDetailView: View {
                 )
             }
         }
+        .task { await store.ensureOwnedLoaded() }
         .task(id: versionsKey) {
             // Coming back to the page (e.g. from the Downloads tab) keeps the
             // loaded list; only a new key or 刷新 fetches again.
@@ -574,12 +575,12 @@ struct AppDetailView: View {
         if apple.active == nil {
             RowCapsule(title: "登录", filled: true) { showLogin = true }
         } else {
-            let downloaded = store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
+            let owned = store.isOwned(app)
             StoreDownloadActionButton(
                 app: app,
                 versionID: app.externalVersionID,
                 marketingVersion: app.version,
-                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? (downloaded ? "下载" : "获取") : "下载") : "获取 PKG",
+                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? (owned ? "下载" : "获取") : "下载") : "获取 PKG",
                 filled: true,
                 alignment: .center,
                 onEnqueued: reloadIfLicenseWasMissing

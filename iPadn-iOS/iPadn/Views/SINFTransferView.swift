@@ -453,7 +453,7 @@ struct SINFTransferView: View {
         } header: {
             Text("转移结果")
         } footer: {
-            Text("产物已保存到「应用包 › 原始 IPA」。若目标账号已在系统 App Store 登录过一次，安装后可直接打开，无需重签。")
+            Text("产物已保存到「解密 › 原始 IPA」。若目标账号已在系统 App Store 登录过一次，安装后可直接打开，无需重签。")
         }
     }
 

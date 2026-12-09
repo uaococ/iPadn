@@ -21,7 +21,7 @@ final class AppleService: ObservableObject {
     nonisolated static func randomGUID() -> String {
         (0..<6).map { _ in String(format: "%02X", UInt8.random(in: 0...255)) }.joined()
     }
-    /// Replaces the identifier Apple sees for this device (专业模式).
+    /// Replaces the identifier Apple sees for this device.
     func setGUID(_ value: String) throws {
         let id = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard id.count == 12, id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {

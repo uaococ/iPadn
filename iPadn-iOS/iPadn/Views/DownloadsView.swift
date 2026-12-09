@@ -257,7 +257,6 @@ struct DownloadsView: View {
                     showingActions = false
                     importPicked(urls)
                 },
-                proMode: store.settings.proMode,
                 onPackages: {
                     pendingLibrary = true
                     showingActions = false
@@ -337,18 +336,14 @@ struct DownloadsView: View {
                                             Label("安装包信息", systemImage: "info.circle")
                                         }
                                         .accessibilityIdentifier("download.package-info")
-                                        if store.settings.proMode {
-                                            NavigationLink { PackageContentsView(file: file) } label: {
-                                                Label("浏览安装包内容", systemImage: "folder")
-                                            }
-                                            .accessibilityIdentifier("download.package-contents")
+                                        NavigationLink { PackageContentsView(file: file) } label: {
+                                            Label("浏览安装包内容", systemImage: "folder")
                                         }
+                                        .accessibilityIdentifier("download.package-contents")
                                     }
                                 }
                                 Section { ShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
-                                if store.settings.proMode {
-                                    decryptSection(job: job, file: file)
-                                }
+                                decryptSection(job: job, file: file)
                             }
                         }
                     }.toolPage().navigationTitle("任务详情").navigationBarTitleDisplayMode(.inline)
@@ -465,8 +460,7 @@ struct DownloadsView: View {
         }
     }
     private func taskContent(_ job: DownloadJob, update: StoreApp?, editing: Bool = false) -> some View {
-        let hasDecrypted = store.settings.proMode
-            && job.status == .completed
+        let hasDecrypted = job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
         return DownloadTaskRow(
@@ -504,12 +498,6 @@ struct DownloadsView: View {
             addLink = true
             return
         }
-        guard store.settings.proMode else {
-            pendingLibrary = false
-            pendingPackage = nil
-            pendingStart = nil
-            return
-        }
         if pendingLibrary { pendingLibrary = false; packages.showLibrary() }
         guard let route = pendingPackage else { return }
         let start = pendingStart
@@ -520,12 +508,12 @@ struct DownloadsView: View {
         }
     }
     private func startDecrypt(_ job: DownloadJob) {
-        guard store.settings.proMode, job.status == .completed, manager.fileURL(job) != nil else { return }
+        guard job.status == .completed, manager.fileURL(job) != nil else { return }
         openPackage(.source(job.id), start: job.id)
     }
     @ViewBuilder private func decryptSection(job: DownloadJob, file: URL) -> some View {
         let record = packageRecord(job)
-        Section("应用包") {
+        Section("解密") {
             LabeledContent(
                 "原始 IPA",
                 value: packages.detecting.contains(file)
@@ -742,7 +730,7 @@ struct DownloadsView: View {
                                                 inspectingPackage = PackageInspectTarget(file: file, job: job)
                                             }
                                         }
-                                        if store.settings.proMode, job.status == .completed, job.rawFormat == nil, manager.fileURL(job) != nil {
+                                        if job.status == .completed, job.rawFormat == nil, manager.fileURL(job) != nil {
                                             if let record = packageRecord(job) {
                                                 let style = DecryptOutcomeStyle(record)
                                                 if style == .running {
@@ -1028,8 +1016,7 @@ struct DownloadsView: View {
     private func tfRowContent(_ item: TFProductItem, editing: Bool) -> some View {
         let isInstalling = tfModel.installingAppIDs.contains(item.appID)
         let record = packages.attempts(url: item.fileURL).first
-        let hasDecrypted = store.settings.proMode
-            && record.map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+        let hasDecrypted = record.map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
         let sizeText = item.fileSize > 0 ? item.fileSize.byteLabel : ""
         let hasSiblingVersion = tfProducts.items.contains {
             $0.id != item.id
@@ -1183,10 +1170,8 @@ struct DownloadsView: View {
                     NavigationLink { PackageInfoView(file: item.fileURL, isTestFlight: true) } label: {
                         Label("安装包信息", systemImage: "info.circle")
                     }
-                    if store.settings.proMode {
-                        NavigationLink { PackageContentsView(file: item.fileURL) } label: {
-                            Label("浏览安装包内容", systemImage: "folder")
-                        }
+                    NavigationLink { PackageContentsView(file: item.fileURL) } label: {
+                        Label("浏览安装包内容", systemImage: "folder")
                     }
                 }
 
@@ -1196,26 +1181,18 @@ struct DownloadsView: View {
                     }
                 }
 
-                if store.settings.proMode {
-                    Section("解密") {
-                        if let record {
-                            let style = DecryptOutcomeStyle(record)
-                            if style == .running {
-                                Button("查看解密进度", systemImage: "circle.dotted") {
-                                    inspectingTFItem = nil
-                                    openPackage(.record(record.id))
-                                }
-                            } else if style == .success && packages.currentOutput(record) != nil {
-                                Button("查看解密结果", systemImage: "lock.open") {
-                                    inspectingTFItem = nil
-                                    openPackage(.record(record.id))
-                                }
-                            } else {
-                                Button("解密 IPA", systemImage: "lock.open") {
-                                    inspectingTFItem = nil
-                                    openPackage(.file(item.fileURL))
-                                    packages.requestStart(url: item.fileURL)
-                                }
+                Section("解密") {
+                    if let record {
+                        let style = DecryptOutcomeStyle(record)
+                        if style == .running {
+                            Button("查看解密进度", systemImage: "circle.dotted") {
+                                inspectingTFItem = nil
+                                openPackage(.record(record.id))
+                            }
+                        } else if style == .success && packages.currentOutput(record) != nil {
+                            Button("查看解密结果", systemImage: "lock.open") {
+                                inspectingTFItem = nil
+                                openPackage(.record(record.id))
                             }
                         } else {
                             Button("解密 IPA", systemImage: "lock.open") {
@@ -1224,10 +1201,16 @@ struct DownloadsView: View {
                                 packages.requestStart(url: item.fileURL)
                             }
                         }
-                        Button("查看原始 IPA", systemImage: "shippingbox") {
+                    } else {
+                        Button("解密 IPA", systemImage: "lock.open") {
                             inspectingTFItem = nil
                             openPackage(.file(item.fileURL))
+                            packages.requestStart(url: item.fileURL)
                         }
+                    }
+                    Button("查看原始 IPA", systemImage: "shippingbox") {
+                        inspectingTFItem = nil
+                        openPackage(.file(item.fileURL))
                     }
                 }
             }
@@ -1279,28 +1262,26 @@ struct DownloadsView: View {
                     Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                         inspectingPackage = PackageInspectTarget(file: item.fileURL, job: nil)
                     }
-                    if store.settings.proMode {
-                        if let record {
-                            let style = DecryptOutcomeStyle(record)
-                            if style == .running {
-                                Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
-                            } else if style == .success && packages.currentOutput(record) != nil {
-                                Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
-                            } else {
-                                Button("解密 IPA", systemImage: "lock.open") {
-                                    openPackage(.file(item.fileURL))
-                                    packages.requestStart(url: item.fileURL)
-                                }
-                            }
+                    if let record {
+                        let style = DecryptOutcomeStyle(record)
+                        if style == .running {
+                            Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
+                        } else if style == .success && packages.currentOutput(record) != nil {
+                            Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
                         } else {
                             Button("解密 IPA", systemImage: "lock.open") {
                                 openPackage(.file(item.fileURL))
                                 packages.requestStart(url: item.fileURL)
                             }
                         }
-                        Button("查看原始 IPA", systemImage: "shippingbox") {
+                    } else {
+                        Button("解密 IPA", systemImage: "lock.open") {
                             openPackage(.file(item.fileURL))
+                            packages.requestStart(url: item.fileURL)
                         }
+                    }
+                    Button("查看原始 IPA", systemImage: "shippingbox") {
+                        openPackage(.file(item.fileURL))
                     }
                     Button("导出文件", systemImage: "square.and.arrow.up") {
                         share = SharedFile(url: item.fileURL)
@@ -1769,7 +1750,6 @@ private struct AddDownloadSheet: View {
     let canPause: Bool
     let canResume: Bool
     let onImport: ([URL]) -> Void
-    let proMode: Bool
     let onPackages: () -> Void
     let onLink: () -> Void
     let onPauseAll: () -> Void
@@ -1798,14 +1778,12 @@ private struct AddDownloadSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                if proMode {
-                Button(action: onPackages) {
-                    Label("管理与解密 IPA", systemImage: "shippingbox")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("downloads.decrypt-import")
-                }
+            Button(action: onPackages) {
+                Label("管理与解密 IPA", systemImage: "shippingbox")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("downloads.decrypt-import")
                 if hasActiveJobs {
                     Divider()
                     Button("暂停全部", systemImage: "pause.circle", action: onPauseAll)

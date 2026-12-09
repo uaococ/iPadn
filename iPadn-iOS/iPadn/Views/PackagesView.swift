@@ -173,7 +173,7 @@ struct PackagesView: View {
     var body: some View {
         library
             .toolPage()
-            .rootTabBar("应用包", headerScrolledAway: headerAway)
+            .rootTabBar("解密", headerScrolledAway: headerAway)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
             #if canImport(TestFlightKit)
@@ -213,7 +213,7 @@ struct PackagesView: View {
             }
             .actionConfirmation(
                 isPresented: $confirmingBatchDelete,
-                title: "删除 \(selection.count) 个应用包？",
+                title: "删除 \(selection.count) 个安装包？",
                 message: products
                     ? "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
                     : "将删除所选原始 IPA 及对应下载任务，解密产物和处理记录保留。",
@@ -273,7 +273,7 @@ struct PackagesView: View {
     private var library: some View {
         List {
             Section {
-                PageHeader(title: "应用包")
+                PageHeader(title: "解密")
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
                 if !allEmpty || !term.isEmpty {
@@ -332,16 +332,16 @@ struct PackagesView: View {
         let originalLabel = AppText.text("原始 IPA（\(originalCount)）")
         let outputLabel = AppText.text("已解密（\(outputCount)）")
         if typeSize.isAccessibilitySize {
-            Picker("应用包分类", selection: $products) {
+            Picker("解密分类", selection: $products) {
                 Text(verbatim: originalLabel).tag(false)
                 Text(verbatim: outputLabel).tag(true)
             }
             .pickerStyle(.menu)
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel("应用包分类")
+            .accessibilityLabel("解密分类")
         } else {
-            Picker("应用包分类", selection: $products) {
+            Picker("解密分类", selection: $products) {
                 Text(verbatim: originalLabel).tag(false)
                 Text(verbatim: outputLabel).tag(true)
             }.pickerStyle(.segmented).labelsHidden()
@@ -556,7 +556,7 @@ struct PackagesView: View {
                     ) { picking = true }
                 } else {
                     EmptyState(
-                        title: "没有匹配的应用包",
+                        title: "没有匹配的安装包",
                         message: "试试换个关键词，或清除搜索条件。",
                         symbol: "magnifyingglass",
                         actionTitle: "清除搜索"
@@ -860,7 +860,7 @@ struct PackagesView: View {
                     ) { products = false }
                 } else {
                     EmptyState(
-                        title: "没有匹配的应用包",
+                        title: "没有匹配的安装包",
                         message: "试试换个关键词，或清除搜索条件。",
                         symbol: "magnifyingglass",
                         actionTitle: "清除搜索"
@@ -1236,7 +1236,7 @@ struct PackagesView: View {
             }
             if removed > 0 {
                 ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除 \(removed) 个应用包")
+                store.infoMessage = AppText.text("已删除 \(removed) 个安装包")
             }
             if let firstError {
                 store.errorMessage = firstError.localizedDescription
@@ -1330,7 +1330,7 @@ struct DecryptOptionsView: View {
             Section {
                 Toggle("下载完成后自动解密", isOn: $service.autoDecryptOnComplete)
             } footer: {
-                Text("仅在专业模式开启时生效。同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
+                Text("同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
             }
             Section {
                 Toggle("解密后清理商店与账号信息", isOn: $service.stripStoreMetadata)
