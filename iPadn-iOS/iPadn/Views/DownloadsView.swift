@@ -544,12 +544,12 @@ struct DownloadsView: View {
                     Button("查看部分成功产物", systemImage: "exclamationmark.triangle") { openPackage(.record(record.id)) }
                 } else {
                     Button("查看处理记录", systemImage: "clock") { openPackage(.record(record.id)) }
-                    if packages.detections[file]?.state != .plain {
+                    if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                         Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
                             .accessibilityIdentifier("download.details.decrypt")
                     }
                 }
-            } else if packages.detections[file]?.state != .plain {
+            } else if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                 Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
                     .accessibilityIdentifier("download.details.decrypt")
             }
@@ -742,7 +742,7 @@ struct DownloadsView: View {
                                                 inspectingPackage = PackageInspectTarget(file: file, job: job)
                                             }
                                         }
-                                        if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.detections[file]?.state != .plain {
+                                        if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                                             if let record = packageRecord(job) {
                                                 let style = DecryptOutcomeStyle(record)
                                                 if style == .running {
@@ -1228,7 +1228,7 @@ struct DownloadsView: View {
                 }
 
                 Section("解密") {
-                    if packages.detections[item.fileURL]?.state != .plain {
+                    if packages.listedEncryptionState(for: item.fileURL) != .plain {
                         if let record {
                             let style = DecryptOutcomeStyle(record)
                             if style == .running {
@@ -1310,7 +1310,7 @@ struct DownloadsView: View {
                     Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                         inspectingPackage = PackageInspectTarget(file: item.fileURL, job: nil)
                     }
-                    if packages.detections[item.fileURL]?.state != .plain {
+                    if packages.listedEncryptionState(for: item.fileURL) != .plain {
                         if let record {
                             let style = DecryptOutcomeStyle(record)
                             if style == .running {
