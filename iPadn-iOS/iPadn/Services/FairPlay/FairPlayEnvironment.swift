@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 #if canImport(FairPlayCore)
 import FairPlayCore
 #endif
