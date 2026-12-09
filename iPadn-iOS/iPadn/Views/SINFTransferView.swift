@@ -272,7 +272,6 @@ struct SINFTransferView: View {
                     job: job,
                     packageFileURL: outURL,
                     packageIconURL: iconURL,
-                    isTestFlight: false,
                     supportsUpdateBlocking: false
                 )
             }
