@@ -57,6 +57,7 @@ private struct AccountsListContent: View {
     private var otherAccounts: [AppleAccount] {
         guard let activeID = apple.activeID else { return apple.accounts }
         return apple.accounts.filter { $0.id != activeID }
+    }
     /// The appearance the home screen icon has: fixed by the icon theme, or the
     /// system's (not iPadn's own appearance setting) when following the system.
     private var iconScheme: ColorScheme {
@@ -65,7 +66,6 @@ private struct AccountsListContent: View {
         case .dark: return .dark
         case .automatic: return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
         }
-    }
     }
 
     private var nameOrderBinding: Binding<AccountNameOrder> {
