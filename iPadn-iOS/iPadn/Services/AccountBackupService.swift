@@ -69,20 +69,6 @@ struct AccountProfileEntry: Codable, Equatable, Identifiable {
         self.fullStoreFront = fsf
     }
 
-    var placeholderAccount: AppleAccount {
-        AppleAccount(
-            id: id,
-            name: name.isEmpty ? id : name,
-            password: "",
-            cookie: "",
-            dsid: "",
-            passwordToken: "",
-            storeFront: storeFront,
-            fullStoreFront: fullStoreFront,
-            firstName: firstName,
-            lastName: lastName
-        )
-    }
 }
 
 private extension String {
@@ -513,9 +499,6 @@ enum AccountBackupConflictPolicy: String, CaseIterable, Identifiable, Sendable {
     /// Replace existing accounts' credentials/profile with imported data (legacy credential-less backups preserve local credentials).
     case overwriteExisting
 
-    /// Legacy name alias kept for existing callers/tests.
-    static let updateProfileKeepingSession: AccountBackupConflictPolicy = .overwriteExisting
-
     var id: String { rawValue }
 }
 
@@ -570,8 +553,6 @@ enum AccountBackupService {
         let existingEntries: [AccountProfileEntry]
 
         var totalCount: Int { backup.accounts.count }
-        var duplicateCount: Int { existingEntries.count }
-        var newCount: Int { newEntries.count }
     }
 
     struct MergeResult {
@@ -654,14 +635,6 @@ enum AccountBackupService {
             .filter { !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { AccountSessionEntry(from: $0, effectiveCookie: liveCookies[$0.id] ?? $0.cookie) }
         return (try? deduplicatedSessions(from: valid)) ?? valid
-    }
-
-    static func makeBackup(from accounts: [AppleAccount], activeID: String?) throws -> AccountProfileBackup {
-        let entries = entries(from: accounts)
-        guard !entries.isEmpty else {
-            throw AccountBackupError.emptyExport
-        }
-        return AccountProfileBackup(preferredActiveID: activeID, accounts: entries)
     }
 
     static func partition(_ entries: [AccountProfileEntry], existing: [AppleAccount]) -> (new: [AccountProfileEntry], existing: [AccountProfileEntry]) {
