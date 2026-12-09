@@ -219,73 +219,6 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ReleaseNotesService.parse("<html></html>").isEmpty)
     }
 
-    func testAppReleaseParsedFromGitHub() throws {
-        let json = ###"{"tag_name":"v1.7.0","html_url":"https://github.com/mengangs/ipadn/releases/tag/v1.7.0","draft":false,"prerelease":false,"published_at":"2026-10-16T08:00:00Z","body":"## 1.7.0\n- 关注应用\n\n验证：设备 Release 编译与 IPA 检查通过。","assets":[{"name":"iPadn-1.7.0-unsigned.ipa.sha256","browser_download_url":"https://github.com/x.sha256","size":90},{"name":"iPadn-1.7.0-unsigned.ipa","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v1.7.0/iPadn-1.7.0-unsigned.ipa","size":52000000}]}"###
-        let release = try XCTUnwrap(AppUpdateService.parse(Data(json.utf8)))
-        XCTAssertEqual(release.version, "1.7.0")
-        XCTAssertEqual(release.notes, "## 1.7.0\n- 关注应用")
-        XCTAssertEqual(release.package?.lastPathComponent, "iPadn-1.7.0-unsigned.ipa")
-        XCTAssertEqual(release.packageSize, 52_000_000)
-        XCTAssertNotNil(release.published)
-        XCTAssertEqual(AppUpdateService.newer(release, than: "1.6.0")?.version, "1.7.0")
-        XCTAssertNil(AppUpdateService.newer(release, than: "1.7.0"))
-        XCTAssertNil(AppUpdateService.newer(release, than: "1.10.0"))
-        XCTAssertNil(AppUpdateService.parse(Data(json.replacingOccurrences(of: "\"prerelease\":false", with: "\"prerelease\":true").utf8)))
-        XCTAssertEqual(AppUpdateService.trollStoreURL(for: release)?.scheme, "apple-magnifier")
-        // The test host was not installed by TrollStore, so its button stays hidden.
-        XCTAssertFalse(AppUpdateService.installedByTrollStore)
-
-        // When GitHub lists another IPA alphabetically before the standard one,
-        // `package` must still resolve to the standard asset.
-        let dualJSON = ###"{"tag_name":"v2.2.1","html_url":"https://github.com/mengangs/ipadn/releases/tag/v2.2.1","draft":false,"prerelease":false,"published_at":"2026-11-18T10:00:00Z","body":"## iPadn 2.2.1\n- Fix","assets":[{"name":"build-info.json","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/build-info.json","size":240},{"name":"iPadn-2.2.1-lite-unsigned.ipa","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/iPadn-2.2.1-lite-unsigned.ipa","size":49800000},{"name":"iPadn-2.2.1-lite-unsigned.ipa.sha256","browser_download_url":"https://github.com/x-lite.sha256","size":95},{"name":"iPadn-2.2.1-unsigned.ipa","browser_download_url":"https://github.com/mengangs/ipadn/releases/download/v2.2.1/iPadn-2.2.1-unsigned.ipa","size":50742804}]}"###
-        let dual = try XCTUnwrap(AppUpdateService.parse(Data(dualJSON.utf8)))
-        XCTAssertEqual(dual.package?.lastPathComponent, "iPadn-2.2.1-unsigned.ipa")
-        XCTAssertEqual(dual.packageSize, 50_742_804)
-        XCTAssertEqual(AppUpdateService.packageFile(for: dual).lastPathComponent, "iPadn-2.2.1.ipa")
-        let updateURL = try XCTUnwrap(AppUpdateService.trollStoreURL(for: dual))
-        let components = try XCTUnwrap(URLComponents(url: updateURL, resolvingAgainstBaseURL: false))
-        let expected = try XCTUnwrap(dual.package)
-        XCTAssertEqual(components.queryItems, [URLQueryItem(name: "url", value: expected.absoluteString)])
-
-        // Metadata-only manifest hosted on the `updates` branch (Afdian distribution, no direct IPA links).
-        let afdianJSON = ###"{"version":"2.3.6","published_at":"2026-12-03T12:00:00Z","page":"https://afdian.com/a/mengangs","notes":"## iPadn 2.3.6\n- 修复问题"}"###
-        let afdian = try XCTUnwrap(AppUpdateService.parse(Data(afdianJSON.utf8)))
-        XCTAssertEqual(afdian.version, "2.3.6")
-        XCTAssertEqual(afdian.page.absoluteString, "https://afdian.com/a/mengangs")
-        XCTAssertFalse(afdian.hasAnyPackage)
-        XCTAssertNil(afdian.package)
-        XCTAssertNotNil(afdian.published)
-
-        // GitHub Contents API base64 wrapper fallback must also decode transparently.
-        let wrapped = #"{"encoding":"base64","content":"\#(Data(afdianJSON.utf8).base64EncodedString())"}"#
-        let unwrapped = try XCTUnwrap(AppUpdateService.parse(Data(wrapped.utf8)))
-        XCTAssertEqual(unwrapped.version, "2.3.6")
-        XCTAssertEqual(unwrapped.page.absoluteString, "https://afdian.com/a/mengangs")
-    }
-
-    func testReleaseNotesBecomeBlocksWithoutTheVersionTitle() {
-        let notes = "## iPadn 1.7.1\n\n适用于 iOS 17。\n\n### 改进\n\n- 外观默认跟随系统\n* 更新提醒\n\n更早版本见 [Releases](https://github.com/mengangs/ipadn/releases)。"
-        XCTAssertEqual(AppUpdateService.blocks(notes, version: "1.7.1"), [
-            .paragraph("适用于 iOS 17。"), .heading("改进"), .bullet("外观默认跟随系统"), .bullet("更新提醒"),
-            .paragraph("更早版本见 [Releases](https://github.com/mengangs/ipadn/releases)。")
-        ])
-        // A heading that is not the version title is kept.
-        XCTAssertEqual(AppUpdateService.blocks("### 新功能\n- A", version: "1.7.1"), [.heading("新功能"), .bullet("A")])
-    }
-
-    func testDownloadedUpdatePackageIsKeptOnlyWhenComplete() throws {
-        let page = try XCTUnwrap(URL(string: "https://github.com/mengangs/ipadn/releases/tag/v9.9.9"))
-        var release = AppRelease(version: "9.9.9", notes: "", page: page, package: page, packageSize: 4, published: nil)
-        AppUpdateService.removeDownloads()
-        defer { AppUpdateService.removeDownloads() }
-        XCTAssertNil(AppUpdateService.downloadedPackage(for: release))
-        try FileManager.default.createDirectory(at: AppUpdateService.packageFolder, withIntermediateDirectories: true)
-        try Data("ipa!".utf8).write(to: AppUpdateService.packageFile(for: release))
-        XCTAssertEqual(AppUpdateService.downloadedPackage(for: release), AppUpdateService.packageFile(for: release))
-        release.packageSize = 5
-        XCTAssertNil(AppUpdateService.downloadedPackage(for: release))
-    }
-
     func testPurchaseListExportsAsCSV() {
         let apps = [OwnedApp(id: "1", bundleID: "a.b", name: "Notes, \"Pro\"", version: "2.0", purchaseDate: nil, iconURL: nil),
                     OwnedApp(id: "2", bundleID: "c.d", name: "Gone", version: "1.0", purchaseDate: nil, iconURL: nil),
@@ -303,30 +236,29 @@ final class CoreTests: XCTestCase {
     @MainActor
     func testPackagedIconChoicesMatchCurrentDevice() throws {
         typealias Selection = AppIconService.Selection
-        XCTAssertNil(Selection(style: .dimensional, theme: .dark).alternateName)
+        XCTAssertNil(Selection(theme: .automatic).alternateName)
+        XCTAssertEqual(Selection(theme: .light).alternateName, "AppIconFlatLight")
+        XCTAssertEqual(Selection(theme: .dark).alternateName, "AppIconFlatDark")
         XCTAssertEqual(AppIconService.systemSelection(for: nil), AppIconService.primary)
-        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconDark"), AppIconService.primary)
-        XCTAssertEqual(Selection(style: .dimensional, theme: .automatic).alternateName, "AppIconAuto")
-        XCTAssertEqual(Selection(style: .flat, theme: .automatic).alternateName, "AppIconFlat")
-        XCTAssertEqual(Selection(style: .flat, theme: .light).alternateName, "AppIconFlatLight")
-        for style in AppIconService.Choice.allCases {
-            for theme in AppIconService.Theme.allCases {
-                let selection = Selection(style: style, theme: theme)
-                XCTAssertEqual(AppIconService.systemSelection(for: selection.alternateName), selection)
-                if let name = selection.alternateName { XCTAssertTrue(AppIconService.bundledAlternateIsAvailable(name), name) }
-            }
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconFlat"), AppIconService.primary)
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconAuto"), AppIconService.primary)
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconFlatLight"), Selection(theme: .light))
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconLight"), Selection(theme: .light))
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconDark"), Selection(theme: .dark))
+        XCTAssertEqual(AppIconService.systemSelection(for: "AppIconFlatDark"), Selection(theme: .dark))
+        for theme in AppIconService.Theme.allCases {
+            let selection = Selection(theme: theme)
+            XCTAssertEqual(AppIconService.systemSelection(for: selection.alternateName), selection)
+            if let name = selection.alternateName { XCTAssertTrue(AppIconService.bundledAlternateIsAvailable(name), name) }
         }
-        XCTAssertEqual(AppIconService.systemChoice(for: nil), .dimensional)
         // After an update the system may report no alternate while the Home
         // Screen still shows one: trust the remembered icon if it is bundled.
         XCTAssertEqual(AppIconService.effectiveSelection(reported: nil, remembered: "AppIconLight", isBundled: { _ in true }),
-                       Selection(style: .dimensional, theme: .light))
+                       Selection(theme: .light))
         XCTAssertEqual(AppIconService.effectiveSelection(reported: nil, remembered: "AppIconLight", isBundled: { _ in false }), AppIconService.primary)
-        XCTAssertEqual(AppIconService.effectiveSelection(reported: "AppIconFlat", remembered: "AppIconLight", isBundled: { _ in true }),
-                       Selection(style: .flat, theme: .automatic))
+        XCTAssertEqual(AppIconService.effectiveSelection(reported: "AppIconFlatLight", remembered: "AppIconLight", isBundled: { _ in true }),
+                       Selection(theme: .light))
         XCTAssertEqual(AppIconService.effectiveSelection(reported: nil, remembered: nil), AppIconService.primary)
-        XCTAssertEqual(AppIconService.systemChoice(for: "AppIconFlat"), .flat)
-        XCTAssertEqual(AppIconService.systemChoice(for: "some-other-icon"), .dimensional)
         XCTAssertTrue(AppIconService.isTransientIconError(NSError(domain: NSPOSIXErrorDomain, code: 35)))
         XCTAssertFalse(AppIconService.isTransientIconError(NSError(domain: NSCocoaErrorDomain, code: 3072)))
         // Xcode thins simulator builds to the selected device. Both idioms are
@@ -334,12 +266,10 @@ final class CoreTests: XCTestCase {
         let key = UIDevice.current.userInterfaceIdiom == .pad ? "CFBundleIcons~ipad" : "CFBundleIcons"
         let icons = try XCTUnwrap(Bundle.main.infoDictionary?[key] as? [String: Any])
         let alternates = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any])
-        let flat = try XCTUnwrap(alternates["AppIconFlat"] as? [String: Any])
+        let flat = try XCTUnwrap(alternates["AppIconFlatLight"] as? [String: Any])
         XCTAssertFalse(try XCTUnwrap(flat["CFBundleIconFiles"] as? [String]).isEmpty)
-        XCTAssertNotNil(Bundle.main.url(forResource: "AppIconFlat60x60@2x", withExtension: "png"))
+        XCTAssertNotNil(Bundle.main.url(forResource: "AppIconFlatLight60x60@2x", withExtension: "png"))
         XCTAssertTrue(AppIconService.bundledAlternateIsAvailable())
-        XCTAssertNotNil(UIImage(named: AppIconService.Choice.dimensional.preview))
-        XCTAssertNotNil(UIImage(named: AppIconService.Choice.flat.preview))
         XCTAssertTrue(UIApplication.shared.supportsAlternateIcons)
     }
     func testAppleCredentialError2002RequiresExplicitReauthentication() {
@@ -882,12 +812,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(settings.maxConcurrentDownloads, 6)
         XCTAssertEqual(settings.maxQueuedDownloads, 1)
         XCTAssertEqual(settings.versionSources.map(\.name), ["Timbrd", "Bilin", "iosdump"])
-        XCTAssertEqual(settings.searchRegions, StoreRegions.defaultSearchRegions)
         XCTAssertEqual(try JSONDecoder().decode(ToolSettings.self, from: JSONEncoder().encode(settings)), settings)
         XCTAssertEqual(DownloadJob(app: StoreApp(id: "1", name: "Test"), downloaded: -1, expected: 100).progress, 0)
     }
 
-    func testSearchRegionsCoverAllAppleStorefrontsAndPersistCleanly() throws {
+    func testSearchRegionsCoverAllAppleStorefronts() throws {
         // StoreRegions covers every official Apple storefront (including ES, AF, LI, XK).
         XCTAssertGreaterThanOrEqual(StoreRegions.codes.count, 175)
         for code in ["CN", "US", "ES", "AF", "LI", "XK", "JP", "GB"] {
@@ -901,15 +830,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(StoreRegions.matchRank("ES", query: "ES", locale: Locale(identifier: "zh_CN")), 0)
         XCTAssertGreaterThan(StoreRegions.matchRank("US", query: "ES", locale: Locale(identifier: "zh_CN")) ?? 0, 0)
 
-        // Custom searchRegions deduplicate, filter invalid codes, and preserve user order.
-        let customJSON = Data(#"{"searchRegions":["es","cn","INVALID","ES","jp"]}"#.utf8)
-        let decoded = try JSONDecoder().decode(ToolSettings.self, from: customJSON)
-        XCTAssertEqual(decoded.searchRegions, ["ES", "CN", "JP"])
-
-        // Empty or all-invalid searchRegions fall back safely to defaults.
-        let invalidJSON = Data(#"{"searchRegions":["ZZ",""]}"#.utf8)
-        let fallback = try JSONDecoder().decode(ToolSettings.self, from: invalidJSON)
-        XCTAssertEqual(fallback.searchRegions, StoreRegions.defaultSearchRegions)
     }
 
     func testPostPurchaseTransient9610RetryPolicy() {
@@ -1020,14 +940,7 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try AppBackup.decode(try future.encoded()))
     }
 
-    func testInstalledAppListIsReadAndGrouped() throws {
-        let reply = #"{"ok":true,"apps":[{"installed":true,"bundle_id":"com.netflix.Netflix","name":"Netflix","version":"26.4.0","store_item_id":"363590051","has_purchase_record":true,"manifest_install":false},{"installed":true,"bundle_id":"com.spotify.client","name":"Spotify","version":"9.1.98","store_item_id":"324684580","has_purchase_record":false,"manifest_install":true},{"installed":true,"bundle_id":"com.example.tool","name":null,"version":"1.0"}]}"#
-        let apps = try NativeInstaller.listResult(from: Data(reply.utf8))
-        XCTAssertEqual(apps.map(\.bundleID), ["com.netflix.Netflix", "com.spotify.client", "com.example.tool"])
-        XCTAssertEqual(apps[0].name, "Netflix")
-        XCTAssertTrue(apps[0].recognisedByAppStore)
-        XCTAssertFalse(apps[1].recognisedByAppStore, "installed from a link: the App Store shows a cloud")
-        XCTAssertThrowsError(try NativeInstaller.listResult(from: Data(#"{"ok":false,"stage":"list","message":"timed out"}"#.utf8)))
+    func testInstalledAppUpdateDetection() throws {
         var latest = StoreApp(id: "1", name: "A", version: "10.0.10.105")
         XCTAssertFalse(InstalledAppsView.isUpdate(latest, installed: "10.0.10", versionID: nil), "a build number is not an update")
         latest.version = "10.1"
@@ -1306,17 +1219,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(reloaded.versionSources.map(\.name), ["Mine"])
     }
 
-    func testAppearanceFollowsSystemByDefaultAndReplacesTheSavedDarkDefault() throws {
+    func testAppearanceDefaultsToSystemAndKeepsSavedChoice() throws {
         XCTAssertEqual(ToolSettings().appearance, "system")
         func decode(_ json: String) throws -> String {
             try JSONDecoder().decode(ToolSettings.self, from: Data(json.utf8)).appearance
         }
-        // Saved by 1.7.0, whose default was dark: follow the system.
-        XCTAssertEqual(try decode(#"{"appearance":"dark","appUpdateCheck":true}"#), "system")
-        // Chosen in an earlier version, or chosen again since 1.7.1: kept.
+        // A saved choice is kept; an unknown value falls back to the system.
         XCTAssertEqual(try decode(#"{"appearance":"dark"}"#), "dark")
-        XCTAssertEqual(try decode(#"{"appearance":"dark","appUpdateCheck":true,"appearanceSchema":2}"#), "dark")
-        XCTAssertEqual(try decode(#"{"appearance":"light","appUpdateCheck":true}"#), "light")
+        XCTAssertEqual(try decode(#"{"appearance":"light"}"#), "light")
         XCTAssertEqual(try decode(#"{"appearance":"sepia"}"#), "system")
         var dark = ToolSettings(); dark.appearance = "dark"
         XCTAssertEqual(try JSONDecoder().decode(ToolSettings.self, from: JSONEncoder().encode(dark)).appearance, "dark")
@@ -3668,7 +3578,7 @@ final class CoreTests: XCTestCase {
           "format": 3,
           "app": "2.3.5",
           "created": "2026-12-03T01:23:45.678Z",
-          "settings": { "appUpdateNotifications": false }
+          "settings": { "watchNotifications": false }
         }
         """
         var bomData = Data([0xEF, 0xBB, 0xBF])
@@ -3679,11 +3589,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(backup.watch.count, 0)
         XCTAssertEqual(backup.keptVersions.count, 0)
         XCTAssertEqual(backup.searchHistory.count, 0)
-        XCTAssertFalse(backup.settings.appUpdateNotifications)
+        XCTAssertFalse(backup.settings.watchNotifications)
 
         // Default when omitted in legacy backups remains true.
         let legacySettings = try JSONDecoder().decode(ToolSettings.self, from: Data("{}".utf8))
-        XCTAssertTrue(legacySettings.appUpdateNotifications)
+        XCTAssertTrue(legacySettings.watchNotifications)
     }
 
     func testDecryptFailureMapperPrefersPrimaryCryptid2EPERMOverFallbackEINVAL() {
