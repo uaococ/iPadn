@@ -18,7 +18,7 @@ struct SearchView: View {
     var body: some View {
         List {
             Section {
-                PageHeader(title: "首页")
+                PageHeader(title: "搜索项目")
                     .onScrolledUnderBar { headerAway = $0 }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 12))
                 SearchInput(text: $store.searchText, placeholder: "应用名称、App ID 或链接", capsule: true,
