@@ -104,10 +104,6 @@ struct DecryptRecord: Codable, Identifiable, Sendable {
     /// UI provenance only: prevents an old attempt claiming a subsequently
     /// replaced file. Optional for checkpoint-era record compatibility.
     var outputIdentity: String?
-    /// True when the source IPA came from a TestFlight download so decrypted
-    /// outputs and history retain the TestFlight indicator even after removing
-    /// the original IPA.
-    var isTestFlight: Bool? = nil
     /// Whether `stripStoreMetadata` was enabled when this decryption started.
     /// Optional for backward compatibility with records written before v2.3.9.
     var strippedStoreMetadata: Bool? = nil
