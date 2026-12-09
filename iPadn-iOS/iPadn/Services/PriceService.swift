@@ -18,8 +18,6 @@ enum StoreRegions {
     SN SR ST SV SZ TC TD TH TJ TM TN TO TR TT TW TZ UA UG US UY UZ VC VE VG VN VU XK YE ZA ZM ZW
     """.split(separator: " ").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     static let defaultComparison = ["CN", "HK", "US", "JP", "KR", "TR", "NG"]
-    static let defaultSearchRegions = ["CN", "US", "HK", "TW", "JP", "GB", "SG", "CA", "AU", "KR", "DE", "FR"]
-
     /// A storefront's name in the interface language, cached per language.
     static func name(_ code: String, locale: Locale = AppText.locale) -> String { names(locale)[code] ?? code }
     /// All storefronts in the order of their names in the interface language.
