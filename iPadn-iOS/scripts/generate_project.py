@@ -47,12 +47,8 @@ for path in sorted((ROOT / "iPadn").rglob("*.swift"), key=lambda path: tuple(par
     reference = add("File/" + relative, "PBXFileReference", lastKnownFileType="sourcecode.swift", path=relative, sourceTree="<group>")
     app_files.append(reference)
     sources.append(add("Build/" + relative, "PBXBuildFile", fileRef=reference))
-# Xcode builds use the same entitlement resolver as the xtool package.
-signing_capability = "../TestFlightKit/SigningCapability.swift"
-reference = add("File/" + signing_capability, "PBXFileReference", lastKnownFileType="sourcecode.swift",
-                path=signing_capability, sourceTree="<group>")
-app_files.append(reference)
-sources.append(add("Build/" + signing_capability, "PBXBuildFile", fileRef=reference))
+# The entitlement resolver now lives under iPadn/Services/FairPlay/ and is picked
+# up by the rglob above like every other app source; it is not TestFlight code.
 resources = []
 # String catalogs hold every user-facing string. The source language stays
 # Chinese (the keys are the Chinese text); English is translated in the catalog.
