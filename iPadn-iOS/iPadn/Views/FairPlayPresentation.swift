@@ -144,6 +144,21 @@ final class FairPlayPresentation: ObservableObject {
         }
     }
 
+    /// Encryption state shown for a file in a list row: the live ZIP
+    /// detection, unless a decrypt record already proved this exact file
+    /// needs no decryption. A record only overrides when it matches the
+    /// current file by name and size, so a stale record never labels a
+    /// replaced file "未加密".
+    func listedEncryptionState(for url: URL, jobID: UUID? = nil) -> EncryptionState? {
+        if let record = attempts(url: url, jobID: jobID).first,
+           record.state == .plain,
+           record.sourceName == url.lastPathComponent,
+           record.sourceBytes == cachedFileSize(of: url) {
+            return .plain
+        }
+        return detections[url]?.state
+    }
+
     func iconURL(for url: URL, job: DownloadJob?, manager: DownloadManager) -> URL? {
         if let job { return manager.packageIconURL(job) ?? job.app.iconURL }
         if let icon = localMetadata[url]?.iconURL { return icon }
