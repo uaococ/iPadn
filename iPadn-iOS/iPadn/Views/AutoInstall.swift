@@ -49,7 +49,6 @@ enum AutoInstall {
                     startsAutomatically: true,
                     packageFileURL: target.fileURL,
                     packageIconURL: target.iconURL,
-                    isTestFlight: target.isTestFlight,
                     onInstalled: target.onInstalled
                 )
                     .sheetNotice()
