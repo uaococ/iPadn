@@ -84,7 +84,7 @@ struct SupportView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("版本发布说明")
                         .font(.subheadline.weight(.semibold))
-                    Text("公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包（标准版与精简版）及同版本 GPL-2.0 源码包统一在爱发电发布。")
+                    Text("公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
