@@ -96,17 +96,6 @@ struct TFProductItem: Identifiable, Equatable {
         return ""
     }
 
-    var betaApp: TFBetaApp {
-        TFBetaApp(
-            id: appID,
-            name: displayName,
-            bundleID: bundleID,
-            latestVersion: shortVersion.isEmpty ? nil : shortVersion,
-            buildCount: 1,
-            developerName: nil
-        )
-    }
-
     func makeInstallJob() -> DownloadJob {
         let short = shortVersion.trimmingCharacters(in: .whitespacesAndNewlines)
         let build = buildVersion.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -165,24 +154,6 @@ final class TFProductIndex: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.items = scanned
         }
-    }
-
-    /// Synchronously inserts or updates a just-completed TestFlight product so
-    /// `DownloadsView` and `PackagesView` transition from active download to completed
-    /// with zero single-frame disappearances before the disk scan finishes.
-    func registerCompleted(_ item: TFProductItem) {
-        let canonical = PackageOutputPolicy.canonicalPath(item.fileURL)
-        items.removeAll { existing in
-            if PackageOutputPolicy.canonicalPath(existing.fileURL) == canonical {
-                return true
-            }
-            return existing.bundleID.caseInsensitiveCompare(item.bundleID) == .orderedSame
-                && existing.buildID == item.buildID
-                && existing.normalizedPlatform == item.normalizedPlatform
-        }
-        items.insert(item, at: 0)
-        items.sort { $0.modifiedAt > $1.modifiedAt }
-        refresh()
     }
 
     /// Moves a TestFlight build directory aside for the undo window so the user can restore
