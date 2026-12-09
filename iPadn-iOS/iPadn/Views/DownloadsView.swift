@@ -706,7 +706,6 @@ struct DownloadsView: View {
                                     .revealActions(id: "download." + job.id.uuidString,
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
                                                    restored: manager.recentlyRestoredIDs.contains(job.id),
-                                                   leadingReveal: false,
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
                                     .contextMenu {
                                         if let latest = updates[job.id] {
@@ -862,7 +861,6 @@ struct DownloadsView: View {
         .revealActions(
             id: "download.tf.active." + item.id,
             enabled: !editing && state.stage != .verifying,
-            leadingReveal: false,
             [
                 .delete(isFailed ? "移除" : "删除", fills: true) {
                     UX.tapLight()
@@ -1242,7 +1240,6 @@ struct DownloadsView: View {
                     id: "download.tf." + item.id,
                     enabled: !actionBusy && !packages.protects(url: item.fileURL),
                     restored: tfProducts.recentlyRestoredBundleIDs.contains(item.id),
-                    leadingReveal: false,
                     [
                         .delete(fills: true) { removeTFWithUndo(item) },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
