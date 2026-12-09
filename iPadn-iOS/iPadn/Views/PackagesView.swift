@@ -754,9 +754,9 @@ struct PackagesView: View {
                 packageNavRow(route: .source(job.id)) { row }
                     .revealActions(
                         id: "pkg.job." + job.id.uuidString,
-                        leadingReveal: false,
                         enabled: !ui.protects(job.id) && !swipingDeleteJobs.contains(job.id),
                         restored: manager.recentlyRestoredIDs.contains(job.id),
+                        leadingReveal: false,
                         [
                             .delete(fills: true) { swipeDeleteOriginalJob(job) },
                             RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
@@ -812,9 +812,9 @@ struct PackagesView: View {
             packageNavRow(route: .file(url)) { row }
                 .revealActions(
                     id: "pkg.file." + PackageOutputPolicy.canonicalPath(url),
-                    leadingReveal: false,
                     enabled: !ui.protects(url: url),
                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
+                    leadingReveal: false,
                     [
                         .delete(fills: true) { swipeDeleteStandaloneFile(url) },
                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
@@ -895,9 +895,9 @@ struct PackagesView: View {
                             packageNavRow(route: .unlinked(url)) { row }
                                 .revealActions(
                                     id: "pkg.orphan." + PackageOutputPolicy.canonicalPath(url),
-                                    leadingReveal: false,
                                     enabled: !service.isRunning,
                                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
+                                    leadingReveal: false,
                                     [
                                         .delete(fills: true) { swipeDeleteUnlinkedFile(url) },
                                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
@@ -963,9 +963,9 @@ struct PackagesView: View {
             packageNavRow(route: .record(record.id)) { row }
                 .revealActions(
                     id: "pkg.out." + record.id.uuidString,
-                    leadingReveal: false,
                     enabled: !service.isRunning && outputURL != nil,
                     restored: packageRemovals.recentlyRestoredRecordIDs.contains(record.id),
+                    leadingReveal: false,
                     [
                         .delete(fills: true) {
                             if let url = outputURL { swipeDeleteOutput(record: record, url: url) }

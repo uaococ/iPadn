@@ -704,9 +704,9 @@ struct DownloadsView: View {
                                     .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
                                     // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
                                     .revealActions(id: "download." + job.id.uuidString,
-                                                   leadingReveal: false,
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
                                                    restored: manager.recentlyRestoredIDs.contains(job.id),
+                                                   leadingReveal: false,
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
                                     .contextMenu {
                                         if let latest = updates[job.id] {
