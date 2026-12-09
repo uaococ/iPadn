@@ -5,9 +5,6 @@ import SwiftUI
 struct StorageView: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var manager: DownloadManager
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfProducts = TFProductIndex.shared
-    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sizes: [String: Int64] = [:]
     @State private var available: Int64?
@@ -18,16 +15,10 @@ struct StorageView: View {
 
     private enum StorageEntry: Identifiable {
         case job(DownloadJob)
-        #if canImport(TestFlightKit)
-        case tf(TFProductItem)
-        #endif
 
         var id: String {
             switch self {
             case .job(let job): return "job:" + job.id.uuidString
-            #if canImport(TestFlightKit)
-            case .tf(let item): return "tf:" + item.id
-            #endif
             }
         }
     }
@@ -36,11 +27,6 @@ struct StorageView: View {
 
     private var entries: [StorageEntry] {
         var list: [StorageEntry] = completed.map { .job($0) }
-        #if canImport(TestFlightKit)
-        for item in tfProducts.items where FileManager.default.fileExists(atPath: item.fileURL.path) {
-            list.append(.tf(item))
-        }
-        #endif
         return list
     }
 
@@ -61,9 +47,6 @@ struct StorageView: View {
         if let measured = sizes[entry.id] { return measured }
         switch entry {
         case .job: return 0
-        #if canImport(TestFlightKit)
-        case .tf(let item): return item.fileSize
-        #endif
         }
     }
     private func total(_ entries: [StorageEntry]) -> Int64 { entries.reduce(0) { $0 + size(of: $1) } }
@@ -103,16 +86,8 @@ struct StorageView: View {
         .disabled(deleting)
         .overlay { if deleting { ProgressView("正在删除…").padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .toolPage().navigationTitle("存储空间").navigationBarTitleDisplayMode(.inline)
-        .task {
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
-        }
         .task(id: allEntries.map(\.id)) { await measure(allEntries) }
         .refreshable {
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
             await measure(self.entries)
         }
         .actionConfirmation(isPresented: $confirmingCleanup, title: "删除 \(older.count) 个旧版本？",
@@ -141,28 +116,6 @@ struct StorageView: View {
                 Text(sizes[entry.id].map(\.byteLabel) ?? "…").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
             .revealDelete(id: "storage." + entry.id, enabled: !deleting) { pendingDelete = entry }
-        #if canImport(TestFlightKit)
-        case .tf(let item):
-            HStack(spacing: 12) {
-                AppIcon(url: item.iconURL, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: item.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
-                    HStack(spacing: 4) {
-                        TestFlightIcon(size: 13)
-                        if let badge = item.nonPhonePlatformBadge {
-                            PlatformGlyph(platform: badge, size: 12)
-                        }
-                        if !item.versionBuildLabel.isEmpty {
-                            Text(verbatim: item.versionBuildLabel)
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Spacer(minLength: 8)
-                Text((sizes[entry.id] ?? item.fileSize).byteLabel).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            .revealDelete(id: "storage." + entry.id, enabled: !deleting) { pendingDelete = entry }
-        #endif
         }
     }
 
@@ -171,10 +124,6 @@ struct StorageView: View {
             switch entry {
             case .job(let job):
                 return manager.fileURL(job).map { (entry.id, $0) }
-            #if canImport(TestFlightKit)
-            case .tf(let item):
-                return (entry.id, item.fileURL)
-            #endif
             }
         }
         let result = await Task.detached(priority: .utility) { () -> ([String: Int64], Int64?) in
@@ -194,23 +143,6 @@ struct StorageView: View {
         switch entry {
         case .job(let job):
             remove([job])
-        #if canImport(TestFlightKit)
-        case .tf(let item):
-            guard !FairPlayPresentation.shared.protects(url: item.fileURL) else {
-                store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-                return
-            }
-            let freed = size(of: entry)
-            let entryID = entry.id
-            guard !deleting else { return }
-            deleting = true
-            Task {
-                defer { deleting = false }
-                await TFProductIndex.shared.deleteAsync(item)
-                sizes.removeValue(forKey: entryID)
-                store.infoMessage = AppText.text("已释放 \(freed.byteLabel)")
-            }
-        #endif
         }
     }
 
