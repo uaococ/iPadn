@@ -134,9 +134,6 @@ final class DownloadManager: NSObject, ObservableObject {
     /// auto-install is actively in progress.
     private let installKeepAlive = BackgroundKeepAlive(name: "iPadn auto install")
     private var keepingAlive = false
-    func syncTestFlightKeepAlive() {
-        updateInstallKeepAlive()
-    }
     func syncLiveActivityKeepAlive() {
         updateInstallKeepAlive()
     }
@@ -178,12 +175,6 @@ final class DownloadManager: NSObject, ObservableObject {
     }
     enum AutoInstallCancelOutcome: Equatable { case idle, cancelled, irreversible }
     @Published private(set) var autoInstalling: AutoInstallProgress?
-    #if DEBUG
-    func setAutoInstallingForTesting(_ progress: AutoInstallProgress?) { autoInstalling = progress }
-    func setWaitingAutoInstallForTesting(_ id: UUID, waiting: Bool) { markWaiting(id, waiting) }
-    func setInFlightAutoInstallForTesting(_ id: UUID?) { inFlightAutoInstallID = id?.uuidString }
-    func recoverInterruptedAutoInstallForTesting() { recoverInterruptedAutoInstall() }
-    #endif
     /// The app just installed automatically (Live Activity "Installed").
     @Published private(set) var autoInstalled: String?
     /// The automatic installation that did not finish (Live Activity "Not installed").
@@ -1677,30 +1668,6 @@ final class DownloadManager: NSObject, ObservableObject {
             lastSentAt = now
             return true
         }
-    }
-
-    /// Hands a completed external IPA (e.g. TestFlight) into the same automatic-install
-    /// and notification pipeline used by App Store downloads.
-    func enqueueExternalAutoInstall(_ target: ExternalAutoInstallTarget) {
-        let name = target.job.userFacingTitle
-        let version = target.job.userFacingVersion
-        guard autoInstall else {
-            notify(title: AppText.text("安装包已准备好"), body: version.isEmpty ? name : (name + " " + version))
-            return
-        }
-        if silentInstall {
-            externalSilentTargets[target.id] = target
-            installSilently(target.id)
-        } else {
-            notify(title: AppText.text("安装包已准备好"), body: version.isEmpty ? name : (name + " " + version))
-            if !pendingExternalAutoInstalls.contains(where: { $0.fileURL == target.fileURL }) {
-                pendingExternalAutoInstalls.append(target)
-            }
-        }
-    }
-
-    func notifyExternalDownloadFailed(name: String, message: String) {
-        notify(title: AppText.text("下载任务失败"), body: AppText.text("\(name)：\(message)"))
     }
 
     func isExternalSilentInstallPending(fileURL: URL) -> Bool {
