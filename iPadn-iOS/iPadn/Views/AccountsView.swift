@@ -229,33 +229,80 @@ private struct AccountsListContent: View {
             }
             Section {
                 if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) { Label("本机应用", systemImage: "iphone") }
+                    NavigationLink(value: AccountRoute.installedApps) {
+                        Label("本机应用", systemImage: "iphone")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                         .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) { Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down") }
+                    NavigationLink(value: AccountRoute.wifiTransfer) {
+                        Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                         .accessibilityIdentifier("account.wifi-transfer")
                 }
-                NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane") }
+                NavigationLink(value: AccountRoute.testFlight) {
+                    Label("TestFlight", systemImage: "airplane")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("account.testflight")
-                NavigationLink(value: AccountRoute.settings(.downloads)) { Label("下载", systemImage: "arrow.down.circle") }
+                NavigationLink(value: AccountRoute.settings(.downloads)) {
+                    Label("下载", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.downloads")
-                NavigationLink(value: AccountRoute.settings(.notifications)) { Label("通知", systemImage: "bell.badge") }
+                NavigationLink(value: AccountRoute.settings(.notifications)) {
+                    Label("通知", systemImage: "bell.badge")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.notifications")
-                NavigationLink(value: AccountRoute.settings(.follow)) { Label("关注", systemImage: "bell") }
+                NavigationLink(value: AccountRoute.settings(.follow)) {
+                    Label("关注", systemImage: "bell")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.follow")
-                NavigationLink(value: AccountRoute.settings(.appearance)) { Label("外观与图标", systemImage: "paintbrush") }
+                NavigationLink(value: AccountRoute.settings(.appearance)) {
+                    Label("外观与图标", systemImage: "paintbrush")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.appearance")
-                NavigationLink(value: AccountRoute.settings(.lock)) { Label("应用锁", systemImage: "lock") }
+                NavigationLink(value: AccountRoute.settings(.lock)) {
+                    Label("应用锁", systemImage: "lock")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.lock")
-                NavigationLink(value: AccountRoute.settings(.sources)) { Label("历史版本来源", systemImage: "clock.arrow.circlepath") }
+                NavigationLink(value: AccountRoute.settings(.sources)) {
+                    Label("历史版本来源", systemImage: "clock.arrow.circlepath")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.sources")
-                NavigationLink(value: AccountRoute.installation) { Label("安装设置", systemImage: "arrow.down.app") }
+                NavigationLink(value: AccountRoute.installation) {
+                    Label("安装设置", systemImage: "arrow.down.app")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.installation")
-                NavigationLink(value: AccountRoute.settings(.maintenance)) { Label("备份与维护", systemImage: "wrench.and.screwdriver") }
+                NavigationLink(value: AccountRoute.settings(.maintenance)) {
+                    Label("备份与维护", systemImage: "wrench.and.screwdriver")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.page.maintenance")
-                NavigationLink(value: AccountRoute.credentials) { Label("账号与设备标识", systemImage: "key") }
+                NavigationLink(value: AccountRoute.credentials) {
+                    Label("账号与设备标识", systemImage: "key")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                     .accessibilityIdentifier("settings.credentials")
             }
-            .simultaneousGesture(collapseAccountsGesture)
             Section {
                 Text(verbatim: "iPadn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(.footnote)
