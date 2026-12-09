@@ -2520,11 +2520,7 @@ final class ToolStore: ObservableObject {
         let key = "storage_appUpdateChecked"
         let cachedRelease: AppRelease? = LocalResources.defaults.data(forKey: "storage_appUpdate")
             .flatMap { try? JSONDecoder().decode(AppRelease.self, from: $0) }
-        // Upgrade legacy single-URL cache entries where `package` mistakenly pointed at `-lite-`.
-        let legacyLiteOnlyCache = cachedRelease.map {
-            ($0.package?.lastPathComponent.lowercased().contains("-lite") == true) && $0.litePackage == nil
-        } ?? false
-        if !force, !legacyLiteOnlyCache,
+        if !force,
            let last = LocalResources.defaults.object(forKey: key) as? Date,
            Date().timeIntervalSince(last) < Self.autoUpdateCheckInterval {
             if appUpdate == nil, let cachedRelease {
