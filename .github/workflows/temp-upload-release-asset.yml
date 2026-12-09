@@ -1,0 +1,20 @@
+name: Upload release asset (temporary)
+on:
+  workflow_dispatch:
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifact
+        run: gh run download 48244289564 -n iPadn-unsigned-ipa -D artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Upload IPA to latest release
+        run: |
+          ls -la artifact/
+          sha256sum artifact/iPadn-unsigned.ipa
+          gh release upload latest "artifact/iPadn-unsigned.ipa#iPadn-2.4.0-20261209.45-unsigned.ipa" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
