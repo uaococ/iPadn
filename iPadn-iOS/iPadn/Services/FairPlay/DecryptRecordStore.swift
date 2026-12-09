@@ -84,10 +84,6 @@ final class DecryptRecordStore: ObservableObject {
         records.first { $0.sourceName == name && $0.sourceBytes == bytes }
     }
 
-    func latestFinished(forJobID jobID: UUID) -> DecryptRecord? {
-        records.first { $0.sourceJobID == jobID && ($0.state == .finished || $0.state == .plain) }
-    }
-
     private static func safeBasename(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -186,8 +182,6 @@ final class DecryptRecordStore: ObservableObject {
         iconURLCache[name] = resolved
         return resolved
     }
-
-    var runningRecord: DecryptRecord? { records.first { $0.state == .running } }
 
     // MARK: - mutation
 
