@@ -30,36 +30,22 @@ struct PackagesView: View {
     @State private var editing = false
     @State private var selection = Set<SelectionItem>()
     @State private var confirmingBatchDelete = false
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfProducts = TFProductIndex.shared
-    @ObservedObject private var tfModel = TFHomeModel.shared
-    @State private var installingTFItem: TFProductItem?
-    #endif
 
     private enum SelectionItem: Hashable {
         case job(UUID)
         case standalone(URL)
         case output(UUID)
         case orphan(URL)
-        #if canImport(TestFlightKit)
-        case tf(String)
-        #endif
     }
 
     private enum PendingDelete: Identifiable {
         case outputRecord(DecryptRecord, URL)
         case unlinkedFile(URL)
-        #if canImport(TestFlightKit)
-        case tfProduct(TFProductItem)
-        #endif
 
         var id: String {
             switch self {
             case .outputRecord(let record, _): return "rec-\(record.id.uuidString)"
             case .unlinkedFile(let url): return "orphan-\(url.path)"
-            #if canImport(TestFlightKit)
-            case .tfProduct(let item): return "tf-\(item.id)"
-            #endif
             }
         }
     }
@@ -78,18 +64,8 @@ struct PackagesView: View {
 
     private var outputs: [DecryptRecord] {
         allOutputs.filter { record in
-            #if canImport(TestFlightKit)
-            let source = ui.source(for: record, manager: manager)
-            let tfItem = source.flatMap { tfProducts.item(forFile: $0) }
-            let isTF = record.isTestFlight == true || tfItem != nil || source?.path.contains("/TestFlight/") == true
-            var fields = [record.appName, tfItem?.displayName ?? "", record.version ?? "", record.bundleID ?? "", record.outputName ?? ""]
-            if isTF { fields.append(contentsOf: ["TestFlight", "TF"]) }
-            return matches(fields)
-            #else
             var fields = [record.appName, record.version ?? "", record.bundleID ?? "", record.outputName ?? ""]
-            if record.isTestFlight == true { fields.append(contentsOf: ["TestFlight", "TF"]) }
             return matches(fields)
-            #endif
         }.sorted {
             sort == 1 ? $0.appName.localizedStandardCompare($1.appName) == .orderedAscending
                 : sort == 2 ? ($0.outputBytes ?? 0) > ($1.outputBytes ?? 0)
@@ -117,19 +93,6 @@ struct PackagesView: View {
             .rootTabBar("解密", headerScrolledAway: headerAway)
             .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
-            #if canImport(TestFlightKit)
-            .sheet(item: $installingTFItem) { item in
-                PackageInstallationView(
-                    job: item.makeInstallJob(),
-                    packageFileURL: item.fileURL,
-                    packageIconURL: item.iconURL,
-                    isTestFlight: true
-                )
-                .sheetNotice()
-                .environmentObject(store)
-                .environmentObject(store.downloads)
-            }
-            #endif
             .sheet(isPresented: $picking, onDismiss: {
                 let urls = pendingImport
                 pendingImport = []
@@ -524,28 +487,16 @@ struct PackagesView: View {
         let style = DecryptOutcomeStyle(record)
         let job = ui.job(for: record, manager: manager)
         let source = ui.source(for: record, manager: manager)
-        #if canImport(TestFlightKit)
-        let tfItem = source.flatMap { tfProducts.item(forFile: $0) }
-        let resolvedName = job?.app.name ?? tfItem?.displayName ?? record.appName
-        let isTF = record.isTestFlight == true || tfItem != nil || source?.path.contains("/TestFlight/") == true
-        let tfVersionLabel = tfItem?.versionBuildLabel ?? ""
-        #else
         let resolvedName = job?.app.name ?? record.appName
-        let isTF = record.isTestFlight == true
-        let tfVersionLabel = ""
-        #endif
         let cleanName = PackageStage.displayName(resolvedName)
         let rawVersion = (record.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let versionLabel = !tfVersionLabel.isEmpty ? tfVersionLabel : (rawVersion.isEmpty ? "" : "v\(rawVersion)")
+        let versionLabel = rawVersion.isEmpty ? "" : "v\(rawVersion)"
         let sizeText = record.outputBytes.map { Int64($0).byteLabel } ?? ""
         let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
         let outputURL = ui.currentOutput(record)
         let suggestedName = [cleanName, record.version].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "_")
             + (record.verification == .clean ? "_decrypted.ipa" : "_PARTIAL.ipa")
         let productPlatform: String? = {
-            #if canImport(TestFlightKit)
-            if let badge = tfItem?.nonPhonePlatformBadge { return badge }
-            #endif
             if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
             return nil
         }()
@@ -557,7 +508,6 @@ struct PackagesView: View {
             symbol: style.symbol,
             color: style.color,
             trailingNote: record.finishedAt?.formatted(date: .omitted, time: .shortened),
-            isTestFlight: isTF,
             platform: productPlatform
         )
 
@@ -609,9 +559,6 @@ struct PackagesView: View {
         switch pendingDelete {
         case .unlinkedFile: return "删除这个文件？"
         case .outputRecord: return "删除产物文件？"
-        #if canImport(TestFlightKit)
-        case .tfProduct: return "删除 TestFlight 安装包？"
-        #endif
         case nil: return "删除？"
         }
     }
@@ -620,9 +567,6 @@ struct PackagesView: View {
         switch pendingDelete {
         case .outputRecord: return "只删除当前产物，原始 IPA 和处理记录保留。"
         case .unlinkedFile: return "将从设备删除这个未关联文件。"
-        #if canImport(TestFlightKit)
-        case .tfProduct: return "已下载的 TestFlight 安装包会被删除，TestFlight 页对应应用将同步恢复为「获取」。"
-        #endif
         case nil: return nil
         }
     }
@@ -630,9 +574,6 @@ struct PackagesView: View {
     private var deleteConfirmTitle: LocalizedStringKey {
         switch pendingDelete {
         case .outputRecord: return "删除产物文件"
-        #if canImport(TestFlightKit)
-        case .tfProduct: return "删除文件"
-        #endif
         case .unlinkedFile, nil: return "删除文件"
         }
     }
@@ -688,16 +629,6 @@ struct PackagesView: View {
                 ui.markFilesChanged()
                 store.infoMessage = AppText.text("已删除文件")
             } catch { store.errorMessage = error.localizedDescription }
-        #if canImport(TestFlightKit)
-        case .tfProduct(let item):
-            guard !ui.protects(url: item.fileURL) else {
-                store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-                return
-            }
-            tfProducts.delete(item)
-            ui.markFilesChanged()
-            store.infoMessage = AppText.text("已删除原始 IPA")
-        #endif
         }
     }
 
@@ -710,9 +641,6 @@ struct PackagesView: View {
         var jobIDs: [UUID] = []
         var fileURLs: [URL] = []
         var outputRecordIDs: [UUID] = []
-        #if canImport(TestFlightKit)
-        var tfBundles: [String] = []
-        #endif
         for item in targets {
             switch item {
             case .job(let id):
@@ -723,10 +651,6 @@ struct PackagesView: View {
                 if !service.isRunning { outputRecordIDs.append(id) }
             case .orphan(let url):
                 if !service.isRunning { fileURLs.append(url) }
-            #if canImport(TestFlightKit)
-            case .tf(let bundle):
-                tfBundles.append(bundle)
-            #endif
             }
         }
 
@@ -737,15 +661,6 @@ struct PackagesView: View {
                 do { removed += try await manager.removeBatch(Set(jobIDs)) }
                 catch { firstError = firstError ?? error }
             }
-            #if canImport(TestFlightKit)
-            for tfID in tfBundles {
-                if let item = tfProducts.items.first(where: { $0.id == tfID }),
-                   !ui.protects(url: item.fileURL) {
-                    tfProducts.delete(item)
-                    removed += 1
-                }
-            }
-            #endif
             for url in fileURLs {
                 do {
                     try FileManager.default.removeItem(at: url)
@@ -802,17 +717,9 @@ struct PackagesView: View {
         }.value
         standalone = scanned.0
         orphanedOutputs = scanned.1
-        #if canImport(TestFlightKit)
-        tfProducts.refresh()
-        #endif
         for job in allOriginals {
             if let url = manager.fileURL(job) { await ui.detect(url) }
         }
-        #if canImport(TestFlightKit)
-        for item in tfProducts.items {
-            await ui.detect(item.fileURL)
-        }
-        #endif
         for url in standalone {
             await ui.loadMetadata(for: url)
             await ui.detect(url)
