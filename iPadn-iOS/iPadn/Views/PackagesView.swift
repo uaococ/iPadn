@@ -27,7 +27,6 @@ struct PackagesView: View {
     @State private var importIssue: String?
     @State private var presentation: PackageFilePresentation?
     @State private var pendingDelete: PendingDelete?
-    @State private var swipingDeleteJobs = Set<UUID>()
     @State private var editing = false
     @State private var selection = Set<SelectionItem>()
     @State private var confirmingBatchDelete = false
@@ -48,8 +47,6 @@ struct PackagesView: View {
     }
 
     private enum PendingDelete: Identifiable {
-        case originalJob(DownloadJob)
-        case standaloneFile(URL)
         case outputRecord(DecryptRecord, URL)
         case unlinkedFile(URL)
         #if canImport(TestFlightKit)
@@ -58,8 +55,6 @@ struct PackagesView: View {
 
         var id: String {
             switch self {
-            case .originalJob(let job): return "job-\(job.id.uuidString)"
-            case .standaloneFile(let url): return "file-\(url.path)"
             case .outputRecord(let record, _): return "rec-\(record.id.uuidString)"
             case .unlinkedFile(let url): return "orphan-\(url.path)"
             #if canImport(TestFlightKit)
@@ -75,16 +70,6 @@ struct PackagesView: View {
 
     private var allOriginals: [DownloadJob] {
         manager.jobs.filter { $0.rawFormat == nil && $0.status == .completed && manager.fileURL($0) != nil }
-    }
-
-    private var originals: [DownloadJob] {
-        allOriginals.filter {
-            matches([$0.app.name, $0.app.version, $0.app.bundleID, $0.localFilename ?? ""])
-        }.sorted {
-            sort == 1 ? $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending
-                : sort == 2 ? $0.app.size > $1.app.size
-                : $0.createdAt > $1.createdAt
-        }
     }
 
     private var allOutputs: [DecryptRecord] {
@@ -412,49 +397,6 @@ struct PackagesView: View {
         }
     }
 
-    private enum UnifiedOriginalEntry: Identifiable {
-        case job(DownloadJob)
-        #if canImport(TestFlightKit)
-        case tf(TFProductItem)
-        #endif
-
-        var id: String {
-            switch self {
-            case .job(let job): return "job:" + job.id.uuidString
-            #if canImport(TestFlightKit)
-            case .tf(let item): return "tf:" + item.id
-            #endif
-            }
-        }
-
-        var sortName: String {
-            switch self {
-            case .job(let job): return job.app.name
-            #if canImport(TestFlightKit)
-            case .tf(let item): return item.displayName
-            #endif
-            }
-        }
-
-        var sortSize: Int64 {
-            switch self {
-            case .job(let job): return job.app.size
-            #if canImport(TestFlightKit)
-            case .tf(let item): return item.fileSize
-            #endif
-            }
-        }
-
-        var sortDate: Date {
-            switch self {
-            case .job(let job): return job.createdAt
-            #if canImport(TestFlightKit)
-            case .tf(let item): return item.modifiedAt
-            #endif
-            }
-        }
-    }
-
     private func packageNavRow<Content: View>(route: PackageRoute, @ViewBuilder content: () -> Content) -> some View {
         Button {
             ui.push(route)
@@ -665,8 +607,7 @@ struct PackagesView: View {
 
     private var deleteTitle: LocalizedStringKey {
         switch pendingDelete {
-        case .originalJob: return "删除原始 IPA？"
-        case .standaloneFile, .unlinkedFile: return "删除这个文件？"
+        case .unlinkedFile: return "删除这个文件？"
         case .outputRecord: return "删除产物文件？"
         #if canImport(TestFlightKit)
         case .tfProduct: return "删除 TestFlight 安装包？"
@@ -677,8 +618,6 @@ struct PackagesView: View {
 
     private var deleteMessage: LocalizedStringKey? {
         switch pendingDelete {
-        case .originalJob: return "对应下载任务和原始文件会一并移除。解密产物和处理记录保留。"
-        case .standaloneFile: return "将从设备删除这个 IPA 文件，处理记录保留。"
         case .outputRecord: return "只删除当前产物，原始 IPA 和处理记录保留。"
         case .unlinkedFile: return "将从设备删除这个未关联文件。"
         #if canImport(TestFlightKit)
@@ -690,48 +629,11 @@ struct PackagesView: View {
 
     private var deleteConfirmTitle: LocalizedStringKey {
         switch pendingDelete {
-        case .originalJob: return "删除原始 IPA"
         case .outputRecord: return "删除产物文件"
         #if canImport(TestFlightKit)
         case .tfProduct: return "删除文件"
         #endif
-        case .standaloneFile, .unlinkedFile, nil: return "删除文件"
-        }
-    }
-
-    private func swipeDeleteOriginalJob(_ job: DownloadJob) {
-        guard !swipingDeleteJobs.contains(job.id) else { return }
-        guard !ui.protects(job.id) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        withAnimation(UX.motion(reduceMotion)) { _ = swipingDeleteJobs.insert(job.id) }
-        Task { @MainActor in
-            defer { _ = withAnimation(UX.motion(reduceMotion)) { swipingDeleteJobs.remove(job.id) } }
-            do {
-                try await SAPSigner.$userInitiated.withValue(true) {
-                    try await store.removeDownloadWithUndo(job.id, fromPackages: true)
-                }
-            } catch is CancellationError {
-            } catch {
-                store.errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func swipeDeleteStandaloneFile(_ url: URL) {
-        guard !ui.protects(url: url) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        do {
-            try store.removePackageFileWithUndo(url)
-            let target = PackageOutputPolicy.canonicalPath(url)
-            withAnimation(UX.motion(reduceMotion)) {
-                standalone.removeAll { PackageOutputPolicy.canonicalPath($0) == target }
-            }
-        } catch {
-            store.errorMessage = error.localizedDescription
+        case .unlinkedFile, nil: return "删除文件"
         }
     }
 
@@ -763,46 +665,8 @@ struct PackagesView: View {
         }
     }
 
-    private func requestDeleteOriginalJob(_ job: DownloadJob) {
-        guard !ui.protects(job.id) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        pendingDelete = .originalJob(job)
-    }
-
-    private func requestDeleteStandaloneFile(_ url: URL) {
-        guard !ui.protects(url: url) else {
-            store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-            return
-        }
-        pendingDelete = .standaloneFile(url)
-    }
-
     private func executeDelete(_ item: PendingDelete) {
         switch item {
-        case .originalJob(let job):
-            guard !ui.protects(job.id) else {
-                store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-                return
-            }
-            Task { @MainActor in
-                do {
-                    _ = try await manager.removeBatch([job.id])
-                    ui.markFilesChanged()
-                    store.infoMessage = AppText.text("已删除原始 IPA")
-                } catch { store.errorMessage = error.localizedDescription }
-            }
-        case .standaloneFile(let url):
-            guard !ui.protects(url: url) else {
-                store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
-                return
-            }
-            do {
-                try FileManager.default.removeItem(at: url)
-                ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除文件")
-            } catch { store.errorMessage = error.localizedDescription }
         case .outputRecord(let record, let url):
             guard !service.isRunning else {
                 store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
