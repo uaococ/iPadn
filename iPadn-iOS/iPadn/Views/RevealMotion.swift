@@ -153,7 +153,6 @@ struct ItemListRevealMotion {
     var isAtRest: Bool {
         return self.body.isAtRest && self.surface.isAtRest && self.surfaceOpacity.isAtRest && self.expansion.isAtRest && self.scales.allSatisfy(\.isAtRest) && self.opacities.allSatisfy(\.isAtRest)
     }
-    var wantsOpen: Bool { return self.state == .dragging || self.body.target > 0 }
     var isExpanded: Bool { return self.isArmed || self.state == .filling }
 
     var buttonGeometry: [ItemListRevealButtonGeometry] {
