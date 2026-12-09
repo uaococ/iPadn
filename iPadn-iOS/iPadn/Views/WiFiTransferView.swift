@@ -7,9 +7,6 @@ import UIKit
 /// the same address, so an address sent from another app keeps working.
 struct WiFiTransferView: View {
     @EnvironmentObject private var manager: DownloadManager
-    #if canImport(TestFlightKit)
-    @ObservedObject private var tfProducts = TFProductIndex.shared
-    #endif
     @Environment(\.scenePhase) private var scenePhase
     @State private var server: WiFiTransferServer?
     @State private var address: URL?
@@ -49,30 +46,6 @@ struct WiFiTransferView: View {
                 fallbackSize: job.app.size
             )
         }
-        #if canImport(TestFlightKit)
-        for item in tfProducts.items {
-            guard FileManager.default.fileExists(atPath: item.fileURL.path) else { continue }
-            let version = item.versionBuildLabel.isEmpty
-                ? (item.shortVersion.isEmpty ? item.buildVersion : item.shortVersion)
-                : item.versionBuildLabel
-            let safeID = "tf-" + item.id.replacingOccurrences(of: ":", with: "-")
-            let buildSuffix = item.buildVersion.isEmpty ? item.buildID : item.buildVersion
-            let uniqueFilename: String = {
-                guard !buildSuffix.isEmpty else { return item.fileURL.lastPathComponent }
-                let stem = item.fileURL.deletingPathExtension().lastPathComponent
-                let ext = item.fileURL.pathExtension
-                return ext.isEmpty ? "\(stem)-\(buildSuffix)" : "\(stem)-\(buildSuffix).\(ext)"
-            }()
-            result.append(TransferEntry(
-                id: safeID,
-                name: item.displayName,
-                version: version,
-                filename: uniqueFilename,
-                file: item.fileURL,
-                fallbackSize: item.fileSize
-            ))
-        }
-        #endif
         return result
     }
 
@@ -135,9 +108,6 @@ struct WiFiTransferView: View {
         }
         .toolPage().navigationTitle("Wi‑Fi 传输").navigationBarTitleDisplayMode(.inline)
         .task {
-            #if canImport(TestFlightKit)
-            tfProducts.refresh()
-            #endif
             await start()
         }
         .onDisappear { stop(nil, forget: true) }
