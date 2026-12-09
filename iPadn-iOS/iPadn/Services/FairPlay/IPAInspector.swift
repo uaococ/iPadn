@@ -267,16 +267,15 @@ enum IPAInspector {
 
     private static func scanLoadCommands(_ data: Data, total: Int) -> Int32? {
         guard let rawCount = data.le32(16) else { return nil }
-        let is64 = data.le32(0) == 0xFEEDFACF
-        var offset = is64 ? 32 : 28
+        var offset = 32
         var cryptid: Int32 = 0
         for _ in 0..<Int(rawCount) {
             guard offset + 8 <= total, let cmd = data.le32(offset),
                   let size = data.le32(offset + 4) else { return nil }
             let commandSize = Int(size)
             guard commandSize >= 8, (commandSize & 3) == 0, offset <= total - commandSize else { return nil }
-            if cmd == 0x2C || cmd == 0x21 {   // LC_ENCRYPTION_INFO_64 / LC_ENCRYPTION_INFO
-                let minCmd = cmd == 0x2C ? 24 : 20
+            if cmd == 0x2C {   // LC_ENCRYPTION_INFO_64
+                let minCmd = 24
                 guard commandSize >= minCmd, let value = data.le32(offset + 16) else { return nil }
                 let candidate = Int32(bitPattern: value)
                 if cryptid == 0 || candidate > 0 {
