@@ -1,8 +1,5 @@
 import SwiftUI
 import UIKit
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 
 @MainActor
 enum AppContainer {
@@ -92,12 +89,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
-        #if canImport(TestFlightKit)
-        if identifier == TFTransfer.backgroundSessionIdentifier {
-            TFTransfer.handleBackgroundEvents(completionHandler: completionHandler)
-            return
-        }
-        #endif
         guard identifier == DownloadManager.sessionID else { completionHandler(); return }
         MainActor.assumeIsolated {
             AppContainer.shared.downloads.handleBackgroundEvents(completionHandler: completionHandler)
