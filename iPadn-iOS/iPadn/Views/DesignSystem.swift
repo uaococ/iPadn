@@ -843,8 +843,8 @@ extension View {
     }
 }
 
-/// App Store root-tab header: large title with the trailing control (the
-/// account avatar) on the same line, instead of a separate toolbar row.
+/// App Store root-tab header: large title with an optional trailing control
+/// on the same line, instead of a separate toolbar row.
 struct PageHeader<Trailing: View>: View {
     let title: LocalizedStringKey
     @ViewBuilder var trailing: Trailing

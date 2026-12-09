@@ -3,12 +3,11 @@ import CryptoKit
 import ImageIO
 import UIKit
 
-/// App Store-style search: title with the account avatar on one line, a
-/// capsule search bar under it, filter chips, recent
-/// searches as suggestions, and result rows with a "获取" capsule.
+/// App Store-style search: large title, a capsule search bar under it,
+/// filter chips, recent searches as suggestions, and result rows with
+/// a "获取" capsule.
 struct SearchView: View {
     @EnvironmentObject private var store: ToolStore
-    @EnvironmentObject private var apple: AppleService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmClear = false
     @State private var viewingFavorite: StoreApp?
@@ -27,9 +26,9 @@ struct SearchView: View {
     var body: some View {
         List {
             Section {
-                PageHeader(title: "搜索") { AccountMenuButton() }
+                PageHeader(title: "首页")
                     .onScrolledUnderBar { headerAway = $0 }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 2, trailing: 12))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 12))
                 SearchInput(text: $store.searchText, placeholder: "应用名称、App ID 或链接", capsule: true,
                             submit: { store.search() }, clear: { store.clearSearch() })
                     .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in
@@ -79,7 +78,7 @@ struct SearchView: View {
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
-        .rootTabBar("搜索", headerScrolledAway: headerAway)
+        .rootTabBar("首页", headerScrolledAway: headerAway)
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
@@ -94,15 +93,17 @@ struct SearchView: View {
     }
 
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
+        let downloaded = store.settings.store.platform.supportsIPA
+            && store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
         NavigationLink { AppDetailView(app: app) } label: {
             AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
                 StoreDownloadActionButton(
                     app: app,
-                    idleTitle: store.settings.store.platform.supportsIPA ? "获取" : "获取 PKG",
+                    idleTitle: store.settings.store.platform.supportsIPA ? (downloaded ? "下载" : "获取") : "获取 PKG",
                     filled: false,
                     insideNavigationLink: true,
                     alignment: .center,
-                    idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                    idleAccessibilityLabel: AppText.text("\(downloaded ? "下载" : "获取") \(app.name)")
                 )
             }
         }
@@ -231,41 +232,6 @@ struct SearchView: View {
 }
 
 /// App Store's top-right account button: avatar with a quick account switcher.
-struct AccountMenuButton: View {
-    @EnvironmentObject private var store: ToolStore
-    @EnvironmentObject private var apple: AppleService
-    var body: some View {
-        Menu {
-            if !apple.accounts.isEmpty {
-                Section("切换账号") {
-                    ForEach(apple.accounts) { account in
-                        Button {
-                            if account.needsReauthentication {
-                                store.selectTab(.accounts)
-                                UX.feedback()
-                            } else {
-                                apple.select(account.id)
-                                UX.feedback()
-                            }
-                        } label: {
-                            if account.needsReauthentication {
-                                Label("\(account.id)（需重新登录）", systemImage: "person.crop.circle.badge.exclamationmark")
-                            } else {
-                                Label(account.id, systemImage: account.id == apple.activeID ? "checkmark.circle.fill" : "person.crop.circle")
-                            }
-                        }
-                    }
-                }
-            }
-            Button("账号与设置", systemImage: "person.crop.circle") { store.selectTab(.accounts) }
-        } label: {
-            AccountAvatar(account: apple.active, size: 32, nameOrder: store.settings.accountNameOrder)
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel("切换或管理账号")
-    }
-}
-
 /// Persists optional user-picked account avatars in `Application Support/AccountAvatars/`.
 /// Stored as 512x512 square PNG (when alpha transparency is present) or JPEG (when opaque),
 /// keyed by SHA-256 of the normalized account identifier. All disk I/O runs asynchronously on

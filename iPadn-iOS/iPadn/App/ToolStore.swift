@@ -2231,6 +2231,15 @@ final class ToolStore: ObservableObject {
         return best
     }
 
+    /// Whether any completed download exists for this app on this platform,
+    /// regardless of version or update state. Used to label the action button
+    /// "下载" instead of "获取" for apps already downloaded.
+    func hasCompletedDownload(for app: StoreApp, platform: AppPlatform) -> Bool {
+        downloads.jobs.contains {
+            $0.app.id == app.id && $0.status == .completed && jobMatchesPlatform($0, platform: platform)
+        }
+    }
+
     func triggerAppStoreAction(
         for app: StoreApp,
         platform: AppPlatform? = nil,

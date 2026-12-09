@@ -634,16 +634,13 @@ struct DownloadsView: View {
                 Section {
                     PageHeader(title: "下载")
                         .onScrolledUnderBar { headerAway = $0 }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
-                }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                if hasAnyDownloads {
-                    Section {
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
+                    if hasAnyDownloads {
                         SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 if let error = manager.storageError { Section { InlineIssue(message: error) } }
                 if InstallLog.insideLiveContainer && !liveContainerTipDismissed {
                     Section {
@@ -704,8 +701,8 @@ struct DownloadsView: View {
                         })
                     }
                 } else {
-                    ForEach(entries) { entry in
-                        Section {
+                    Section {
+                        ForEach(entries) { entry in
                             switch entry {
                             case .job(let job):
                                 let displayName = job.app.name.isEmpty ? job.app.bundleID : job.app.name
@@ -786,19 +783,17 @@ struct DownloadsView: View {
                                 tfProductRow(item)
                             #endif
                             }
-                        } header: {
-                            if entry.id == entries.first?.id {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(headerSummary(totalCount: entries.count, updates: updates))
-                                    Spacer()
-                                    // One update has its own button on the row.
-                                    if !editing && updates.count > 1 {
-                                        Button("全部更新") { downloadAllUpdates() }
-                                            .font(.body.weight(.semibold)).textCase(nil).buttonStyle(.borderless)
-                                            .disabled(actionBusy)
-                                            .accessibilityIdentifier("downloads.update-all")
-                                    }
-                                }
+                        }
+                    } header: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(headerSummary(totalCount: entries.count, updates: updates))
+                            Spacer()
+                            // One update has its own button on the row.
+                            if !editing && updates.count > 1 {
+                                Button("全部更新") { downloadAllUpdates() }
+                                    .font(.body.weight(.semibold)).textCase(nil).buttonStyle(.borderless)
+                                    .disabled(actionBusy)
+                                    .accessibilityIdentifier("downloads.update-all")
                             }
                         }
                     }

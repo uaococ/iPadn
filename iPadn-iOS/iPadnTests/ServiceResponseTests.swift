@@ -118,7 +118,7 @@ final class ServiceResponseTests: XCTestCase {
     }
 
     func testUpdateManifestFallsBackToCDNAndAPIForAfdianDistribution() async throws {
-        let manifest = #"{"version":"2.3.6","published_at":"2026-12-03T12:00:00Z","page":"https://afdian.com/a/mengangs","notes":"## iPadn 2.3.6\n- 修复问题"}"#
+        let manifest = ###"{"version":"2.3.6","published_at":"2026-12-03T12:00:00Z","page":"https://afdian.com/a/mengangs","notes":"## iPadn 2.3.6\n- 修复问题"}"###
         UpdateResponseProtocol.set { request in
             if request.url?.host == "raw.githubusercontent.com" {
                 return (503, Data("unavailable".utf8), [:])

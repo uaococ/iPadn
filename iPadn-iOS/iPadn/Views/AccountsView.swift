@@ -46,8 +46,7 @@ private struct AccountsListContent: View {
     @State private var avatarLoadGeneration = 0
     @State private var avatarLoadTask: Task<Void, Never>?
     @State private var nameOrder: AccountNameOrder
-    @AppStorage("accounts.listExpanded") private var accountsExpanded = false
-    @StateObject private var icons = AppIconService()
+    @State private var accountsExpanded = false
 
     init(store: ToolStore) {
         self.store = store
@@ -58,13 +57,10 @@ private struct AccountsListContent: View {
         guard let activeID = apple.activeID else { return apple.accounts }
         return apple.accounts.filter { $0.id != activeID }
     }
-    /// The appearance the home screen icon has: fixed by the icon theme, or the
-    /// system's (not iPadn's own appearance setting) when following the system.
-    private var iconScheme: ColorScheme {
-        switch icons.theme {
-        case .light: return .light
-        case .dark: return .dark
-        case .automatic: return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    /// Tapping anywhere outside the account module collapses it.
+    private var collapseAccountsGesture: some Gesture {
+        TapGesture().onEnded {
+            if accountsExpanded { accountsExpanded = false }
         }
     }
 
@@ -85,11 +81,10 @@ private struct AccountsListContent: View {
             Section {
                 PageHeader(title: "设置")
                     .onScrolledUnderBar { headerAway = $0 }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
-            }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            if let error = apple.accountStorageError { Section { InlineIssue(message: error) } }
-            Section {
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .simultaneousGesture(collapseAccountsGesture)
                 if let account = apple.active {
                     HStack(spacing: 14) {
                         // Keep `AccountAvatar` outside `Menu`'s label with `isEnabled = true` so
@@ -131,6 +126,14 @@ private struct AccountsListContent: View {
                         .accessibilityHint(AppText.text("当前下载账号，点按展开或收起，侧滑移除"))
                     }
                     .padding(.vertical, 6)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 0, trailing: 20))
+                    .listRowBackground(
+                        CompatibleCardShape(
+                            top: CardSection<EmptyView, EmptyView>.cornerRadius,
+                            bottom: accountsExpanded ? 0 : CardSection<EmptyView, EmptyView>.cornerRadius
+                        )
+                        .fill(Color(.secondarySystemGroupedBackground))
+                    )
                     .revealDelete(id: "account." + account.id, enabled: true,
                                   grouping: .first,
                                   separatorInset: 74, title: "移除") { deleting = account }
@@ -142,8 +145,10 @@ private struct AccountsListContent: View {
                         ForEach(Array(otherAccounts.reversed())) { account in
                             accountListRow(account, isFirst: false)
                         }
-                        NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
-                        Button("退出登录", role: .destructive) { signingOut = true }
+                        Button { store.accountNav.push(.login); UX.feedback() } label: { Label("添加账号", systemImage: "plus") }
+                            .foregroundStyle(.primary)
+                        Button { signingOut = true } label: { Label("退出登录", systemImage: "minus") }
+                            .foregroundStyle(.primary)
                             .actionConfirmation(isPresented: $signingOut, title: "退出当前账号？", message: "账号仍会保留，可随时切换回来。", confirmTitle: "退出登录") {
                                 apple.select(nil)
                             }
@@ -159,6 +164,14 @@ private struct AccountsListContent: View {
                             }
                         }.padding(.vertical, 6)
                     }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 0, trailing: 20))
+                    .listRowBackground(
+                        CompatibleCardShape(
+                            top: CardSection<EmptyView, EmptyView>.cornerRadius,
+                            bottom: CardSection<EmptyView, EmptyView>.cornerRadius
+                        )
+                        .fill(Color(.secondarySystemGroupedBackground))
+                    )
                 }
             } footer: {
                 if apple.active != nil {
@@ -169,6 +182,7 @@ private struct AccountsListContent: View {
                              : "点按头像可自定义头像或调整姓名顺序；点按账号可展开添加账号或退出登录，侧滑可移除。")
                 }
             }
+            if let error = apple.accountStorageError { Section { InlineIssue(message: error) }.simultaneousGesture(collapseAccountsGesture) }
             if apple.active == nil && !apple.accounts.isEmpty {
                 Section {
                     if apple.accounts.count > 3 {
@@ -199,7 +213,8 @@ private struct AccountsListContent: View {
                             accountListRow(account, isFirst: account.id == apple.accounts.last?.id)
                         }
                     }
-                    NavigationLink(value: AccountRoute.login) { Label("添加账号", systemImage: "plus") }
+                    Button { store.accountNav.push(.login); UX.feedback() } label: { Label("添加账号", systemImage: "plus") }
+                        .foregroundStyle(.primary)
                 } header: { Text("账号") } footer: {
                     Text(apple.accounts.contains(where: \.needsReauthentication)
                          ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
@@ -232,6 +247,7 @@ private struct AccountsListContent: View {
                 NavigationLink(value: AccountRoute.settings(.maintenance)) { Label("备份与维护", systemImage: "wrench.and.screwdriver") }
                     .accessibilityIdentifier("settings.page.maintenance")
             }
+            .simultaneousGesture(collapseAccountsGesture)
             Section {
                 Toggle("专业模式", isOn: Binding(get: { store.settings.proMode }, set: { store.settings.proMode = $0 }))
                     .accessibilityIdentifier("settings.pro-mode")
@@ -244,25 +260,7 @@ private struct AccountsListContent: View {
                      ? "可以在下载任务详情中浏览安装包内容、查看账号令牌和设备标识，并在「应用包」页对 IPA 发起 FairPlay 解密与导出。"
                      : "打开后可以浏览安装包内容、查看账号令牌、修改设备标识，并启用「应用包」解密功能。")
             }
-            Section {
-                HStack(alignment: .center, spacing: 14) {
-                    Image("FlatBrandMark").resizable().scaledToFit().frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 52 * UX.iconCorner, style: .continuous))
-                        .environment(\.colorScheme, iconScheme)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: "iPadn").font(.headline)
-                            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 2)
-                .accessibilityElement(children: .combine)
-            }
+            .simultaneousGesture(collapseAccountsGesture)
             Section {
                 Text(verbatim: "iPadn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(.footnote)
@@ -271,6 +269,7 @@ private struct AccountsListContent: View {
                     .listRowBackground(Color.clear)
             }
             .listRowSeparator(.hidden)
+            .simultaneousGesture(collapseAccountsGesture)
         }
         .animation(UX.motion(reduceMotion), value: apple.accounts.map(\.id))
         .onReceive(store.$settings.map(\.accountNameOrder).removeDuplicates()) { updated in

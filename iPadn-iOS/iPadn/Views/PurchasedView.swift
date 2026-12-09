@@ -275,20 +275,18 @@ struct PurchasedView: View {
                     .accessibilityIdentifier("purchased.more")
                 }
                 .onScrolledUnderBar { headerAway = $0 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
-            }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            if let account = apple.active {
-                Section {
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
+                if apple.active != nil {
                     SearchInput(text: $term, placeholder: "搜索已购项目或 App ID", capsule: true)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     Picker("购买时间", selection: $months) {
                         Text("全部").tag(0); Text("1 个月").tag(1); Text("6 个月").tag(6); Text("1 年").tag(12)
                     }.pickerStyle(.segmented)
-                } footer: {
-                    Text("账号：\(account.id)")
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            if apple.active != nil {
                 if let error = store.ownedError { Section { InlineIssue(message: error) { Task { await store.refreshOwned() } } } }
                 if let progress = store.ownedHistoryProgress, !store.owned.isEmpty {
                     Section {
@@ -363,18 +361,7 @@ struct PurchasedView: View {
                                     .accessibilityAddTraits(selection.contains(app.id) ? .isSelected : [])
                                 } else {
                                     NavigationLink { AppDetailView(app: listing) } label: {
-                                        AppRow(app: listing, subtitle: subtitle, badge: badges[app.id]) {
-                                            // The App Store's re-download glyph leaves room for the
-                                            // purchase date in longer languages.
-                                            StoreDownloadActionButton(
-                                                app: listing,
-                                                platformOverride: store.settings.store.platform == .iPadOS ? .iPadOS : .iOS,
-                                                cloudWhenIdle: true,
-                                                insideNavigationLink: true,
-                                                alignment: .center,
-                                                idleAccessibilityLabel: AppText.text("下载 \(app.name)")
-                                            )
-                                        }
+                                        AppRow(app: listing, subtitle: subtitle, badge: badges[app.id])
                                     }
                                 }
                             }

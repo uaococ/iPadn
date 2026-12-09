@@ -275,7 +275,13 @@ struct PackagesView: View {
             Section {
                 PageHeader(title: "应用包")
                     .onScrolledUnderBar { headerAway = $0 }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
+                if !allEmpty || !term.isEmpty {
+                    SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    categoryPicker
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             DecryptLiveSummary()
@@ -317,14 +323,6 @@ struct PackagesView: View {
                 }
                 .listRowBackground(Color.clear)
             } else {
-                Section {
-                    SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
-                    categoryPicker
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-
                 if products { productSections } else { originalSections }
             }
         }

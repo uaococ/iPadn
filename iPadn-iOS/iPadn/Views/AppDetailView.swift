@@ -70,8 +70,6 @@ struct AppDetailView: View {
     /// Until the store listing arrives, the preview keeps its place with
     /// placeholders so the page below doesn't jump.
     @State private var extrasLoaded = LocalResources.isPreview
-    @State private var viewing: StoreService.Screenshot?
-    @Namespace private var screenshotZoom
     @State private var developerApps: [StoreApp] = []
     /// Listing artwork, else what a download of this app brought along
     /// (delisted apps have no public listing to show).
@@ -287,15 +285,6 @@ struct AppDetailView: View {
                     infoStrip.cardRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
                 }
                 .padding(.bottom, 24)
-                if store.settings.showAppScreenshots,
-                   let shots = extrasLoaded ? extras?.screenshots : [],
-                   !extrasLoaded || !shots.isEmpty {
-                    CardSection(plain: true) {
-                        ScreenshotStrip(screenshots: shots, platform: store.settings.store.platform,
-                                        zoom: screenshotZoom) { viewing = $0 }
-                    } header: { sectionTitle("预览") }
-                    .padding(.bottom, 24)
-                }
                 versionSection
                 if store.settings.store.platform == .macOS {
                     macSection.padding(.bottom, 24)
@@ -527,13 +516,6 @@ struct AppDetailView: View {
             guard !Task.isCancelled else { return }
             developerApps = apps
         }
-        .compatibleOnChange(of: store.settings.showAppScreenshots) { on in
-            if !on { viewing = nil }
-        }
-        .fullScreenCover(item: $viewing) { shot in
-            ScreenshotViewer(screenshots: extras?.screenshots ?? [shot], selection: shot)
-                .zoomTransition(shot.id, in: screenshotZoom)
-        }
     }
     /// Versions shown before “Show all”.
     static let collapsedVersions = 5
@@ -592,11 +574,12 @@ struct AppDetailView: View {
         if apple.active == nil {
             RowCapsule(title: "登录", filled: true) { showLogin = true }
         } else {
+            let downloaded = store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
             StoreDownloadActionButton(
                 app: app,
                 versionID: app.externalVersionID,
                 marketingVersion: app.version,
-                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : "下载") : "获取 PKG",
+                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? (downloaded ? "下载" : "获取") : "下载") : "获取 PKG",
                 filled: true,
                 alignment: .center,
                 onEnqueued: reloadIfLicenseWasMissing
@@ -1159,109 +1142,6 @@ struct AppDetailView: View {
     }
 }
 
-/// App Store style preview strip: screenshots side by side on the page
-/// background, snapping to the leading margin, with the next one peeking in.
-private struct ScreenshotStrip: View {
-    /// Empty while the listing is still loading: placeholders only.
-    let screenshots: [StoreService.Screenshot]
-    let platform: AppPlatform
-    let zoom: Namespace.ID
-    var open: (StoreService.Screenshot) -> Void
-    /// Loaded images. The size in a screenshot link is only the box Apple
-    /// fits the image into, so a landscape game shot can arrive under a
-    /// portrait-looking link: once all are in, lay each one out by the real image.
-    @State private var images: [URL: UIImage] = [:]
-    @State private var failed = Set<URL>()
-    @State private var legacyWidth: CGFloat = 1
-    private var ready: Bool { !screenshots.isEmpty && screenshots.allSatisfy { images[$0.url] != nil || failed.contains($0.url) } }
-    private func aspect(_ shot: StoreService.Screenshot) -> Double {
-        let fallback = (shot.aspect.isFinite && shot.aspect > 0) ? max(0.1, shot.aspect) : 0.5625
-        guard ready, let image = images[shot.url], image.size.width > 0, image.size.height > 0 else { return fallback }
-        let ratio = Double(image.size.width / image.size.height)
-        return (ratio.isFinite && ratio > 0) ? max(0.1, ratio) : fallback
-    }
-    var body: some View {
-        let margin = CardSection<EmptyView, EmptyView>.pageMargin
-        let placeholders = screenshots.isEmpty
-        // iPhone shots are portrait; iPad, Apple TV and Mac shots are mostly wide.
-        let placeholderAspect = platform == .iOS ? 0.462 : platform == .iPadOS ? 1.33 : 1.6
-        VStack(alignment: .leading, spacing: 10) {
-            // Full page width: screenshots scroll from screen edge to screen
-            // edge and rest lined up with the cards.
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 10) {
-                    if placeholders {
-                        ForEach(0..<3, id: \.self) { _ in
-                            screenshotWidth(of: ScreenshotTile(image: nil, failed: false, cornerRadius: placeholderAspect < 1 ? 22 : 14)
-                                .aspectRatio(placeholderAspect, contentMode: .fit), aspect: placeholderAspect, margin: margin)
-                        }
-                    }
-                    ForEach(screenshots) { shot in
-                        let ratio = aspect(shot)
-                        let portrait = ratio < 1
-                        Button { open(shot) } label: {
-                            screenshotWidth(of: ScreenshotTile(image: ready ? images[shot.url] : nil, failed: failed.contains(shot.url),
-                                           cornerRadius: portrait ? 22 : 14)
-                                .aspectRatio(ratio, contentMode: .fit), aspect: ratio, margin: margin)
-                        }
-                        .buttonStyle(.plain)
-                        .zoomSource(shot.id, in: zoom)
-                        .accessibilityLabel("截图")
-                    }
-                }
-                .compatibleScrollTargetLayout()
-                .legacyHorizontalPadding(margin)
-            }
-            .compatibleHorizontalScrollMargins(margin)
-            .compatibleViewAlignedScrolling()
-            .scrollDisabled(placeholders)
-            HStack(spacing: 8) {
-                DeviceGlyph(platform: platform)
-                Text(platform == .iOS ? "iPhone" : platform == .tvOS ? "Apple TV" : platform.title)
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-            .padding(.horizontal, margin)
-        }
-        .measureLegacyWidth($legacyWidth)
-        .task(id: screenshots.map(\.url)) { await load() }
-        .onDisappear { images.removeAll() }
-        .accessibilityIdentifier("detail.screenshots")
-    }
-
-    @ViewBuilder private func screenshotWidth(of content: some View, aspect: Double, margin: CGFloat) -> some View {
-        if #available(iOS 17, *) {
-            content.containerRelativeFrame(.horizontal) { length, _ in
-                Self.tileWidth(length - margin * 2, aspect: aspect)
-            }
-        } else {
-            content.frame(width: Self.tileWidth(legacyWidth - margin * 2, aspect: aspect))
-        }
-    }
-
-    /// Portrait: about two thirds of the card width, so the next one shows;
-    /// landscape: nearly all of it. Never taller than 560 pt (wide screens).
-    nonisolated static func tileWidth(_ width: CGFloat, aspect: Double) -> CGFloat {
-        let width = max(1, width) * (aspect < 1 ? 0.64 : 0.92)
-        return min(width, CGFloat(560 * aspect))
-    }
-
-    private func load() async {
-        await withTaskGroup(of: (URL, UIImage?).self) { group in
-            for shot in screenshots where images[shot.url] == nil {
-                group.addTask { (shot.url, await ScreenshotCache.image(shot.url)) }
-            }
-            // Applied together, so the strip changes once.
-            var loaded = images, missing = failed
-            for await (url, image) in group {
-                if let image { loaded[url] = image } else { missing.insert(url) }
-            }
-            // Left the page or tapped early: unloaded ones aren't failures.
-            guard !Task.isCancelled else { return }
-            images = loaded; failed = missing
-        }
-    }
-}
-
 /// Where a version row will be while the list loads.
 private struct VersionRowSkeleton: View {
     var body: some View {
@@ -1276,21 +1156,6 @@ private struct VersionRowSkeleton: View {
         .monochromeShimmer()
         .padding(.vertical, 2)
         .accessibilityHidden(true)
-    }
-}
-
-/// The App Store's outline device glyph under the screenshots.
-private struct DeviceGlyph: View {
-    let platform: AppPlatform
-    var body: some View {
-        switch platform {
-        case .iOS:
-            RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(lineWidth: 1.2).frame(width: 10, height: 17)
-        case .iPadOS:
-            RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(lineWidth: 1.2).frame(width: 14, height: 18)
-        default:
-            Image(systemName: platform.symbol)
-        }
     }
 }
 
@@ -1358,156 +1223,6 @@ private struct CardLabeledContentStyle: LabeledContentStyle {
             Spacer(minLength: 12)
             configuration.content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
         }
-    }
-}
-
-/// Screenshots already loaded by the strip, so the full-screen view opens
-/// on them at once.
-private enum ScreenshotCache {
-    private actor Requests {
-        var pending: [URL: Task<UIImage?, Never>] = [:]
-        func image(_ url: URL) async -> UIImage? {
-            if let image = cached(url) { return image }
-            if let task = pending[url] { return await task.value }
-            let task = Task.detached(priority: .utility) { () -> UIImage? in
-                guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return nil }
-                let pixelW = image.size.width * image.scale
-                let pixelH = image.size.height * image.scale
-                let maxDim: CGFloat = 1400
-                if max(pixelW, pixelH) > maxDim {
-                    let factor = maxDim / max(pixelW, pixelH)
-                    let target = CGSize(width: max(1, (pixelW * factor).rounded()),
-                                        height: max(1, (pixelH * factor).rounded()))
-                    return await image.byPreparingThumbnail(ofSize: target) ?? image
-                }
-                return await image.byPreparingForDisplay() ?? image
-            }
-            pending[url] = task
-            let image = await task.value
-            if let image { cache.setObject(image, forKey: url as NSURL, cost: IconCache.cost(of: image)) }
-            pending.removeValue(forKey: url)
-            return image
-        }
-    }
-    private static let requests = Requests()
-    /// Decoded screenshots are large (up to 2000 px); keep a bounded amount.
-    private static let cache: NSCache<NSURL, UIImage> = {
-        let cache = NSCache<NSURL, UIImage>(); cache.totalCostLimit = 96 * 1024 * 1024; return cache
-    }()
-    static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
-    static func image(_ url: URL) async -> UIImage? {
-        if let image = cached(url) { return image }
-        return await requests.image(url)
-    }
-}
-
-private struct ScreenshotTile: View {
-    let image: UIImage?
-    let failed: Bool
-    var cornerRadius: CGFloat
-    var body: some View {
-        Rectangle().fill(Color(.tertiarySystemFill))
-            .overlay { if failed { Image(systemName: "photo").foregroundStyle(.tertiary) } }
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.25), value: image != nil)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
-    }
-}
-
-/// Full-screen screenshots as in the App Store: one large screenshot in the
-/// middle with its neighbours peeking in, swiped one at a time.
-private struct ScreenshotViewer: View {
-    let screenshots: [StoreService.Screenshot]
-    let selection: StoreService.Screenshot
-    @State private var current: StoreService.Screenshot.ID?
-    @State private var images: [URL: UIImage] = [:]
-    @Environment(\.dismiss) private var dismiss
-    init(screenshots: [StoreService.Screenshot], selection: StoreService.Screenshot) {
-        self.screenshots = screenshots; self.selection = selection
-        _current = State(initialValue: selection.id)
-    }
-    private func aspect(_ shot: StoreService.Screenshot) -> Double {
-        let fallback = (shot.aspect.isFinite && shot.aspect > 0) ? max(0.1, shot.aspect) : 0.5625
-        guard let image = images[shot.url] ?? ScreenshotCache.cached(shot.url),
-              image.size.width > 0, image.size.height > 0 else { return fallback }
-        let ratio = Double(image.size.width / image.size.height)
-        return (ratio.isFinite && ratio > 0) ? max(0.1, ratio) : fallback
-    }
-    var body: some View {
-        GeometryReader { proxy in
-            let height = max(1, proxy.size.height - 96)
-            let widest = max(1, proxy.size.width - 64)
-            // Each screenshot as large as fits, leaving room for the neighbours.
-            let widths = screenshots.map { max(1, min(widest, height * aspect($0))) }
-            let margin = max(24, (proxy.size.width - (widths.max() ?? widest)) / 2)
-            if #available(iOS 17, *) {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(Array(zip(screenshots, widths)), id: \.0.id) { shot, width in
-                                let ratio = aspect(shot)
-                                ScreenshotTile(image: images[shot.url] ?? ScreenshotCache.cached(shot.url), failed: false,
-                                               cornerRadius: ratio < 1 ? 28 : 18)
-                                    .frame(width: width, height: width / ratio)
-                                    .frame(maxHeight: .infinity)
-                                    .id(shot.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .contentMargins(.horizontal, margin, for: .scrollContent)
-                    .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-                    .scrollPosition(id: $current)
-                    .padding(.top, 72).padding(.bottom, 24)
-                    .onAppear { reader.scrollTo(selection.id, anchor: .center) }
-                }
-            } else {
-                TabView(selection: $current) {
-                    ForEach(screenshots) { shot in
-                        let ratio = aspect(shot)
-                        let width = max(1, min(widest, height * ratio))
-                        ScreenshotTile(image: images[shot.url] ?? ScreenshotCache.cached(shot.url), failed: false,
-                                       cornerRadius: ratio < 1 ? 28 : 18)
-                            .frame(width: width, height: width / ratio)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .tag(Optional(shot.id))
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .automatic))
-                .padding(.top, 72).padding(.bottom, 24)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.title3.weight(.medium)).foregroundStyle(.primary)
-                    .frame(width: 48, height: 48).background(.regularMaterial, in: Circle())
-                    .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
-            }
-            .padding(.trailing, 16).padding(.top, 8)
-            .accessibilityLabel("关闭")
-        }
-        .background(Color(.systemBackground).ignoresSafeArea())
-        .task(id: screenshots.map(\.url)) {
-            for shot in screenshots where images[shot.url] == nil {
-                if let image = await ScreenshotCache.image(shot.url) { images[shot.url] = image }
-            }
-        }
-        .onDisappear { images.removeAll() }
-    }
-}
-
-extension View {
-    /// Where a full-screen view zooms out of and back into (iOS 18 and later).
-    @ViewBuilder func zoomSource(_ id: some Hashable, in namespace: Namespace.ID) -> some View {
-        if #available(iOS 18, *) { matchedTransitionSource(id: id, in: namespace) } else { self }
-    }
-    @ViewBuilder func zoomTransition(_ id: some Hashable, in namespace: Namespace.ID) -> some View {
-        if #available(iOS 18, *) { navigationTransition(.zoom(sourceID: id, in: namespace)) } else { self }
     }
 }
 

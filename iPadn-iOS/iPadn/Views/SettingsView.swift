@@ -200,8 +200,6 @@ struct SettingsView: View {
                 }
                 Toggle("在搜索页显示「发现」", isOn: $store.settings.showDiscover.animation())
                     .accessibilityIdentifier("settings.show-discover")
-                Toggle("显示应用预览图", isOn: $store.settings.showAppScreenshots.animation())
-                    .accessibilityIdentifier("settings.show-screenshots")
                 Toggle("显示应用评论", isOn: $store.settings.showAppReviews.animation())
                     .accessibilityIdentifier("settings.show-reviews")
                 Toggle("显示历史版本图标", isOn: $store.settings.showHistoryIcons)

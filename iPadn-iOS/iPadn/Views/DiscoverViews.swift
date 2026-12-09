@@ -64,17 +64,19 @@ struct ChartView: View {
                 Section { Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary) }
             }
             ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                let downloaded = store.settings.store.platform.supportsIPA && app.isFree
+                    && store.hasCompletedDownload(for: app, platform: store.settings.store.platform)
                 Section {
                     NavigationLink { AppDetailView(app: app) } label: {
                         // The rank leads the category line, so the name keeps the full width.
                         AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
                             StoreDownloadActionButton(
                                 app: app,
-                                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? "获取" : app.priceLabel) : "获取 PKG",
+                                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? (downloaded ? "下载" : "获取") : app.priceLabel) : "获取 PKG",
                                 filled: false,
                                 insideNavigationLink: true,
                                 alignment: .center,
-                                idleAccessibilityLabel: AppText.text("获取 \(app.name)")
+                                idleAccessibilityLabel: AppText.text("\(downloaded ? "下载" : "获取") \(app.name)")
                             )
                         }
                     }

@@ -295,19 +295,20 @@ struct RootView: View {
         let kind: RevealAnimationKind
     }
 
-    private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
+    private let searchDestination = Destination(id: .search, title: "首页", symbol: "magnifyingglass", kind: .tabSearch)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
     private let packagesDestination = Destination(id: .packages, title: "应用包", symbol: "shippingbox.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape.fill", kind: .tabAccount)
 
-    /// 应用包 sits between 下载 and 已购, and only exists while 专业模式 is on.
+    /// 已购 sits between 首页 and 下载; 应用包 sits between 下载 and 设置,
+    /// and only exists while 专业模式 is on.
     private var destinations: [Destination] {
-        var list: [Destination] = [searchDestination, downloadsDestination]
+        var list: [Destination] = [searchDestination, purchasedDestination, downloadsDestination]
         if store.settings.proMode {
             list.append(packagesDestination)
         }
-        list.append(contentsOf: [purchasedDestination, accountsDestination])
+        list.append(accountsDestination)
         return list
     }
 
@@ -356,6 +357,9 @@ struct RootView: View {
                     pageStack(.search)
                         .tabItem { tabLabel(searchDestination) }
                         .tag(TabID.search)
+                    pageStack(.purchased)
+                        .tabItem { tabLabel(purchasedDestination) }
+                        .tag(TabID.purchased)
                     pageStack(.downloads)
                         .tabItem { tabLabel(downloadsDestination) }
                         .badge(downloadsBadge)
@@ -365,9 +369,6 @@ struct RootView: View {
                             .tabItem { tabLabel(packagesDestination) }
                             .tag(TabID.packages)
                     }
-                    pageStack(.purchased)
-                        .tabItem { tabLabel(purchasedDestination) }
-                        .tag(TabID.purchased)
                     pageStack(.accounts)
                         .tabItem { tabLabel(accountsDestination) }
                         .tag(TabID.accounts)
@@ -548,6 +549,9 @@ struct RootView: View {
             Tab(searchDestination.title, systemImage: searchDestination.symbol, value: TabID.search) {
                 pageStack(.search)
             }
+            Tab(purchasedDestination.title, systemImage: purchasedDestination.symbol, value: TabID.purchased) {
+                pageStack(.purchased)
+            }
             Tab(downloadsDestination.title, systemImage: downloadsDestination.symbol, value: TabID.downloads) {
                 pageStack(.downloads)
             }
@@ -556,9 +560,6 @@ struct RootView: View {
                 Tab(packagesDestination.title, systemImage: packagesDestination.symbol, value: TabID.packages) {
                     pageStack(.packages)
                 }
-            }
-            Tab(purchasedDestination.title, systemImage: purchasedDestination.symbol, value: TabID.purchased) {
-                pageStack(.purchased)
             }
             Tab(accountsDestination.title, systemImage: accountsDestination.symbol, value: TabID.accounts) {
                 pageStack(.accounts)
@@ -692,16 +693,14 @@ struct IPadTopTabBarStrip: View {
 
     private var items: [Item] {
         var list: [Item] = [
-            Item(id: .search, title: "搜索"),
+            Item(id: .search, title: "首页"),
+            Item(id: .purchased, title: "已购"),
             Item(id: .downloads, title: "下载")
         ]
         if store.settings.proMode {
             list.append(Item(id: .packages, title: "应用包"))
         }
-        list.append(contentsOf: [
-            Item(id: .purchased, title: "已购"),
-            Item(id: .accounts, title: "设置")
-        ])
+        list.append(Item(id: .accounts, title: "设置"))
         return list
     }
 
