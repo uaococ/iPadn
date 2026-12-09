@@ -19150,76 +19150,7 @@
         }
       }
     },
-    "从 Apple 获取完整版本列表": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Get the full version list from Apple"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从 Apple 获取完整版本列表"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從 Apple 取得完整版本列表"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple から完全なバージョンリストを取得"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple에서 전체 버전 목록 가져오기"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Получить полный список версий от Apple"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obtener la lista completa de versiones de Apple"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obtenir la liste complète des versions auprès d’Apple"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vollständige Versionsliste von Apple laden"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obter a lista completa de versões da Apple"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الحصول على قائمة الإصدارات الكاملة من Apple"
-          }
-        }
-      }
-    },
+
     "付费应用请先通过 App Store 正常购买。": {
       "localizations": {
         "en": {
@@ -81105,76 +81036,7 @@
         }
       }
     },
-    "暂时无法获取历史版本，可打开「从 Apple 获取完整版本列表」或手动输入版本 ID": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Older versions aren't available. Use “Get the full version list from Apple”, or enter a version ID."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂时无法获取历史版本，可打开「从 Apple 获取完整版本列表」或手动输入版本 ID"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暫時無法取得歷史版本，可開啟「從 Apple 取得完整版本列表」或手動輸入版本 ID"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "過去のバージョンを取得できません。「Apple から完全なバージョンリストを取得」を使うか、バージョン ID を入力してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이전 버전을 가져올 수 없습니다. ‘Apple에서 전체 버전 목록 가져오기’를 사용하거나 버전 ID를 입력하십시오."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Старые версии недоступны. Используйте «Получить полный список версий от Apple» или введите ID версии."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las versiones anteriores no están disponibles. Usa «Obtener la lista completa de versiones de Apple» o introduce un ID de versión."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les versions antérieures sont indisponibles. Utilisez « Obtenir la liste complète des versions auprès d’Apple » ou saisissez un ID de version."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ältere Versionen sind nicht verfügbar. Nutze „Vollständige Versionsliste von Apple abrufen“ oder gib eine Versions-ID ein."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versões anteriores não estão disponíveis. Use “Obter a lista completa de versões da Apple” ou digite um ID de versão."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإصدارات الأقدم غير متاحة. استخدم «جلب قائمة الإصدارات الكاملة من Apple» أو أدخل معرّف إصدار."
-          }
-        }
-      }
-    },
+
     "暂时无法获取汇率，仅显示当地价格。": {
       "localizations": {
         "en": {
@@ -86916,146 +86778,8 @@
         }
       }
     },
-    "标准版": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标准版"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표준판"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Стандартная"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estándar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Padrão"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "القياسية"
-          }
-        }
-      }
-    },
-    "标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标准版含灵动岛实时活动与桌面小组件（签名需 2 个 App ID）；精简版移除扩展（只需 1 个 App ID），其余功能一致。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard includes Dynamic Island Live Activities and home screen widgets (requires 2 App IDs when signing). Lite removes the extension (requires 1 App ID) with identical core features."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版含動態島即時動態與桌面小工具（簽名需 2 個 App ID）；精簡版移除擴充功能（只需 1 個 App ID），其餘功能一致。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版にはライブアクティビティとウィジェットが含まれます（署名に 2 つの App ID が必要）。軽量版は拡張機能を除き 1 つの App ID で署名でき、その他の機能は同じです。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표준판은 다이내믹 아일랜드 실시간 현황과 위젯을 포함하며(서명 시 App ID 2개 필요), 경량판은 확장 기능을 제거하여 App ID 1개만 필요하고 나머지 기능은 동일합니다."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Стандартная версия включает эфир активности и виджеты (требуется 2 App ID для подписи); облегчённая версия без расширений требует только 1 App ID при тех же основных функциях."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La versión Estándar incluye actividades en vivo y widgets (requiere 2 App ID al firmar); la versión Lite elimina la extensión (solo 1 App ID) con las mismas funciones."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La version Standard inclut les activités en direct et les widgets (nécessite 2 App ID à la signature) ; la version Allégée retire l’extension (1 seul App ID) avec les mêmes fonctionnalités."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard enthält Live-Aktivitäten und Widgets (erfordert 2 App-IDs beim Signieren); Lite entfernt die Erweiterung (nur 1 App-ID nötig) bei identischem Funktionsumfang."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A versão Padrão inclui Atividades ao Vivo e widgets (requer 2 App IDs ao assinar); a versão Lite remove a extensão (requer apenas 1 App ID) mantendo os mesmos recursos."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تتضمن النسخة القياسية الأنشطة الحالية والويدجت (تتطلب معرّفي App ID عند التوقيع)، بينما تزيل النسخة المخففة الإضافة (تتطلب معرّف App ID واحدًا فقط) مع نفس المزايا الأساسية."
-          }
-        }
-      }
-    },
+
+
     "校验产物": {
       "localizations": {
         "zh-Hans": {
@@ -104419,76 +104143,7 @@
         }
       }
     },
-    "精简版": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "精简版"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lite"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "精簡版"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "軽量版"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "경량판"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Облегчённая"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lite"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allégée"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lite"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lite"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "المخففة"
-          }
-        }
-      }
-    },
+
     "系统 DNS": {
       "localizations": {
         "zh-Hans": {
@@ -132929,76 +132584,7 @@
         }
       }
     },
-    "新版本未签名安装包（标准版与精简版）及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新版本未签名安装包（标准版与精简版）及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsigned Standard and Lite IPAs together with the matching GPL-2.0 source archive are published on Afdian. Sign and install the new package over your existing iPadn with your usual signing tool."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新版本未簽名安裝包（標準版與精簡版）及同版本 GPL-2.0 原始碼包統一在愛發電發佈。取得後使用你安裝 iPadn 時用的簽名工具覆蓋安裝即可。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未署名の標準版・軽量版 IPA と同バージョンの GPL-2.0 ソースアーカイブは Afdian で公開しています。入手後、普段お使いの署名ツールで上書きインストールしてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "미서명 표준/라이트 IPA와 동일 버전 GPL-2.0 소스 아카이브는 Afdian에서 함께 배포됩니다. 받은 뒤 기존에 사용하던 서명 도구로 덮어써 설치하세요."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Неподписанные Standard/Lite IPA вместе с архивом исходного кода GPL-2.0 публикуются на Afdian. Подпишите и установите новый пакет поверх текущего iPadn привычным инструментом."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los paquetes IPA sin firmar (Estándar y Lite) junto con el código fuente GPL-2.0 correspondiente se publican en Afdian. Firma e instala el paquete nuevo sobre tu iPadn actual."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les IPA non signés (Standard et Lite) ainsi que l’archive source GPL-2.0 correspondante sont publiés sur Afdian. Signez et installez le nouveau paquet par-dessus votre iPadn actuel."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsignierte Standard- und Lite-IPAs sowie das zugehörige GPL-2.0-Quelltextarchiv erscheinen auf Afdian. Signiere das neue Paket und installiere es über dein bestehendes iPadn."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os IPAs não assinados (Padrão e Lite) junto com o código-fonte GPL-2.0 correspondente são publicados no Afdian. Assine e instale o novo pacote sobre o iPadn atual."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تُنشر حزم IPA غير الموقّعة (القياسية والخفيفة) مع أرشيف الكود المصدري المطابق برخصة GPL-2.0 على Afdian. وقّع الحزمة الجديدة وثبّتها فوق إصدار iPadn الحالي."
-          }
-        }
-      }
-    },
+
     "打开 iPadn，在「设置」中查看更新内容并前往爱发电获取新版本。": {
       "localizations": {
         "zh-Hans": {
@@ -133349,76 +132935,7 @@
         }
       }
     },
-    "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包（标准版与精简版）及同版本 GPL-2.0 源码包统一在爱发电发布。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包（标准版与精简版）及同版本 GPL-2.0 源码包统一在爱发电发布。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The public GitHub repository stays archived at v2.3.5. Starting with v2.3.6, unsigned Standard/Lite IPAs and the matching GPL-2.0 source archives are distributed together on Afdian."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "公開 GitHub 倉庫保留至 v2.3.5 歸檔留存；自 v2.3.6 起，新版本未簽名安裝包（標準版與精簡版）及同版本 GPL-2.0 原始碼包統一在愛發電發佈。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "公開 GitHub リポジトリは v2.3.5 のままアーカイブとして保持します。v2.3.6 以降の未署名 IPA（標準版・軽量版）と同バージョンの GPL-2.0 ソースは Afdian で一括公開します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "공개 GitHub 저장소는 v2.3.5 상태로 보관됩니다. v2.3.6부터는 미서명 표준/라이트 IPA와 동일 버전 GPL-2.0 소스 아카이브가 모두 Afdian에서 배포됩니다."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Публичный репозиторий GitHub остаётся на версии v2.3.5 как архив. Начиная с v2.3.6, неподписанные Standard/Lite IPA и соответствующие архивы исходного кода GPL-2.0 публикуются на Afdian."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El repositorio público de GitHub permanece archivado en v2.3.5. Desde v2.3.6, los IPA sin firmar (Estándar y Lite) y el código fuente GPL-2.0 correspondiente se publican en Afdian."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le dépôt public GitHub reste archivé à la v2.3.5. À partir de la v2.3.6, les IPA non signés (Standard et Lite) et les archives sources GPL-2.0 correspondantes sont publiés sur Afdian."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das öffentliche GitHub-Repository bleibt als Archiv auf Stand v2.3.5. Ab v2.3.6 erscheinen unsignierte Standard-/Lite-IPAs samt zugehörigem GPL-2.0-Quelltextarchiv auf Afdian."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O repositório público no GitHub permanece arquivado na v2.3.5. A partir da v2.3.6, os IPAs não assinados (Padrão e Lite) e o código-fonte GPL-2.0 correspondente são publicados no Afdian."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يبقى مستودع GitHub العام مؤرشفاً عند الإصدار v2.3.5. وبدءاً من v2.3.6 تُنشر حزم IPA غير الموقّعة (القياسية والخفيفة) مع أرشيف الكود المصدري المطابق GPL-2.0 على Afdian."
-          }
-        }
-      }
-    },
+
     "获取更新与支持": {
       "localizations": {
         "zh-Hans": {
@@ -143440,76 +142957,7 @@
         }
       }
     },
-    "标准版含灵动岛实时活动与桌面小组件（推荐证书签 / TrollStore / LiveContainer 用户）；精简版移除扩展，仅在免费个人自签时少占 1 个 App ID 签名名额（并非登录账号数），其余功能完全一致。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标准版含灵动岛实时活动与桌面小组件（推荐证书签 / TrollStore / LiveContainer 用户）；精简版移除扩展，仅在免费个人自签时少占 1 个 App ID 签名名额（并非登录账号数），其余功能完全一致。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard includes Dynamic Island Live Activities and widgets (recommended for certificate signing, TrollStore, and LiveContainer). Lite removes those extensions only to save 1 App ID signing slot on free personal-account sideloading (not the number of Apple Accounts you sign in with); all other features are identical."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版含動態島即時動態與桌面小工具（推薦憑證簽 / TrollStore / LiveContainer 使用者）；精簡版移除延伸功能，僅在免費個人自簽時少佔 1 個 App ID 簽名名額（並非登入帳號數），其餘功能完全一致。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "標準版にはライブアクティビティとウィジェットが含まれます（証明書署名 / TrollStore / LiveContainer ユーザーに推奨）。Lite 版は拡張機能を省き、無料個人アカウントでのサイドロード時に消費する App ID 枠を 1 つ減らすためのもので（ログインする Apple アカウント数ではありません）、その他の機能は同一です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표준 버전은 다이내믹 아일랜드 실시간 현황과 위젯을 포함합니다(인증서 서명 / TrollStore / LiveContainer 사용자 권장). Lite 버전은 확장을 제거해 무료 개인 계정 사이드로드 시 App ID 서명 슬롯을 1개 절약하는 용도이며(로그인할 Apple 계정 수가 아님), 나머지 기능은 완전히 동일합니다."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Стандартная версия включает Live Activities и виджеты (рекомендуется для подписи сертификатом, TrollStore и LiveContainer). Lite убирает расширения только для экономии 1 слота App ID при бесплатной личной подписи (это не число аккаунтов Apple); остальные функции полностью идентичны."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La edición estándar incluye Actividades en directo y widgets (recomendada para certificados, TrollStore y LiveContainer). La edición Lite elimina esas extensiones solo para ahorrar 1 cupo de App ID al firmar con cuenta personal gratuita (no es el número de cuentas de Apple); todas las demás funciones son idénticas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La version Standard inclut les Activités en direct et les widgets (recommandée pour certificat, TrollStore et LiveContainer). La version Lite retire ces extensions uniquement pour économiser 1 emplacement d’App ID lors d’une signature personnelle gratuite (et non le nombre de comptes Apple) ; toutes les autres fonctions sont identiques."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Standard-Version enthält Live-Aktivitäten und Widgets (empfohlen für Zertifikatssignierung, TrollStore und LiveContainer). Lite entfernt diese Erweiterungen nur, um beim kostenlosen persönlichen Sideloading 1 App-ID-Kontingent zu sparen (nicht die Anzahl der Apple-Accounts); alle übrigen Funktionen sind identisch."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A versão Padrão inclui Atividades ao Vivo e widgets (recomendada para assinatura por certificado, TrollStore e LiveContainer). A Lite remove essas extensões apenas para economizar 1 cota de App ID na assinatura pessoal gratuita (não é o número de contas Apple); todos os demais recursos são idênticos."
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تتضمن النسخة القياسية الأنشطة المباشرة والودجات (موصى بها لمستخدمي الشهادات وTrollStore وLiveContainer). تزيل النسخة الخفيفة هذه الإضافات فقط لتوفير حصة App ID واحدة عند التوقيع الشخصي المجاني (وليس عدد حسابات Apple)، مع تطابق كافة الميزات الأخرى."
-          }
-        }
-      }
-    },
+
     "导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。": {
       "localizations": {
         "zh-Hans": {
@@ -143576,6 +143024,216 @@
           "stringUnit": {
             "state": "translated",
             "value": "صدّر أو استعد إعدادات التطبيق ومصادر الإصدارات والتطبيقات المتابَعة وعمليات البحث الأخيرة، بالإضافة إلى جميع ملفات حسابات Apple والصور الرمزية المخصصة وملفات الارتباط ورموز الدخول وكلمات المرور وبيانات الجهاز. يمكنك التشفير بكلمة مرور أو التصدير كنص عادي، ولا يشمل الحزم المنزّلة."
+          }
+        }
+      }
+    },
+    "暂时无法获取历史版本，可手动输入版本 ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法获取历史版本，可手动输入版本 ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older versions aren't available. Enter a version ID manually."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時無法取得歷史版本，可手動輸入版本 ID"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴バージョンを一時的に取得できません。バージョン ID を手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 버전을 일시적으로 가져올 수 없습니다. 버전 ID를 수동으로 입력하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся получить историю версий. Введите идентификатор версии вручную."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede obtener el historial de versiones por ahora. Introduce el ID de versión manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de récupérer l’historique des versions pour le moment. Saisissez manuellement un ID de version."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Versionsverlauf ist derzeit nicht verfügbar. Gib eine Versions-ID manuell ein."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível obter o histórico de versões. Insira o ID da versão manualmente."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الحصول على سجل الإصدارات مؤقتاً. أدخل معرّف الإصدار يدوياً."
+          }
+        }
+      }
+    },
+    "新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unsigned IPA together with the matching GPL-2.0 source archive is published on Afdian. Sign and install the new package over your existing iPadn with your usual signing tool."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新版本未簽名安裝包及同版本 GPL-2.0 原始碼包統一在愛發電發佈。取得後使用你安裝 iPadn 時用的簽名工具覆蓋安裝即可。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未署名の IPA と同バージョンの GPL-2.0 ソースアーカイブは Afdian で公開しています。入手後、普段お使いの署名ツールで上書きインストールしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미서명 IPA와 동일 버전 GPL-2.0 소스 아카이브는 Afdian에서 함께 배포됩니다. 받은 뒤 기존에 사용하던 서명 도구로 덮어써 설치하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неподписанные IPA вместе с архивом исходного кода GPL-2.0 публикуются на Afdian. Подпишите и установите новый пакет поверх текущего iPadn привычным инструментом."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los paquetes IPA sin firmar junto con el código fuente GPL-2.0 correspondiente se publican en Afdian. Firma e instala el paquete nuevo sobre tu iPadn actual."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les IPA non signés ainsi que l’archive source GPL-2.0 correspondante sont publiés sur Afdian. Signez et installez le nouveau paquet par-dessus votre iPadn actuel."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsignierte IPAs sowie das zugehörige GPL-2.0-Quelltextarchiv erscheinen auf Afdian. Signiere das neue Paket und installiere es über dein bestehendes iPadn."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os IPAs não assinados junto com o código-fonte GPL-2.0 correspondente são publicados no Afdian. Assine e instale o novo pacote sobre o iPadn atual."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُنشر حزم IPA غير الموقّعة مع أرشيف الكود المصدري المطابق برخصة GPL-2.0 على Afdian. وقّع الحزمة الجديدة وثبّتها فوق إصدار iPadn الحالي."
+          }
+        }
+      }
+    },
+    "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The public GitHub repository stays archived at v2.3.5. Starting with v2.3.6, the unsigned IPA and the matching GPL-2.0 source archive are distributed together on Afdian."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 GitHub 倉庫保留至 v2.3.5 歸檔留存；自 v2.3.6 起，新版本未簽名安裝包及同版本 GPL-2.0 原始碼包統一在愛發電發佈。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 GitHub リポジトリは v2.3.5 のままアーカイブとして保持します。v2.3.6 以降の未署名 IPA と同バージョンの GPL-2.0 ソースは Afdian で一括公開します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 GitHub 저장소는 v2.3.5 상태로 보관됩니다. v2.3.6부터는 미서명 IPA와 동일 버전 GPL-2.0 소스 아카이브가 모두 Afdian에서 배포됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный репозиторий GitHub остаётся на версии v2.3.5 как архив. Начиная с v2.3.6, неподписанные IPA и соответствующие архивы исходного кода GPL-2.0 публикуются на Afdian."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El repositorio público de GitHub permanece archivado en v2.3.5. Desde v2.3.6, los IPA sin firmar y el código fuente GPL-2.0 correspondiente se publican en Afdian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dépôt public GitHub reste archivé à la v2.3.5. À partir de la v2.3.6, les IPA non signés et les archives sources GPL-2.0 correspondantes sont publiés sur Afdian."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das öffentliche GitHub-Repository bleibt als Archiv auf Stand v2.3.5. Ab v2.3.6 erscheinen unsignierte IPAs samt zugehörigem GPL-2.0-Quelltextarchiv auf Afdian."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O repositório público no GitHub permanece arquivado na v2.3.5. A partir da v2.3.6, os IPAs não assinados e o código-fonte GPL-2.0 correspondente são publicados no Afdian."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبقى مستودع GitHub العام مؤرشفاً عند الإصدار v2.3.5. وبدءاً من v2.3.6 تُنشر حزم IPA غير الموقّعة مع أرشيف الكود المصدري المطابق GPL-2.0 على Afdian."
           }
         }
       }
