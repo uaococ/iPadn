@@ -3,12 +3,11 @@ import UIKit
 
 /// Where a package came from. Display only: the install decision never branches on it.
 enum PackageSource: String, CaseIterable {
-    case appStore, testFlight, local
+    case appStore, local
 
     var label: String {
         switch self {
         case .appStore: return "App Store"
-        case .testFlight: return "TestFlight"
         case .local: return AppText.text("本地")
         }
     }
