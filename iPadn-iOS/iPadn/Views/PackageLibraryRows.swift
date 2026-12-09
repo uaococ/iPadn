@@ -11,7 +11,6 @@ struct PackageLibraryRow: View {
     var trailingNote: String? = nil
     var badge: String? = nil
     var badgeTint: Color = .blue
-    var isTestFlight: Bool = false
     var platform: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -70,12 +69,8 @@ struct PackageLibraryRow: View {
     }
 
     @ViewBuilder private var rowDetails: some View {
-        if isTestFlight || platform != nil || !metadata.isEmpty {
+        if platform != nil || !metadata.isEmpty {
             HStack(spacing: 5) {
-                if isTestFlight {
-                    TestFlightIcon(size: 14)
-                        .frame(minWidth: 15)
-                }
                 if let platform, !platform.isEmpty {
                     PlatformGlyph(platform: platform, size: 13)
                         .frame(minWidth: 15)
@@ -123,9 +118,6 @@ struct DecryptLiveSummary: View {
                                     .font(.body.weight(.medium))
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
-                                    if record?.isTestFlight == true || service.detail.contains("/TestFlight/") {
-                                        TestFlightIcon(size: 13)
-                                    }
                                     Text(verbatim: PackageStage.title(service.step))
                                         .font(.footnote)
                                         .foregroundStyle(UX.tint)
