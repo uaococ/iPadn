@@ -41,8 +41,6 @@ struct DownloadsView: View {
     @State private var editing = false
     @State private var selection = Set<SelectionItem>()
     @State private var actionBusy = false
-    /// FairPlay decryption of a downloaded or imported IPA.
-    @ObservedObject private var fairPlay = FairPlayHub.shared.service
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
     @State private var pendingPackage: PackageRoute?
