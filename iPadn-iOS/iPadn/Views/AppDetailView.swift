@@ -580,7 +580,7 @@ struct AppDetailView: View {
                 app: app,
                 versionID: app.externalVersionID,
                 marketingVersion: app.version,
-                idleTitle: store.settings.store.platform.supportsIPA ? (app.isFree ? (owned ? "下载" : "获取") : "下载") : "获取 PKG",
+                idleTitle: store.settings.store.platform.supportsIPA ? (owned ? "下载" : "获取") : "获取 PKG",
                 filled: true,
                 alignment: .center,
                 onEnqueued: reloadIfLicenseWasMissing
