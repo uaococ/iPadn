@@ -327,16 +327,6 @@ enum NativeInstaller {
         }
         return reply
     }
-    /// The parsed result of a lookup reply. Internal so tests can cover it.
-    static func lookupResult(from data: Data) throws -> InstalledApp {
-        guard let app = try parse(data).app else { throw Failure(stage: "reply", detail: "missing app") }
-        return app
-    }
-    static func installResult(from data: Data) throws -> Outcome {
-        let reply = try parse(data)
-        return Outcome(upgraded: reply.upgraded ?? false, after: reply.after)
-    }
-
     private static let blockingStackSize = 4 * 1024 * 1024
 
     /// Runs blocking Rust/C tunnel FFI off the Swift cooperative thread pool
@@ -417,12 +407,6 @@ enum NativeInstaller {
             throw error
         }
     }
-    /// The parsed result of a list reply. Internal so tests can cover it.
-    static func listResult(from data: Data) throws -> [InstalledApp] {
-        guard let apps = try parse(data).apps else { throw Failure(stage: "reply", detail: "missing apps") }
-        return apps
-    }
-
     private final class ProgressBox: @unchecked Sendable {
         let handler: @Sendable (Phase) -> Void
         init(_ handler: @escaping @Sendable (Phase) -> Void) { self.handler = handler }
