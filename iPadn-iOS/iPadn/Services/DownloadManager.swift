@@ -3,9 +3,6 @@ import Combine
 import Network
 import UserNotifications
 import UIKit
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 
 /// Progress has its own publisher: a byte counter must not invalidate every list.
 @MainActor
@@ -102,20 +99,19 @@ final class DownloadManager: NSObject, ObservableObject {
     private var cellularAllowed = false
     /// Downloads wait for Wi-Fi: the setting is on and only cellular is available.
     @Published private(set) var waitingForWiFi = false
-    /// External completed package (such as a TestFlight build) handed into the same
+    /// External completed package handed into the same
     /// automatic-install pipeline (silent native install or install sheet).
     struct ExternalAutoInstallTarget: Identifiable {
         let id: UUID
         let job: DownloadJob
         let fileURL: URL
         let iconURL: URL?
-        let isTestFlight: Bool
         let onInstalled: (@MainActor () -> Void)?
     }
 
     /// Finished downloads waiting for the install sheet to open.
     @Published var pendingAutoInstalls: [UUID] = []
-    /// Finished external downloads (e.g. TestFlight) waiting for the install sheet to open.
+    /// Finished external downloads waiting for the install sheet to open.
     @Published var pendingExternalAutoInstalls: [ExternalAutoInstallTarget] = []
     /// Install When Downloaded with native installation: no prompt is needed,
     /// so finished downloads install by themselves, also in the background.
@@ -138,20 +134,11 @@ final class DownloadManager: NSObject, ObservableObject {
         updateInstallKeepAlive()
     }
     private func updateInstallKeepAlive() {
-        #if canImport(TestFlightKit)
-        let tfBusy = TFHomeModel.shared.hasBusyDownloads
-        let tfAutoInstallBusy = silentInstall && tfBusy
-        let tfForegroundBusy = TFHomeModel.shared.needsForegroundBackgroundKeepAlive
-        #else
-        let tfBusy = false
-        let tfAutoInstallBusy = false
-        let tfForegroundBusy = false
-        #endif
         let hasActiveRegularDownload = jobs.contains { [.running, .processing].contains($0.status) }
         let liveActivityBusy = downloadLiveActivityEnabled
             && DownloadActivity.shared.hasActiveActivity
-            && (hasActiveRegularDownload || tfBusy)
-        let busy = liveActivityBusy || tfAutoInstallBusy || tfForegroundBusy || (silentInstall && (silentRunning || !silentQueue.isEmpty || !externalSilentTargets.isEmpty || jobs.contains { job in
+            && hasActiveRegularDownload
+        let busy = liveActivityBusy || (silentInstall && (silentRunning || !silentQueue.isEmpty || !externalSilentTargets.isEmpty || jobs.contains { job in
             [.running, .queued, .processing].contains(job.status)
                 && job.rawFormat == nil && job.protectedMacPackage != true && job.asset != nil
         }))
@@ -245,18 +232,12 @@ final class DownloadManager: NSObject, ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.backgroundUnavailableKey)
         UserDefaults.standard.removeObject(forKey: Self.backgroundProbedKey)
         backgroundDownloadsUnavailable = false
-        #if canImport(TestFlightKit)
-        TFTransfer.preferForegroundSession = compatibleDownloadMode
-        #endif
         startBackgroundProbeIfNeeded()
     }
     private func markBackgroundUnavailable() {
         guard !backgroundDownloadsUnavailable else { return }
         backgroundDownloadsUnavailable = true
         UserDefaults.standard.set(Self.currentBuild, forKey: Self.backgroundUnavailableKey)
-        #if canImport(TestFlightKit)
-        TFTransfer.preferForegroundSession = true
-        #endif
     }
 
     // A tiny download through the system download service, once per install:
@@ -463,9 +444,6 @@ final class DownloadManager: NSObject, ObservableObject {
         notifications = settings.notifications
         artworkCountry = settings.store.country
         compatibleDownloadMode = settings.compatibleDownloadMode
-        #if canImport(TestFlightKit)
-        TFTransfer.preferForegroundSession = InstallLog.insideLiveContainer || compatibleDownloadMode || backgroundDownloadsUnavailable
-        #endif
         autoInstall = settings.autoInstall
         silentInstall = settings.autoInstall && settings.usesNativeInstallation
         downloadLiveActivityEnabled = settings.downloadLiveActivity
