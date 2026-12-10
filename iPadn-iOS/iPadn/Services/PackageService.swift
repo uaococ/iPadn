@@ -270,11 +270,14 @@ enum PackageService {
                 app.externalVersionID = asset.app.externalVersionID
             }
         }
-        let filename = "\(id.uuidString)-\(filenameComponent(app.name, limit: 100))_\(filenameComponent(app.version, limit: 40)).ipa"
-        let destination = LocalResources.packages.appendingPathComponent(filename)
-        // A retry or identifier collision must not delete an existing user package.
         try? FileManager.default.createDirectory(at: LocalResources.packages, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: working, to: destination)
+        let filename = try moveWithUniquePackageFilename(
+            from: working,
+            baseName: app.name,
+            version: app.version,
+            ext: "ipa",
+            in: LocalResources.packages
+        )
         return (filename, app)
     }
 
@@ -365,6 +368,44 @@ enum PackageService {
         let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r\t").union(.controlCharacters)
         let value = name.components(separatedBy: invalid).joined(separator: "_").trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? "App" : String(value.prefix(80))
+    }
+
+    static func moveWithUniquePackageFilename(
+        from source: URL,
+        baseName: String,
+        version: String? = nil,
+        ext: String,
+        in directory: URL = LocalResources.packages
+    ) throws -> String {
+        let manager = FileManager.default
+        try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let namePart = filenameComponent(baseName, limit: 100)
+        let versionTrimmed = (version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let stem: String
+        if !versionTrimmed.isEmpty {
+            let versionPart = filenameComponent(versionTrimmed, limit: 40)
+            stem = "\(namePart)_\(versionPart)"
+        } else {
+            stem = namePart
+        }
+        let cleanExt = ext.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+
+        // Try `<Name>_<Version>.<ext>`, then `<Name>_<Version> (2).<ext>`, etc.
+        // Retries on Cocoa `fileWriteFileExists` to stay atomic under concurrent finalizations.
+        for index in 1...999 {
+            let candidate = index == 1 ? "\(stem).\(cleanExt)" : "\(stem) (\(index)).\(cleanExt)"
+            let destination = directory.appendingPathComponent(candidate)
+            if manager.fileExists(atPath: destination.path) { continue }
+            do {
+                try manager.moveItem(at: source, to: destination)
+                return candidate
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileWriteFileExistsError {
+                continue
+            }
+        }
+        let fallback = "\(stem)-\(UUID().uuidString.prefix(8)).\(cleanExt)"
+        try manager.moveItem(at: source, to: directory.appendingPathComponent(fallback))
+        return fallback
     }
 
     private static func filenameComponent(_ value: String, limit: Int) -> String {
