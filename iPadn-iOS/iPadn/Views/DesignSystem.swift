@@ -673,10 +673,11 @@ struct EmptyState: View {
     var symbol: String? = nil
     var actionTitle: LocalizedStringKey? = nil
     var action: (() -> Void)? = nil
+    var iconHeight: CGFloat? = nil
     var body: some View {
         VStack(spacing: 10) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
+                Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(.secondary).frame(height: iconHeight)
                     .padding(.bottom, 6)
             }
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
