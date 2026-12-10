@@ -834,16 +834,16 @@ final class InteractionTests: XCTestCase {
         let first = app.descendants(matching: .any)["download.task.stress-0.paused"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.press(forDuration: 0.7)
-        let details = app.buttons["任务详情"].firstMatch
+        let details = app.buttons["详情"].firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["任务详情"].exists, "Long press must not also tap the row")
+        XCTAssertFalse(app.navigationBars["详情"].exists, "Long press must not also tap the row")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: details)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
         first.press(forDuration: 0.7)
         XCTAssertTrue(details.waitForExistence(timeout: 5))
         details.tap()
-        XCTAssertTrue(app.navigationBars["任务详情"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["详情"].waitForExistence(timeout: 5))
     }
 
     func testPrioritizeDelistedSearchToggleDefaultOnAndTogglesCleanly() {
