@@ -37,10 +37,13 @@ enum DecryptFailureMapper {
                                   errno: errno)
 
         case .noStagingRoot:
+            let doubleSuffix = SigningCapability.diagnostic.detectedDoubleTeamIDSuffix
             return DecryptFailure(kind: .appGroupUnavailable,
                                   title: AppText.text("解密不可用：签名缺少 App Group"),
-                                  reason: AppText.text("系统 FairPlay 只读取共享容器里的安装包，当前签名没有可用的共享容器。"),
-                                  advice: AppText.text("请用包含 App Group 权限的签名重新安装 iPadn 后再试；免费账号或 AltStore 重签无法提供这项能力。"),
+                                  reason: doubleSuffix
+                                      ? AppText.text("检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。")
+                                      : AppText.text("系统 FairPlay 只读取共享容器里的安装包，当前签名没有可用的共享容器。"),
+                                  advice: AppText.text("请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。"),
                                   details: details,
                                   errno: errno)
 
