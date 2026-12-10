@@ -1,0 +1,23 @@
+name: Temp upload release asset
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: iPadn-unsigned-ipa
+          github-token: ${{ github.token }}
+          run-id: 48466060724
+      - name: Verify and upload to latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la
+          echo "7f2f93c2618d18ecf4c2737f98364bd4d364edfcdf7d235c7e1b9ad088b559be  iPadn-unsigned.ipa" | sha256sum -c -
+          mv iPadn-unsigned.ipa iPadn-2.4.0-20261210.246-unsigned.ipa
+          gh release upload latest iPadn-2.4.0-20261210.246-unsigned.ipa --repo ucoooa/iPadn
