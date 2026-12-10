@@ -342,9 +342,15 @@ final class FairPlayPresentation: ObservableObject {
         if let running = detectionTasks[url] {
             await running.value
             if !force { return }
+            // The awaited run may already have resolved the state; only
+            // re-scan when it still could not conclude.
+            if detections[url]?.state != .unknown { return }
         }
         let identity = signature(url)
-        guard force || detections[url] == nil || detectedIdentities[url] != identity else { return }
+        // "Unknown" is not a conclusion: a cached unknown is retried like
+        // a missing detection, so a file the scan could not read gets
+        // another chance from the row, the prefetch, or the detail sheet.
+        guard force || detections[url] == nil || detections[url]?.state == .unknown || detectedIdentities[url] != identity else { return }
         detecting.insert(url)
         let task = Task { @MainActor in
             let result = await Task.detached(priority: .utility) { IPAInspector.inspect(url: url) }.value
