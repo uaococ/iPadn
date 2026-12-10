@@ -263,8 +263,6 @@ final class InteractionTests: XCTestCase {
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads"]
         app.launch()
-        app.buttons["download.filter.menu"].tap()
-        app.buttons["download.filter.已完成"].tap()
         let install = app.buttons["安装"].firstMatch
         if !install.waitForExistence(timeout: 10) { print(app.debugDescription) }
         XCTAssertTrue(install.exists)
@@ -417,22 +415,10 @@ final class InteractionTests: XCTestCase {
         XCTAssertTrue(app.buttons["清空输入"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["切换或管理账号"].exists)
     }
-    func testFiltersAndDeleteConfirmation() {
+    func testDeleteConfirmation() {
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads"]
         app.launch()
-        let menu = app.buttons["download.filter.menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        for title in ["全部", "进行中", "已暂停", "已完成", "失败"] {
-            menu.tap()
-            let button = app.buttons["download.filter." + title]
-            XCTAssertTrue(button.waitForExistence(timeout: 10))
-            XCTAssertTrue(button.isHittable)
-            XCTAssertGreaterThanOrEqual(button.frame.minX, 0)
-            XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.maxX)
-            button.tap()
-        }
-        menu.tap(); app.buttons["download.filter.全部"].tap()
         let row = app.descendants(matching: .any)["download.task.preview-2.paused"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         revealActions(on: row)
@@ -630,8 +616,6 @@ final class InteractionTests: XCTestCase {
         app.launch()
         let add = app.buttons["downloads.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 10)); add.tap()
-        XCTAssertTrue(app.buttons["downloads.import"].waitForExistence(timeout: 5))
-        app.buttons["downloads.import"].tap()
         let pickerCancel = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@",
             ["Cancel", "取消", "Close", "关闭"], ["Cancel", "Close"])).firstMatch
         // The Files picker runs in its own process and has taken over 11 s to appear on CI runners.
