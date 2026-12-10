@@ -424,7 +424,7 @@ struct PackagesView: View {
                 // No products and idle: the same white-card empty state as
                 // the Downloads page, with an unlocked lock.
                 Section {
-                    EmptyState(title: "暂无已解密项目", symbol: "lock.open")
+                    EmptyState(title: "暂无已解密项目", symbol: "lock.open", iconHeight: 44)
                 }
             }
             // Otherwise decrypting with no products yet: the running card
@@ -595,7 +595,6 @@ struct PackagesView: View {
                 try FileManager.default.removeItem(at: url)
                 records.update(id: record.id) { $0.outputIdentity = "removed" }
                 ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除产物文件")
             } catch { store.errorMessage = error.localizedDescription }
         case .unlinkedFile(let url):
             guard !service.isRunning else {
@@ -605,7 +604,6 @@ struct PackagesView: View {
             do {
                 try FileManager.default.removeItem(at: url)
                 ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除文件")
             } catch { store.errorMessage = error.localizedDescription }
         }
     }
@@ -657,7 +655,6 @@ struct PackagesView: View {
             }
             if removed > 0 {
                 ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除 \(removed) 个安装包")
             }
             if let firstError {
                 store.errorMessage = firstError.localizedDescription
@@ -767,7 +764,6 @@ struct UnlinkedPackageView: View {
             do {
                 try FileManager.default.removeItem(at: url)
                 ui.markFilesChanged()
-                store.infoMessage = AppText.text("已删除文件")
                 dismiss()
             } catch { store.errorMessage = error.localizedDescription }
         }
