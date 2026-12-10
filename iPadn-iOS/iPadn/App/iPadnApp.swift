@@ -37,7 +37,6 @@ enum AppContainer {
             if verifiesInteractions {
                 store.errorMessage = fixtureError
             }
-            store.settings.appearance = ProcessInfo.processInfo.arguments.contains("--dark") ? "dark" : "light"
             if ProcessInfo.processInfo.arguments.contains("--downloads") { store.selectTab(.downloads) }
             if ProcessInfo.processInfo.arguments.contains("--accounts") { store.prepareAccountPreview(); store.selectTab(.accounts) }
             if ProcessInfo.processInfo.arguments.contains("--purchased") { store.prepareAccountPreview(); store.selectTab(.purchased) }
@@ -66,8 +65,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if CommandLine.arguments.contains("--fp-ux") {
             let store = AppContainer.shared
             store.selectTab(.packages)
-            if CommandLine.arguments.contains("--ux-dark") { store.settings.appearance = "dark" }
-            if CommandLine.arguments.contains("--ux-light") { store.settings.appearance = "light" }
         }
         #endif
         #if DEBUG
@@ -77,11 +74,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in try? await Task.sleep(for: .seconds(2)); AppContainer.shared.handleURL(url) }
         }
         #endif
-        if !LocalResources.isPreview {
-            let store = AppContainer.shared
-            AppLock.shared.configure(enabled: store.settings.appLock, delay: store.settings.appLockDelay,
-                                     appearance: store.settings.appearance, launching: true)
-        }
         if let launchURL = launchOptions?[.url] as? URL {
             Task { @MainActor in AppContainer.shared.receiveExternalURL(launchURL) }
         }
@@ -111,14 +103,6 @@ struct iPadnApp: App {
         RootView()
         #endif
     }
-    private var lockSettings: String {
-        "\(store.settings.appLock)-\(store.settings.appLockDelay)-\(store.settings.appearance)"
-    }
-    private func configureLock(launching: Bool) {
-        guard !LocalResources.isPreview else { return }
-        AppLock.shared.configure(enabled: store.settings.appLock, delay: store.settings.appLockDelay,
-                                 appearance: store.settings.appearance, launching: launching)
-    }
     var body: some Scene {
         WindowGroup {
             appContent
@@ -132,31 +116,17 @@ struct iPadnApp: App {
                 .toggleStyle(TintedSwitchToggleStyle())
                 .onOpenURL { store.receiveExternalURL($0) }
                 .onAppear {
-                    configureLock(launching: true)
                     TemporaryExportSweeper.sweepStaleFiles()
                 }
                 .task {
-                    if !LocalResources.isPreview { await AppLock.shared.unlock() }
-                    if !AppLock.shared.locked {
-                        store.flushPendingExternalURL()
-                        store.importPendingInboxFiles()
-                    }
+                    store.importPendingInboxFiles()
                 }
-                .compatibleOnChange(of: lockSettings) { _ in configureLock(launching: false) }
                 // @Published sends before the value changes: look once it has.
                 .onReceive(store.downloads.$pendingAutoInstalls) { _ in AutoInstall.presentSoon(store) }
                 .onReceive(store.downloads.$pendingExternalAutoInstalls) { _ in AutoInstall.presentSoon(store) }
                 .onReceive(store.downloads.$autoInstallNotice) { notice in if let notice { store.infoMessage = notice } }
-                .onReceive(AppLock.shared.$locked) { locked in
-                    if !locked {
-                        store.flushPendingExternalURL()
-                        store.importPendingInboxFiles()
-                        AutoInstall.presentSoon(store)
-                    }
-                }
         }
         .onChange(of: scenePhase) { phase in
-            if !LocalResources.isPreview { AppLock.shared.sceneChanged(to: phase) }
             if phase == .active {
                 ManifestBuilder.invalidateLoopbackHostCache()
                 RemotePairingPort.invalidateCache()
@@ -264,11 +234,10 @@ private struct PreviewScreen: View {
     var body: some View {
         Group {
             if args.contains("--login") { NavigationStack { LoginView() } }
-            else if args.contains("--translation-settings") { NavigationStack { SettingsView(page: .appearance).accountNavigationDestinations() } }
+            else if args.contains("--translation-settings") { NavigationStack { SettingsView(page: .sources).accountNavigationDestinations() } }
             else if args.contains("--detail"), let app = store.favorites.first { NavigationStack { AppDetailView(app: app) } }
             else if args.contains("--installation") { NavigationStack { InstallationSettingsView() } }
-            else if args.contains("--lock") { AppLockScreen(lock: AppLock.shared).onAppear { AppLock.shared.showPreview() }
-                .preferredColorScheme(store.settings.appearance == "dark" ? .dark : .light) }
+            else if args.contains("--lock") { AppLockScreen(lock: AppLock.shared).onAppear { AppLock.shared.showPreview() } }
             else if args.contains("--installed") { NavigationStack { InstalledAppsView() } }
             else { RootView() }
         }
