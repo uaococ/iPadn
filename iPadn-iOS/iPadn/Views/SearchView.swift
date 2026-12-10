@@ -67,6 +67,13 @@ struct SearchView: View {
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
         .rootTabBar("首页", headerScrolledAway: headerAway)
+        .toolbar {
+            ToolbarItem(placement: .compatibleTopBarTrailing) {
+                NavigationLink { ChartView(chart: .free) } label: {
+                    Text("榜单")
+                }
+            }
+        }
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
@@ -175,8 +182,6 @@ struct SearchView: View {
                 }
             }
         }
-        // The charts come after what the user searched and follows.
-        DiscoverSection()
     }
 }
 
@@ -549,7 +554,7 @@ final class AccountAvatarStore: ObservableObject {
 struct AccountAvatar: View {
     let account: AppleAccount?
     var size: CGFloat = 32
-    var nameOrder: AccountNameOrder = .givenFirst
+    var nameOrder: AccountNameOrder = .familyFirst
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var avatarStore = AccountAvatarStore.shared
     private var initials: String {
