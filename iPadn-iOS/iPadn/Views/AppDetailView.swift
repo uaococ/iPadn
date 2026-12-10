@@ -32,7 +32,6 @@ struct AppDetailView: View {
     @StateObject private var dateQuery = VersionDateQuery()
     /// Release notes by version number, from the App Store page's version history.
     @State private var releaseNotes: [String: ReleaseNote] = [:]
-    @State private var expandedNotes = Set<String>()
     /// Translations chosen in the system sheet, by version ID.
     @State private var translatedNotes: [String: String] = [:]
     @State private var translatedDescription: String?
@@ -97,22 +96,6 @@ struct AppDetailView: View {
             return VersionService.preferredVersion(version.version, over: info.version, rejectingID: version.id)
         }
         return VersionService.preferredVersion(info.version, over: version.version, rejectingID: version.id)
-    }
-
-    static func bundleVersionSubtitle(_ version: AppVersion, displayed: String, info: VersionMetadata?) -> String? {
-        if let info {
-            let rawBundle = info.bundleShortVersion ??
-                ((info.bundleShortVersion == nil && (info.metadataSchema ?? 0) < VersionMetadata.currentSchema && info.version != displayed)
-                    ? info.version : nil)
-            if let rawBundle = rawBundle?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !rawBundle.isEmpty, rawBundle != AppVersion.unknown, rawBundle != displayed {
-                return AppText.text("包内版本 \(rawBundle)")
-            }
-        }
-        if displayed != AppVersion.unknown && VersionService.versionPreference(displayed, rejectingID: version.id) < 2 {
-            return AppText.text("仅包内版本号")
-        }
-        return nil
     }
 
     static func isLegacyStaleFallback(_ version: String, versionID: String, schema: Int?, released: Date?,
@@ -518,7 +501,6 @@ struct AppDetailView: View {
     }
     /// Versions shown before “Show all”.
     static let collapsedVersions = 5
-    static let releaseDateFormat = Date.FormatStyle.dateTime.year().month().day()
     static let versionRowInsets = EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20)
     private func sectionTitle(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
@@ -700,7 +682,6 @@ struct AppDetailView: View {
                     resolvedNote: note,
                     cacheKey: VersionMetadataStore.key(platform: platform, appID: appID, versionID: version.id),
                     isVisualPreview: isVisualPreview,
-                    isExpanded: expandedNotes.contains(version.id),
                     translatedNote: translatedNotes[version.id],
                     showHistoryIcons: showIcons,
                     supportsIPA: platform.supportsIPA,
@@ -709,12 +690,6 @@ struct AppDetailView: View {
                     versionsStale: versionsStale,
                     scrollGate: scrollGate,
                     metadataBox: metadataBox,
-                    onToggleNote: {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            if expandedNotes.contains(version.id) { expandedNotes.remove(version.id) }
-                            else { expandedNotes.insert(version.id) }
-                        }
-                    },
                     onTranslateNote: { translatedNotes[version.id] = $0 },
                     onCopy: { copy($0) },
                     onEnqueued: reloadIfLicenseWasMissing,
@@ -1376,7 +1351,6 @@ private struct VersionRowView: View {
     let resolvedNote: ReleaseNote?
     let cacheKey: String
     let isVisualPreview: Bool
-    let isExpanded: Bool
     let translatedNote: String?
     let showHistoryIcons: Bool
     let supportsIPA: Bool
@@ -1385,7 +1359,6 @@ private struct VersionRowView: View {
     let versionsStale: Bool
     let scrollGate: VersionScrollGate
     let metadataBox: VersionMetadataBox
-    let onToggleNote: () -> Void
     let onTranslateNote: (String?) -> Void
     let onCopy: (String) -> Void
     let onEnqueued: () -> Void
@@ -1404,8 +1377,6 @@ private struct VersionRowView: View {
         let known = name != AppVersion.unknown
         let reading = !known && isLoading
         let note = known ? (resolvedNote ?? metadataBox.releaseNotesSnapshot[name]) : nil
-        let date = (info?.released ?? note?.date)?.formatted(AppDetailView.releaseDateFormat)
-        let estimatedDate = info?.released != nil && info?.releaseDateIsEstimated != false
         let size = info?.packageSize.map { $0.byteLabel }
         let readingSize = size == nil && isLoading
 
@@ -1430,21 +1401,16 @@ private struct VersionRowView: View {
                     // resolution through the action button's internal layout and trips iOS 27.2 beta.
                     HStack(alignment: .center, spacing: 12) { headerContent(name: name, known: known, reading: reading) }
                 }
-                if let bundleNote = AppDetailView.bundleVersionSubtitle(version, displayed: name, info: info) {
-                    Text(verbatim: bundleNote)
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) { factsContent(date: date, estimatedDate: estimatedDate, size: size, readingSize: readingSize) }
+                    VStack(alignment: .leading, spacing: 4) { factsContent(size: size, readingSize: readingSize) }
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 4) { idNotesContent(note: note) }
+                    VStack(alignment: .leading, spacing: 4) { idNotesContent() }
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) { factsContent(date: date, estimatedDate: estimatedDate, size: size, readingSize: readingSize) }
+                    HStack(alignment: .firstTextBaseline, spacing: 12) { factsContent(size: size, readingSize: readingSize) }
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) { idNotesContent(note: note) }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { idNotesContent() }
                 }
-                if let note, !note.text.isEmpty, isExpanded {
+                if let note, !note.text.isEmpty {
                     Text(translatedNote ?? note.text).font(.footnote).foregroundStyle(.secondary)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     if TranslateButton.offered(for: note.text, translation: translatedNote) {
@@ -1495,13 +1461,9 @@ private struct VersionRowView: View {
     }
 
     @ViewBuilder
-    private func factsContent(date: String?, estimatedDate: Bool, size: String?, readingSize: Bool) -> some View {
-        if let date {
-            Text(estimatedDate ? LocalizedStringKey("包内日期：\(date)") : LocalizedStringKey("\(date)"))
-                .accessibilityIdentifier("detail.version.date." + version.id)
-        }
+    private func factsContent(size: String?, readingSize: Bool) -> some View {
         if supportsIPA {
-            Text(verbatim: "IPA · " + (size ?? (readingSize ? "000 MB" : "—")))
+            Text(verbatim: size ?? (readingSize ? "000 MB" : "—"))
                 .redacted(reason: readingSize ? .placeholder : [])
                 .accessibilityLabel(Text("安装包大小") + Text(verbatim: " " + (size ?? "—")))
                 .accessibilityIdentifier("detail.version.size." + version.id)
@@ -1509,7 +1471,7 @@ private struct VersionRowView: View {
     }
 
     @ViewBuilder
-    private func idNotesContent(note: ReleaseNote?) -> some View {
+    private func idNotesContent() -> some View {
         Text("版本 ID \(version.id)")
             .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -1517,20 +1479,6 @@ private struct VersionRowView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("detail.version.id." + version.id)
-        if let note, !note.text.isEmpty {
-            Button(action: onToggleNote) {
-                HStack(spacing: 4) {
-                    Text(isExpanded ? "收起更新说明" : "更新说明")
-                        .transaction { $0.animation = nil }
-                    Image(systemName: "chevron.down").rotationEffect(.degrees(isExpanded ? 180 : 0))
-                }
-                .font(.caption.weight(.medium))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .accessibilityIdentifier("detail.version.notes." + version.id)
-        }
     }
 
     private static func needsMetadataLoad(
