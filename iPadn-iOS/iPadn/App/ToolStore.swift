@@ -1490,21 +1490,6 @@ final class ToolStore: ObservableObject {
         }
     }
 
-    func removeDownloadsBatchWithUndo(jobIDs: Set<UUID>) async throws {
-        guard let receipt = try await downloads.removeBatchReversibly(jobIDs) else { return }
-        FairPlayPresentation.shared.markFilesChanged()
-        presentRemovalUndoNotice(created: receipt.created, addedDownloads: [StagedUndoItem(token: receipt.token, count: receipt.count)])
-    }
-    func removeDownloadWithUndo(_ id: UUID, fromPackages: Bool = false) async throws {
-        guard let receipt = try await downloads.removeReversibly(id) else { return }
-        FairPlayPresentation.shared.markFilesChanged()
-        presentRemovalUndoNotice(
-            created: receipt.created,
-            addedDownloads: [StagedUndoItem(token: receipt.token, count: 1)],
-            style: fromPackages ? .packages : .tasks
-        )
-    }
-
     func removePackageFileWithUndo(_ url: URL) throws {
         guard let receipt = try packageFileRemovals.removeFileReversibly(at: url) else {
             infoMessage = AppText.text("已删除文件")
