@@ -625,7 +625,7 @@ struct DownloadsView: View {
             defer { _ = withAnimation(UX.motion(reduceMotion)) { swipingDelete.remove(id) } }
             do {
                 try await SAPSigner.$userInitiated.withValue(true) {
-                    try await store.removeDownloadWithUndo(id)
+                    try await store.removeDownloadsBatchImmediately(jobIDs: [id])
                 }
             } catch is CancellationError {
             } catch {
