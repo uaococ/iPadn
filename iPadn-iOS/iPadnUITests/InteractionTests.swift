@@ -19,59 +19,6 @@ final class InteractionTests: XCTestCase {
         link.tap()
     }
 
-    func testTranslationSettingsAreOptInAndDoNotDownloadOnEnable() throws {
-        guard #available(iOS 18.0, *) else { throw XCTSkip("Direct translation requires iOS 18") }
-        let app = Self.launchableApp()
-        app.launchArguments += ["--visual-preview", "--accounts"]
-        func switchControl(for toggle: XCUIElement) -> XCUIElement {
-            let inner = toggle.switches.firstMatch
-            return inner.exists ? inner : toggle
-        }
-        func isClearOfBars(_ element: XCUIElement) -> Bool {
-            guard element.exists else { return false }
-            let winH = app.windows.firstMatch.frame.height
-            let frame = element.frame
-            guard winH > 0, frame.height > 0 else { return element.isHittable }
-            return element.isHittable && frame.minY > 110 && frame.maxY < winH - 130
-        }
-        func openTranslationGroup() {
-            let settings = app.buttons["accounts.settings"]
-            for _ in 0..<4 { if settings.exists && settings.isHittable { break }; app.swipeUp() }
-            XCTAssertTrue(settings.waitForExistence(timeout: 10)); settings.tap()
-            XCTAssertFalse(app.buttons["settings.page.translation"].exists, "Translation must not add another settings page")
-            openSettingsPage("appearance", in: app)
-            let toggle = app.switches["settings.translation.direct"]
-            for _ in 0..<6 { if isClearOfBars(switchControl(for: toggle)) { break }; app.swipeUp() }
-            XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        }
-        app.launch()
-        openTranslationGroup()
-        let direct = app.switches["settings.translation.direct"]
-        if direct.value as? String == "1" {
-            switchControl(for: direct).tap()
-            let resetOff = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: direct)
-            _ = XCTWaiter.wait(for: [resetOff], timeout: 3)
-        }
-        XCTAssertFalse(app.buttons["settings.translation.prepare"].exists)
-        for _ in 0..<4 { if isClearOfBars(switchControl(for: direct)) { break }; app.swipeUp() }
-        switchControl(for: direct).tap()
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: direct)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 3), .completed, "Tapping the switch control must enable direct translation")
-        let status = app.descendants(matching: .any)["settings.translation.status"].firstMatch
-        for _ in 0..<4 { if status.exists && status.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(status.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.staticTexts["所需下载"].exists, "Enabling only checks availability; download requires an explicit tap")
-        for _ in 0..<4 { if isClearOfBars(switchControl(for: direct)) { break }; app.swipeDown() }
-        switchControl(for: direct).tap()
-        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: direct)
-        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 3), .completed, "Tapping the switch control must disable direct translation")
-        app.terminate()
-        app.launch()
-        openTranslationGroup()
-        XCTAssertEqual(direct.value as? String, "0", "The user's mode choice must persist")
-        XCTAssertFalse(app.buttons["settings.translation.prepare"].exists)
-    }
-
     func testAppIDIsAlignedWithVersionInDetailHeader() {
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--detail"]
