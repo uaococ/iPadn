@@ -37,8 +37,7 @@ struct DownloadsView: View {
     @State private var actionBusy = false
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
-    @State private var pendingPackage: PackageRoute?
-    @State private var pendingStart: UUID?
+
     @State private var pendingLibrary = false
     @State private var pendingAddLink = false
     @State private var pendingActionError: String?
@@ -214,7 +213,7 @@ struct DownloadsView: View {
             NavigationStack {
                 if let job = manager.jobs.first(where: { $0.id == item.id }) {
                     Form {
-                        Section { AppRow(app: packageDisplayApp(job)); TaskStatusPill(status: job.status) }
+                        Section { AppRow(app: packageDisplayApp(job)) }
                         Section("任务信息") {
                             LabeledContent("客户端") {
                                 HStack(spacing: 6) {
@@ -261,7 +260,7 @@ struct DownloadsView: View {
                                 decryptSection(job: job, file: file)
                             }
                         }
-                    }.toolPage().navigationTitle("任务详情").navigationBarTitleDisplayMode(.inline)
+                    }.toolPage().navigationTitle("详情").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { inspecting = nil } } }
                 }
             }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
@@ -345,7 +344,6 @@ struct DownloadsView: View {
             decrypted: hasDecrypted,
             encryptionState: encryptionState,
             editing: editing,
-            inspecting: { inspecting = job },
             primary: { primary(job) },
             updating: { downloadUpdate(job) }
         )
@@ -354,14 +352,7 @@ struct DownloadsView: View {
         guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
         return packages.attempts(url: url, jobID: job.id).first
     }
-    /// All cross-tab requests wait for the actual sheet onDismiss callback.
-    private func openPackage(_ route: PackageRoute, start: UUID? = nil) {
-        pendingPackage = route
-        pendingStart = start
-        if inspecting != nil { inspecting = nil }
-        else if showingActions { showingActions = false }
-        else { flushPackageNavigation() }
-    }
+    /// 在 sheet 关闭后处理挂起的动作（加链接 / 回解密库）。
     private func flushPackageNavigation() {
         guard !showingActions, inspecting == nil else { return }
         if let error = pendingActionError {
@@ -374,39 +365,34 @@ struct DownloadsView: View {
             return
         }
         if pendingLibrary { pendingLibrary = false; packages.showLibrary() }
-        guard let route = pendingPackage else { return }
-        let start = pendingStart
-        pendingPackage = nil; pendingStart = nil
-        packages.navigate(route)
-        if let id = start, let job = manager.jobs.first(where: { $0.id == id }), let url = manager.fileURL(job) {
-            packages.requestStart(url: url, job: job)
-        }
     }
     private func startDecrypt(_ job: DownloadJob) {
-        guard job.status == .completed, manager.fileURL(job) != nil else { return }
-        openPackage(.source(job.id), start: job.id)
+        guard job.status == .completed, let url = manager.fileURL(job) else { return }
+        // 详情页已删：关掉详情页（若正开着）后直接开始解密；start 里调
+        // showLibrary，经 navigationRevision 自动切到解密 tab，在“正在处理”卡片看进度。
+        inspecting = nil
+        packages.requestStart(url: url, job: job)
     }
     @ViewBuilder private func decryptSection(job: DownloadJob, file: URL) -> some View {
         let record = packageRecord(job)
+        // 和列表同一套判断：有 state==.plain 的解密记录就直接判未加密，
+        // 否则用扫描结果（原来只看扫描结果，才会出现列表未加密、这里无法确定）。
+        let unifiedState = packages.listedEncryptionState(for: file, jobID: job.id)
         Section("解密") {
             LabeledContent(
                 "原始 IPA",
                 value: packages.detecting.contains(file)
                     ? AppText.text("正在检查…")
-                    : PackageStage.detection(packages.detections[file] ?? record?.detection)
+                    : PackageStage.detection(unifiedState.map { IPADetection(state: $0) } ?? packages.detections[file] ?? record?.detection)
             )
             .task(id: file) { await packages.detect(file) }
             if let record {
                 let style = DecryptOutcomeStyle(record)
                 LabeledContent("最近处理", value: style.title)
-                if style == .running {
-                    Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
-                } else if style == .success && packages.currentOutput(record) != nil {
-                    Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
-                } else if style == .partial && packages.currentOutput(record) != nil {
-                    Button("查看部分成功产物", systemImage: "exclamationmark.triangle") { openPackage(.record(record.id)) }
-                } else {
-                    Button("查看处理记录", systemImage: "clock") { openPackage(.record(record.id)) }
+                if style == .success && packages.currentOutput(record) != nil {
+                    Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
+                } else if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
+                    // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
                     if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                         Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
                             .accessibilityIdentifier("download.details.decrypt")
@@ -416,7 +402,7 @@ struct DownloadsView: View {
                 Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
                     .accessibilityIdentifier("download.details.decrypt")
             }
-            Button("查看原始 IPA", systemImage: "shippingbox") { openPackage(.source(job.id)) }
+
         }
     }
     private func shareAction(_ job: DownloadJob) -> [RevealAction] {
@@ -587,7 +573,7 @@ struct DownloadsView: View {
                                                 }
                                             }
                                         }
-                                        Button("任务详情", systemImage: "info.circle") { inspecting = job }
+                                        Button("详情", systemImage: "info.circle") { inspecting = job }
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job) {
                                             Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                                                 inspectingPackage = PackageInspectTarget(file: file, job: job)
@@ -596,13 +582,8 @@ struct DownloadsView: View {
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                                             if let record = packageRecord(job) {
                                                 let style = DecryptOutcomeStyle(record)
-                                                if style == .running {
-                                                    Button("查看解密进度", systemImage: "circle.dotted") { openPackage(.record(record.id)) }
-                                                } else if style == .success && packages.currentOutput(record) != nil {
-                                                    Button("查看解密结果", systemImage: "lock.open") { openPackage(.record(record.id)) }
-                                                } else if style == .partial && packages.currentOutput(record) != nil {
-                                                    Button("查看部分成功产物", systemImage: "exclamationmark.triangle") { openPackage(.record(record.id)) }
-                                                } else {
+                                                // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
+                                                if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
                                                     Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
                                                 }
                                             } else {
@@ -749,7 +730,6 @@ struct DownloadTaskRow: View {
     var decrypted = false
     var encryptionState: EncryptionState? = nil
     var editing = false
-    var inspecting: () -> Void
     var primary: () -> Void
     var updating: () -> Void = {}
     /// The status seen last, so finishing in front of the user can be shown.
@@ -821,7 +801,6 @@ struct DownloadTaskRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .contentShape(Rectangle())
     }
     /// Identity of the status line and trailing control: a change swaps them
     /// with the sequential transition below instead of a cross-fade.
@@ -986,13 +965,13 @@ struct DownloadTaskRow: View {
         VStack(alignment: .leading, spacing: 12) {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
-                    Button(action: inspecting) { appHeading }.buttonStyle(RevealRowButtonStyle())
+                    appHeading
                     trailingControls
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             } else {
                 HStack(spacing: 10) {
-                    Button(action: inspecting) { appHeading }.buttonStyle(RevealRowButtonStyle())
+                    appHeading
                     trailingControls
                 }
             }
