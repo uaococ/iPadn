@@ -62,7 +62,6 @@ struct SettingsView: View {
     @State private var clearCache = false
     @State private var backupPresentationTask: Task<Void, Never>?
     var body: some View {
-        ScrollViewReader { reader in
         Form {
             if page == .notifications {
             Section {
@@ -319,15 +318,6 @@ struct SettingsView: View {
                 Button("恢复默认设置", role: .destructive) { resetSettings = true }
             }
             }
-        }
-        .compatibleOnChange(of: store.settings.directTranslation) { on in
-            guard on, page == .appearance else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(150))
-                guard store.settings.directTranslation else { return }
-                withAnimation { reader.scrollTo("settings.translation.resources", anchor: .bottom) }
-            }
-        }
         }
         .toolPage().navigationTitle(page.title).navigationBarTitleDisplayMode(.inline)
         .compatibleOnChange(of: scenePhase) { phase in if phase == .active { icons.refresh() } }
