@@ -480,7 +480,6 @@ struct ToolSettings: Codable, Equatable {
     var store = StoreContext()
     var maxConcurrentDownloads = 3
     var maxQueuedDownloads = 10
-    var searchLimit = 30
     var notifications = true
     /// Background checks for newer versions of downloaded apps, with a notification.
     var updateNotifications = true
@@ -494,32 +493,19 @@ struct ToolSettings: Codable, Equatable {
     var baseCurrency = "CNY"
     /// Use foreground in-process downloads to bypass nsurlsessiond sandbox issues on enterprise resigns.
     var compatibleDownloadMode = false
-    /// The Discover section (top charts) on the search page.
-    var showDiscover = true
-    /// Reviews card and review loading on the app detail page.
-    var showAppReviews = true
-    /// Face ID, Touch ID or the passcode before iPadn's content shows.
-    var appLock = false
-    /// Seconds away from iPadn before the lock asks again.
-    var appLockDelay = 0
     /// Downloads wait while only cellular data is available.
     var wifiOnlyDownloads = false
     /// Opens the install sheet and starts installing when a download finishes.
     var autoInstall = false
     /// Download progress on the Lock Screen and in the Dynamic Island.
     var downloadLiveActivity = true
-    /// Shows app icons beside historical versions and fetches them on demand.
-    var showHistoryIcons = true
     /// Ranks confirmed-delisted matching apps ahead of listed results in keyword search.
     var prioritizeDelistedSearchResults = true
     /// Preferred given/family name order when displaying Apple accounts.
-    var accountNameOrder: AccountNameOrder = .givenFirst
+    var accountNameOrder: AccountNameOrder = .familyFirst
     /// Preferred navigation chrome on iPad regular-width layouts.
     var iPadNavigationStyle: IPadNavigationStyle = .topAndSidebar
     var useSignerCache = true
-    var appearance = "system"
-    /// 2 once the appearance default is following the system (1.7.0 saved its dark default).
-    var appearanceSchema = 2
     var plistServer = ""
     /// One-tap installation through the public loopback certificate (default).
     var automaticInstallation = true
@@ -538,12 +524,12 @@ struct ToolSettings: Codable, Equatable {
 
     init() { }
     private enum CodingKeys: String, CodingKey {
-        case store, maxConcurrentDownloads, maxQueuedDownloads, searchLimit, notifications
-        case useSignerCache, appearance, plistServer, versionSources, localInstallation, localInstallHost
+        case store, maxConcurrentDownloads, maxQueuedDownloads, notifications
+        case useSignerCache, plistServer, versionSources, localInstallation, localInstallHost
         case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
-        case appearanceSchema, compatibleDownloadMode, nativeInstallation, versionSourcesSchema, appLock, appLockDelay, showDiscover, showAppReviews
+        case compatibleDownloadMode, nativeInstallation, versionSourcesSchema
         case wifiOnlyDownloads, autoInstall
-        case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle
+        case downloadLiveActivity, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle
     }
     init(from decoder: Decoder) throws {
         self.init()
@@ -551,17 +537,11 @@ struct ToolSettings: Codable, Equatable {
         store = try values.decodeIfPresent(StoreContext.self, forKey: .store) ?? store
         maxConcurrentDownloads = min(6, max(1, try values.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads) ?? maxConcurrentDownloads))
         maxQueuedDownloads = min(100, max(1, try values.decodeIfPresent(Int.self, forKey: .maxQueuedDownloads) ?? maxQueuedDownloads))
-        searchLimit = min(200, max(1, try values.decodeIfPresent(Int.self, forKey: .searchLimit) ?? searchLimit))
         notifications = try values.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
         updateNotifications = try values.decodeIfPresent(Bool.self, forKey: .updateNotifications) ?? updateNotifications
-        showDiscover = try values.decodeIfPresent(Bool.self, forKey: .showDiscover) ?? showDiscover
-        showAppReviews = try values.decodeIfPresent(Bool.self, forKey: .showAppReviews) ?? showAppReviews
-        appLock = try values.decodeIfPresent(Bool.self, forKey: .appLock) ?? appLock
-        appLockDelay = min(3600, max(0, try values.decodeIfPresent(Int.self, forKey: .appLockDelay) ?? appLockDelay))
         wifiOnlyDownloads = try values.decodeIfPresent(Bool.self, forKey: .wifiOnlyDownloads) ?? wifiOnlyDownloads
         autoInstall = try values.decodeIfPresent(Bool.self, forKey: .autoInstall) ?? autoInstall
         downloadLiveActivity = try values.decodeIfPresent(Bool.self, forKey: .downloadLiveActivity) ?? downloadLiveActivity
-        showHistoryIcons = try values.decodeIfPresent(Bool.self, forKey: .showHistoryIcons) ?? showHistoryIcons
         prioritizeDelistedSearchResults = try values.decodeIfPresent(Bool.self, forKey: .prioritizeDelistedSearchResults) ?? prioritizeDelistedSearchResults
         if let rawOrder = try values.decodeIfPresent(String.self, forKey: .accountNameOrder),
            let parsedOrder = AccountNameOrder(rawValue: rawOrder) {
@@ -586,8 +566,6 @@ struct ToolSettings: Codable, Equatable {
         }
         compatibleDownloadMode = try values.decodeIfPresent(Bool.self, forKey: .compatibleDownloadMode) ?? compatibleDownloadMode
         useSignerCache = try values.decodeIfPresent(Bool.self, forKey: .useSignerCache) ?? useSignerCache
-        appearance = try values.decodeIfPresent(String.self, forKey: .appearance) ?? appearance
-        if !["system", "light", "dark"].contains(appearance) { appearance = "system" }
         plistServer = try values.decodeIfPresent(String.self, forKey: .plistServer) ?? plistServer
         localInstallation = try values.decodeIfPresent(Bool.self, forKey: .localInstallation) ?? plistServer.isEmpty
         localInstallHost = ManifestBuilder.migratedLocalHost(try values.decodeIfPresent(String.self, forKey: .localInstallHost) ?? localInstallHost)
