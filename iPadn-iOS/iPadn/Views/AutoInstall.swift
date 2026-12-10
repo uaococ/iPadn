@@ -15,7 +15,7 @@ enum AutoInstall {
 
     static func presentNext(_ store: ToolStore) {
         guard !LocalResources.isPreview, showing == nil, store.installingJob == nil,
-              UIApplication.shared.applicationState == .active, !AppLock.shared.locked,
+              UIApplication.shared.applicationState == .active,
               store.externalDownloadPrompt == nil, store.errorMessage == nil else { return }
 
         let nextView: AnyView
@@ -34,7 +34,7 @@ enum AutoInstall {
                     .environmentObject(store.signer)
                     .tint(UX.tint)
                     .toggleStyle(TintedSwitchToggleStyle())
-                    .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
+                    .preferredColorScheme(nil)
             )
             store.downloads.pendingAutoInstalls.removeAll { $0 == id }
         } else if let target = store.downloads.pendingExternalAutoInstalls.first {
@@ -58,7 +58,7 @@ enum AutoInstall {
                     .environmentObject(store.signer)
                     .tint(UX.tint)
                     .toggleStyle(TintedSwitchToggleStyle())
-                    .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
+                    .preferredColorScheme(nil)
             )
             store.downloads.pendingExternalAutoInstalls.removeAll { $0.id == target.id }
         } else {
