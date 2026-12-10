@@ -669,7 +669,7 @@ struct CheckShape: Shape {
 
 struct EmptyState: View {
     let title: LocalizedStringKey
-    let message: LocalizedStringKey
+    let message: LocalizedStringKey? = nil
     var symbol: String? = nil
     var actionTitle: LocalizedStringKey? = nil
     var action: (() -> Void)? = nil
@@ -680,8 +680,10 @@ struct EmptyState: View {
                     .padding(.bottom, 6)
             }
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-            Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let actionTitle, let action {
                 Button(actionTitle, action: action).buttonStyle(CapsuleButtonStyle()).padding(.top, 8)
             }
