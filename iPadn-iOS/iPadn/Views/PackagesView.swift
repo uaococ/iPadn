@@ -172,36 +172,6 @@ struct PackagesView: View {
     }
 
     @ViewBuilder private var library: some View {
-        if !hasVisibleItems && term.isEmpty {
-            // No products (and no search): center the empty state in the
-            // page instead of pinning it to the top of a list.
-            VStack(alignment: .leading, spacing: 0) {
-                PageHeader(title: "已解密项目")
-                    .onScrolledUnderBar { headerAway = $0 }
-                    .padding(.horizontal, 20)
-                if importing || !importedIDs.isEmpty {
-                    importProgressContent
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                }
-                if let importIssue {
-                    importIssueRow(importIssue)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                }
-                DecryptLiveSummary()
-                    .padding(.horizontal, 20)
-                if !(service.isRunning && service.activeRecordID != nil) {
-                    Spacer()
-                    EmptyState(
-                        title: "还没有解密产物",
-                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
-                    )
-                    Spacer()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
             List {
                 Section {
                     PageHeader(title: "已解密项目")
@@ -222,7 +192,6 @@ struct PackagesView: View {
                 }
                 productSections
             }
-        }
     }
 
     private var importProgress: some View {
@@ -441,16 +410,19 @@ struct PackagesView: View {
         let verified = partitioned.verified
         let review = partitioned.review
         if verified.isEmpty && review.isEmpty && currentOrphans.isEmpty {
-            // Search with no matches. The no-products empty state lives in
-            // `library`, which centers it outside the list.
-            Section {
-                EmptyState(
-                    title: "没有匹配的安装包",
-                    message: "试试换个关键词，或清除搜索条件。",
-                    symbol: "magnifyingglass",
-                    actionTitle: "清除搜索"
-                ) { term = "" }
-            }.listRowBackground(Color.clear)
+            if !term.isEmpty {
+                // Search with no matches.
+                Section {
+                    EmptyState(
+                        title: "没有匹配的安装包",
+                        message: "试试换个关键词，或清除搜索条件。",
+                        symbol: "magnifyingglass",
+                        actionTitle: "清除搜索"
+                    ) { term = "" }
+                }.listRowBackground(Color.clear)
+            }
+            // Otherwise decrypting with no products yet: the running card
+            // above is the content, so nothing is shown here.
         } else {
             if !verified.isEmpty {
                 Section("校验通过") {
