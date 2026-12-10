@@ -313,9 +313,6 @@ struct AppDetailView: View {
                     }
                     .padding(.bottom, 24)
                 }
-                if store.settings.showAppReviews, !app.isDelisted {
-                    ReviewsCard(app: app).padding(.bottom, 24)
-                }
                 if !app.isDelisted {
                     CardSection {
                         if store.isFavorite(app) { PriceHistorySection(app: app) }
@@ -638,7 +635,7 @@ struct AppDetailView: View {
         let platform = store.settings.store.platform
         let isVisualPreview = store.isVisualPreview
         let appID = app.id
-        let showIcons = store.settings.showHistoryIcons
+        let showIcons = false
         let allowMetadata = readsMetadata
 
         HStack(alignment: .firstTextBaseline) {
