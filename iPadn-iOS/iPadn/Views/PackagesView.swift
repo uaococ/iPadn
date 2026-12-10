@@ -339,12 +339,15 @@ struct PackagesView: View {
             }
         }
         importedIDs.subtract(finished)
-        if let singleCompletedID {
+        if singleCompletedID != nil {
             importAllowsAutoOpen = false
+            let succeeded = importSucceeded
             importTotal = 0
             importProcessed = 0
             importSucceeded = 0
-            ui.navigate(.source(singleCompletedID))
+            if succeeded > 0 {
+                store.infoMessage = AppText.text("已添加 \(succeeded) 个安装包")
+            }
             return
         }
         if !importing && importedIDs.isEmpty && importTotal > 0 {
@@ -486,7 +489,6 @@ struct PackagesView: View {
     private func productRow(_ record: DecryptRecord) -> some View {
         let style = DecryptOutcomeStyle(record)
         let job = ui.job(for: record, manager: manager)
-        let source = ui.source(for: record, manager: manager)
         let resolvedName = job?.app.name ?? record.appName
         let cleanName = PackageStage.displayName(resolvedName)
         let rawVersion = (record.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -507,40 +509,35 @@ struct PackagesView: View {
             status: style.title,
             symbol: style.symbol,
             color: style.color,
-            trailingNote: record.finishedAt?.formatted(date: .omitted, time: .shortened),
             platform: productPlatform
         )
 
+        // 分享只对成功记录保留；非成功记录不再提供分享（详情页已删，不另设导出路径）。
+        let actions: [RevealAction] = [
+            .delete(fills: true) {
+                if let url = outputURL { swipeDeleteOutput(record: record, url: url) }
+            },
+        ] + ((style == .success && outputURL != nil) ? [
+            RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
+                if let url = outputURL {
+                    exportFile(url, suggestedName: suggestedName, kind: .share)
+                }
+            },
+        ] : [])
         return selectableRow(.output(record.id), disabled: service.isRunning, content: { row }) {
-            packageNavRow(route: .record(record.id)) { row }
+            row
                 .revealActions(
                     id: "pkg.out." + record.id.uuidString,
                     enabled: !service.isRunning && outputURL != nil,
                     restored: packageRemovals.recentlyRestoredRecordIDs.contains(record.id),
-                    [
-                        .delete(fills: true) {
-                            if let url = outputURL { swipeDeleteOutput(record: record, url: url) }
-                        },
-                        RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
-                            if let url = outputURL, style == .success {
-                                exportFile(url, suggestedName: suggestedName, kind: .share)
-                            } else {
-                                ui.navigate(.record(record.id))
-                            }
-                        }
-                    ]
+                    actions
                 )
                 .contextMenu {
                     if let url = outputURL {
                         if style == .success {
                             Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
                             Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
-                        } else {
-                            Button("查看详情并导出…", systemImage: "exclamationmark.triangle") { ui.navigate(.record(record.id)) }
                         }
-                    }
-                    if let source {
-                        Button("重新解密", systemImage: "arrow.clockwise") { ui.requestStart(url: source, job: job) }
                     }
                     Button("删除产物文件", systemImage: "trash", role: .destructive) {
                         if let url = outputURL { pendingDelete = .outputRecord(record, url) }
