@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 enum PackageRoute: Hashable {
-    case source(UUID), record(UUID), file(URL), unlinked(URL), history, options, help, log(UUID)
+    case unlinked(URL), history, options, help, log(UUID)
 }
 
 struct StandalonePackageMeta: Equatable {
@@ -183,11 +183,15 @@ final class FairPlayPresentation: ObservableObject {
         }
         guard !service.isRunning else {
             if !automatic {
-                if let record = records.records.first(where: { $0.id == service.activeRecordID }),
-                   record.sourceJobID == job?.id
-                    && record.sourceName == url.lastPathComponent
-                    && (job != nil || record.sourceBytes == cachedFileSize(of: url)) {
-                    navigate(.record(record.id))
+                let isSameActiveTask = records.records.contains {
+                    $0.id == service.activeRecordID
+                        && $0.sourceJobID == job?.id
+                        && $0.sourceName == url.lastPathComponent
+                        && (job != nil || $0.sourceBytes == cachedFileSize(of: url))
+                }
+                if isSameActiveTask {
+                    // 详情页已删：切到解密 tab，在“正在处理”卡片看进度。
+                    showLibrary()
                 } else { busy = true }
             }
             return
@@ -259,7 +263,8 @@ final class FairPlayPresentation: ObservableObject {
                     }
                 }
             }
-            if !automatic { navigate(.record(id)) }
+            // 详情页已删：手动开始后切到解密 tab，在“正在处理”卡片看进度。
+            if !automatic { showLibrary() }
         }
     }
 
