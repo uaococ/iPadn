@@ -322,7 +322,6 @@ final class ToolStore: ObservableObject {
     let metadataStore = VersionMetadataStore()
     let downloads: DownloadManager
     let installation = InstallationService()
-    let packageFileRemovals = PackageFileRemovalStore.shared
     lazy var apple = AppleService(signer: signer)
     @Published var settings: ToolSettings {
         didSet {
@@ -1399,87 +1398,6 @@ final class ToolStore: ObservableObject {
         persistHistory()
     }
 
-    private enum RemovalUndoStyle {
-        case tasks
-        case packages
-    }
-
-    private struct StagedUndoItem {
-        let token: UUID
-        let count: Int
-    }
-    private var downloadUndoItems: [StagedUndoItem] = []
-    private var packageFileUndoItems: [StagedUndoItem] = []
-    private var removalUndoStyle: RemovalUndoStyle = .tasks
-    private var removalUndoNoticeID: UUID?
-
-    private func presentRemovalUndoNotice(
-        created: Date,
-        addedDownloads: [StagedUndoItem] = [],
-        addedPackageFiles: [StagedUndoItem] = [],
-        style: RemovalUndoStyle = .tasks
-    ) {
-        let reusingBanner = undoNotice?.id != nil
-            && undoNotice?.id == removalUndoNoticeID
-            && Date().timeIntervalSince(undoNotice?.created ?? .distantPast) < UndoNotice.duration
-        if !reusingBanner {
-            downloadUndoItems.removeAll()
-            packageFileUndoItems.removeAll()
-            removalUndoStyle = style
-        } else if removalUndoStyle != style {
-            removalUndoStyle = .tasks
-        }
-        downloadUndoItems.append(contentsOf: addedDownloads)
-        packageFileUndoItems.append(contentsOf: addedPackageFiles)
-
-        let dlTokens = downloadUndoItems.map(\.token)
-        let pkgTokens = packageFileUndoItems.map(\.token)
-        let deadline = created.addingTimeInterval(UndoNotice.duration)
-        if !dlTokens.isEmpty {
-            downloads.extendRemovalUndo(dlTokens, until: deadline)
-        }
-        if !pkgTokens.isEmpty {
-            packageFileRemovals.extendRemovalUndo(pkgTokens, until: deadline)
-        }
-        let totalCount = downloadUndoItems.reduce(0) { $0 + $1.count }
-            + packageFileUndoItems.reduce(0) { $0 + $1.count }
-        guard totalCount > 0 else { return }
-
-        let noticeID = reusingBanner ? (undoNotice?.id ?? UUID()) : UUID()
-        let revision = reusingBanner ? (undoNotice?.revision ?? 0) + 1 : 1
-        let bannerText = removalUndoStyle == .packages
-            ? AppText.text("已删除 \(totalCount) 个安装包")
-            : AppText.text("已删除 \(totalCount) 项任务与文件")
-        let notice = UndoNotice(
-            id: noticeID,
-            revision: revision,
-            created: created,
-            message: bannerText
-        ) { [weak self] notice in
-            guard let self else { return }
-            Task { @MainActor in
-                var firstError: Error?
-                if !dlTokens.isEmpty {
-                    do {
-                        try await self.downloads.undoRemovalGroup(dlTokens)
-                        FairPlayPresentation.shared.markFilesChanged()
-                    } catch { firstError = firstError ?? error }
-                }
-                if !pkgTokens.isEmpty {
-                    do { try self.packageFileRemovals.undoRemovalGroup(pkgTokens) }
-                    catch { firstError = firstError ?? error }
-                }
-                if let firstError {
-                    self.errorMessage = firstError.localizedDescription
-                    self.rearmUndoNotice(notice, removalNotice: true)
-                } else {
-                    UX.feedback()
-                }
-            }
-        }
-        undoNotice = notice
-        removalUndoNoticeID = notice.id
-    }
 
     func removeDownloadsBatchImmediately(jobIDs: Set<UUID>) async throws {
         guard !jobIDs.isEmpty else { return }
@@ -1490,38 +1408,14 @@ final class ToolStore: ObservableObject {
         }
     }
 
-    func removePackageFileWithUndo(_ url: URL) throws {
-        guard let receipt = try packageFileRemovals.removeFileReversibly(at: url) else {
-            infoMessage = AppText.text("已删除文件")
-            return
-        }
-        presentRemovalUndoNotice(
-            created: receipt.created,
-            addedPackageFiles: [StagedUndoItem(token: receipt.token, count: 1)],
-            style: .packages
-        )
-    }
-
-    func removeDecryptOutputWithUndo(recordID: UUID, fileURL: URL) throws {
-        guard let receipt = try packageFileRemovals.removeDecryptOutputReversibly(recordID: recordID, fileURL: fileURL) else {
-            infoMessage = AppText.text("已删除产物文件")
-            return
-        }
-        presentRemovalUndoNotice(
-            created: receipt.created,
-            addedPackageFiles: [StagedUndoItem(token: receipt.token, count: 1)],
-            style: .packages
-        )
-    }
     func undoLastAction() {
         let notice = undoNotice; undoNotice = nil
         guard let notice, Date().timeIntervalSince(notice.created) < UndoNotice.duration else { return }
         notice.restore(notice)
     }
-    private func rearmUndoNotice(_ notice: UndoNotice, removalNotice: Bool = false) {
+    private func rearmUndoNotice(_ notice: UndoNotice) {
         guard undoNotice == nil, Date().timeIntervalSince(notice.created) < UndoNotice.duration else { return }
         undoNotice = notice
-        if removalNotice { removalUndoNoticeID = notice.id }
     }
     private func persistHistory() {
         if let data = try? JSONEncoder().encode(searchHistory) { LocalResources.defaults.set(data, forKey: LocalResources.searchHistory) }
