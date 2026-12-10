@@ -115984,72 +115984,982 @@
         }
       }
     },
-    "暂时无法获取历史版本，可手动输入版本 ID": {
+    "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法获取历史版本，可手动输入版本 ID"
+            "value": "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Older versions aren't available. Enter a version ID manually."
+            "value": "Apple's server or your proxy node did not respond (%lld). Switch proxy nodes, turn off VPN/proxy to connect directly, or try again later."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "暫時無法取得歷史版本，可手動輸入版本 ID"
+            "value": "Apple 伺服器或代理節點暫時無回應（%lld），請切換代理節點、關閉 VPN／代理直連，或稍後重試。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "履歴バージョンを一時的に取得できません。バージョン ID を手動で入力してください。"
+            "value": "Appleのサーバーまたはプロキシノードが応答しません（%lld）。プロキシノードを切り替えるか、VPN／プロキシをオフにして直接接続するか、後でもう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전 버전을 일시적으로 가져올 수 없습니다. 버전 ID를 수동으로 입력하세요."
+            "value": "Apple 서버 또는 프록시 노드가 응답하지 않습니다(%lld). 프록시 노드를 변경하거나 VPN/프록시를 꺼서 직접 연결한 뒤 다시 시도해 주세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удаётся получить историю версий. Введите идентификатор версии вручную."
+            "value": "Сервер Apple или прокси-узел временно не отвечает (%lld). Смените узел прокси, отключите VPN/прокси или повторите попытку позже."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede obtener el historial de versiones por ahora. Introduce el ID de versión manualmente."
+            "value": "El servidor de Apple o tu nodo proxy no respondió (%lld). Cambia de nodo proxy, desactiva la VPN/proxy o inténtalo más tarde."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de récupérer l’historique des versions pour le moment. Saisissez manuellement un ID de version."
+            "value": "Le serveur Apple ou votre nœud proxy ne répond pas (%lld). Changez de nœud proxy, désactivez le VPN/proxy ou réessayez plus tard."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Versionsverlauf ist derzeit nicht verfügbar. Gib eine Versions-ID manuell ein."
+            "value": "Der Apple-Server oder dein Proxy-Knoten antwortet nicht (%lld). Wechsle den Proxy-Knoten, deaktiviere VPN/Proxy oder versuche es später erneut."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não foi possível obter o histórico de versões. Insira o ID da versão manualmente."
+            "value": "O servidor da Apple ou o nó proxy não respondeu (%lld). Troque o nó proxy, desative a VPN/proxy ou tente novamente mais tarde."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تعذّر الحصول على سجل الإصدارات مؤقتاً. أدخل معرّف الإصدار يدوياً."
+            "value": "لم يستجب خادم Apple أو عقدة الوكيل (%lld). بدّل عقدة الوكيل أو أوقف VPN/الوكيل للاتصال المباشر أو حاول لاحقًا."
+          }
+        }
+      }
+    },
+    "另一个账号正在验证，请稍后重试": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个账号正在验证，请稍后重试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another account is currently being verified. Try again shortly."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個帳號正在驗證，請稍後重試"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアカウントを確認中です。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 계정을 확인하는 중입니다. 잠시 후 다시 시도해 주세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас проверяется другая учетная запись. Повторите попытку позже."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se está verificando otra cuenta. Inténtalo de nuevo en un momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre compte est en cours de vérification. Réessayez bientôt."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Konto wird gerade überprüft. Versuche es gleich erneut."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outra conta está sendo verificada. Tente novamente em instantes."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التحقق من حساب آخر حاليًا. حاول مرة أخرى بعد قليل."
+          }
+        }
+      }
+    },
+    "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signing tool duplicated the TeamID suffix on this build's App Group identifier, so iOS cannot mount the shared container."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到目前簽名的 App Group 識別碼被重簽工具重複拼接了 TeamID，系統無法掛載共享容器。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "署名ツールにより App Group 識別子の TeamID が二重に付与されているため、iOS が共有コンテナをマウントできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서명 도구가 App Group 식별자에 TeamID를 중복 추가하여 iOS가 공유 컨테이너를 마운트할 수 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструмент подписи продублировал TeamID в идентификаторе App Group, поэтому iOS не может смонтировать общий контейнер."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La herramienta de firma duplicó el TeamID en el identificador de App Group, por lo que iOS no puede montar el contenedor compartido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'outil de signature a dupliqué le TeamID dans l'identifiant App Group ; iOS ne peut donc pas monter le conteneur partagé."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Signiertool hat die TeamID im App-Group-Bezeichner doppelt angehängt, sodass iOS den gemeinsamen Container nicht einbinden kann."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ferramenta de assinatura duplicou o TeamID no identificador de App Group, impedindo o iOS de montar o contêiner compartilhado."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كرّرت أداة التوقيع لاحقة TeamID في معرّف App Group، لذا يتعذر على iOS تحميل الحاوية المشتركة."
+          }
+        }
+      }
+    },
+    "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstall iPadn with a certificate or signer that grants a valid App Group entitlement (without duplicating TeamID). Free personal accounts or AltStore / SideStore / LiveContainer installs without a working App Group cannot provide this capability."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請使用支援正確分配 App Group 權限的憑證或簽名工具（並關閉多餘的 TeamID 改寫）重新安裝 iPadn 後再試；免費個人帳號或未分配 App Group 的 AltStore／SideStore／LiveContainer 簽名無法提供此能力。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効な App Group 権限を付与できる証明書または署名ツール（余分な TeamID 書き換えを無効化）で iPadn を再インストールしてください。無料個人アカウントや App Group のない AltStore / SideStore / LiveContainer 署名では利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "유효한 App Group 권한을 부여하는 인증서나 서명 도구(중복 TeamID 변경 비활성화)로 iPadn을 다시 설치하세요. 무료 개인 계정이나 App Group이 없는 AltStore / SideStore / LiveContainer 서명에서는 지원되지 않습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переустановите iPadn с сертификатом или подписью, корректно выдающей права App Group (без дублирования TeamID). Бесплатные аккаунты и подписи AltStore / SideStore / LiveContainer без App Group не поддерживают эту функцию."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstala iPadn con un certificado o firmador que asigne correctamente permisos de App Group (sin duplicar el TeamID). Las cuentas gratuitas o instalaciones sin App Group en AltStore / SideStore / LiveContainer no admiten esta función."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinstallez iPadn avec un certificat ou outil de signature attribuant correctement un App Group (sans dupliquer le TeamID). Les comptes gratuits ou installations AltStore / SideStore / LiveContainer sans App Group ne peuvent pas fournir cette capacité."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiere iPadn mit einem Zertifikat oder Signiertool neu, das gültige App-Group-Berechtigungen vergibt (ohne doppelte TeamID). Kostenlose Konten oder AltStore / SideStore / LiveContainer ohne App Group unterstützen dies nicht."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstale o iPadn com um certificado ou assinador que conceda permissões válidas de App Group (sem duplicar o TeamID). Contas gratuitas ou instalações do AltStore / SideStore / LiveContainer sem App Group não oferecem esse recurso."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أعد تثبيت iPadn بشهادة أو أداة توقيع تمنح صلاحية App Group صالحة (دون تكرار TeamID). لا تدعم الحسابات المجانية أو التثبيت عبر AltStore / SideStore / LiveContainer دون App Group هذه الميزة."
+          }
+        }
+      }
+    },
+    "商店地区：%@ · 余额：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商店地区：%@ · 余额：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storefront: %@ · Balance: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商店地區：%@ · 餘額：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストア地域：%@ · 残高：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스토어 지역: %@ · 잔액: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регион: %@ · Баланс: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Región: %@ · Saldo: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutique : %@ · Solde : %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store-Region: %@ · Guthaben: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Região: %@ · Saldo: %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتجر: %@ · الرصيد: %@"
+          }
+        }
+      }
+    },
+    "正在检查账号状态与余额…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查账号状态与余额…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking account status and balance…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查帳號狀態與餘額…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント状態と残高を確認中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 상태 및 잔액 확인 중…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка статуса аккаунта и баланса…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando estado de la cuenta y saldo…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de l'état du compte et du solde…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontostatus und Guthaben werden geprüft…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando status da conta e saldo…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التحقق من حالة الحساب والرصيد…"
+          }
+        }
+      }
+    },
+    "检查状态与余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查状态与余额"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Status & Balance"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查狀態與餘額"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態と残高を確認"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상태 및 잔액 확인"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить статус и баланс"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar estado y saldo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier l'état et le solde"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status & Guthaben prüfen"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar status e saldo"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التحقق من الحالة والرصيد"
+          }
+        }
+      }
+    },
+    "地区：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地区：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地區：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地域：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지역: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регион: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Región: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Région : %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Região: %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المنطقة: %@"
+          }
+        }
+      }
+    },
+    "余额：暂无余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额：暂无余额"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balance: None"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餘額：暫無餘額"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高：なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잔액: 없음"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Баланс: нет"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo: sin saldo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde : aucun"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben: keines"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo: sem saldo"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرصيد: لا يوجد رصيد"
+          }
+        }
+      }
+    },
+    "余额：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balance: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "餘額：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잔액: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Баланс: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solde : %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saldo: %@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرصيد: %@"
+          }
+        }
+      }
+    },
+    "账号状态正常": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号状态正常"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account active"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號狀態正常"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントは正常です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 상태 정상"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аккаунт в порядке"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta activa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte actif"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto aktiv"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conta ativa"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحساب نشط"
+          }
+        }
+      }
+    },
+    "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple requires two-factor verification for this account. Switch to it or sign in again to verify."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 要求對此帳號進行雙重認證，請先切換到此帳號或重新登入驗證。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple はこのアカウントの 2 ファクタ認証を求めています。切り替えるか再サインインして確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple이 이 계정에 대해 이중 인증을 요구합니다. 이 계정으로 전환하거나 다시 로그인하여 인증해 주세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple требует двухфакторную проверку для этого аккаунта. Переключитесь на него или войдите повторно."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple solicita verificación en dos pasos para esta cuenta. Cambia a ella o inicia sesión de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple demande une authentification à deux facteurs pour ce compte. Basculez dessus ou reconnectez-vous."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple erfordert eine Zwei-Faktor-Bestätigung für dieses Konto. Wechsle zu diesem Konto oder melde dich erneut an."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple exige autenticação de dois fatores para esta conta. Alterne para ela ou entre novamente."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تطلب Apple المصادقة الثنائية لهذا الحساب. انتقل إليه أو سجّل الدخول مجددًا للتحقق."
+          }
+        }
+      }
+    },
+    "此账号缺少本地密码或凭据已失效，请重新登录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账号缺少本地密码或凭据已失效，请重新登录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is missing a saved password or its credentials have expired. Please sign in again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此帳號缺少本機密碼或憑據已失效，請重新登入。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントには保存済みパスワードがないか、資格情報の有効期限が切れています。再サインインしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정에 저장된 암호가 없거나 자격 증명이 만료되었습니다. 다시 로그인해 주세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого аккаунта нет сохраненного пароля или учетные данные устарели. Войдите снова."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cuenta no tiene contraseña guardada o sus credenciales caducaron. Inicia sesión de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce compte n'a pas de mot de passe enregistré ou ses identifiants ont expiré. Veuillez vous reconnecter."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für dieses Konto fehlt das gespeicherte Passwort oder die Zugangsdaten sind abgelaufen. Bitte erneut anmelden."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta conta não tem senha salva ou as credenciais expiraram. Faça login novamente."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتقر هذا الحساب إلى كلمة مرور محفوظة أو انتهت صلاحية بياناته. يُرجى تسجيل الدخول مجددًا."
+          }
+        }
+      }
+    },
+    "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The public GitHub repository stays archived at v2.3.5. Starting with v2.3.6, the unsigned IPA and the matching GPL-2.0 source archive are distributed together on Afdian."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 GitHub 倉庫保留至 v2.3.5 歸檔留存；自 v2.3.6 起，新版本未簽名安裝包及同版本 GPL-2.0 原始碼包統一在愛發電發佈。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 GitHub リポジトリは v2.3.5 のままアーカイブとして保持します。v2.3.6 以降の未署名 IPA と同バージョンの GPL-2.0 ソースは Afdian で一括公開します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 GitHub 저장소는 v2.3.5 상태로 보관됩니다. v2.3.6부터는 미서명 IPA와 동일 버전 GPL-2.0 소스 아카이브가 모두 Afdian에서 배포됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный репозиторий GitHub остаётся на версии v2.3.5 как архив. Начиная с v2.3.6, неподписанные IPA и соответствующие архивы исходного кода GPL-2.0 публикуются на Afdian."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El repositorio público de GitHub permanece archivado en v2.3.5. Desde v2.3.6, los IPA sin firmar y el código fuente GPL-2.0 correspondiente se publican en Afdian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dépôt public GitHub reste archivé à la v2.3.5. À partir de la v2.3.6, les IPA non signés et les archives sources GPL-2.0 correspondantes sont publiés sur Afdian."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das öffentliche GitHub-Repository bleibt als Archiv auf Stand v2.3.5. Ab v2.3.6 erscheinen unsignierte IPAs samt zugehörigem GPL-2.0-Quelltextarchiv auf Afdian."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O repositório público no GitHub permanece arquivado na v2.3.5. A partir da v2.3.6, os IPAs não assinados e o código-fonte GPL-2.0 correspondente são publicados no Afdian."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبقى مستودع GitHub العام مؤرشفاً عند الإصدار v2.3.5. وبدءاً من v2.3.6 تُنشر حزم IPA غير الموقّعة مع أرشيف الكود المصدري المطابق GPL-2.0 على Afdian."
           }
         }
       }
@@ -116124,72 +117034,72 @@
         }
       }
     },
-    "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。": {
+    "暂时无法获取历史版本，可手动输入版本 ID": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。"
+            "value": "暂时无法获取历史版本，可手动输入版本 ID"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The public GitHub repository stays archived at v2.3.5. Starting with v2.3.6, the unsigned IPA and the matching GPL-2.0 source archive are distributed together on Afdian."
+            "value": "Older versions aren't available. Enter a version ID manually."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "公開 GitHub 倉庫保留至 v2.3.5 歸檔留存；自 v2.3.6 起，新版本未簽名安裝包及同版本 GPL-2.0 原始碼包統一在愛發電發佈。"
+            "value": "暫時無法取得歷史版本，可手動輸入版本 ID"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "公開 GitHub リポジトリは v2.3.5 のままアーカイブとして保持します。v2.3.6 以降の未署名 IPA と同バージョンの GPL-2.0 ソースは Afdian で一括公開します。"
+            "value": "履歴バージョンを一時的に取得できません。バージョン ID を手動で入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "공개 GitHub 저장소는 v2.3.5 상태로 보관됩니다. v2.3.6부터는 미서명 IPA와 동일 버전 GPL-2.0 소스 아카이브가 모두 Afdian에서 배포됩니다."
+            "value": "이전 버전을 일시적으로 가져올 수 없습니다. 버전 ID를 수동으로 입력하세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Публичный репозиторий GitHub остаётся на версии v2.3.5 как архив. Начиная с v2.3.6, неподписанные IPA и соответствующие архивы исходного кода GPL-2.0 публикуются на Afdian."
+            "value": "Не удаётся получить историю версий. Введите идентификатор версии вручную."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El repositorio público de GitHub permanece archivado en v2.3.5. Desde v2.3.6, los IPA sin firmar y el código fuente GPL-2.0 correspondiente se publican en Afdian."
+            "value": "No se puede obtener el historial de versiones por ahora. Introduce el ID de versión manualmente."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le dépôt public GitHub reste archivé à la v2.3.5. À partir de la v2.3.6, les IPA non signés et les archives sources GPL-2.0 correspondantes sont publiés sur Afdian."
+            "value": "Impossible de récupérer l’historique des versions pour le moment. Saisissez manuellement un ID de version."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das öffentliche GitHub-Repository bleibt als Archiv auf Stand v2.3.5. Ab v2.3.6 erscheinen unsignierte IPAs samt zugehörigem GPL-2.0-Quelltextarchiv auf Afdian."
+            "value": "Der Versionsverlauf ist derzeit nicht verfügbar. Gib eine Versions-ID manuell ein."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O repositório público no GitHub permanece arquivado na v2.3.5. A partir da v2.3.6, os IPAs não assinados e o código-fonte GPL-2.0 correspondente são publicados no Afdian."
+            "value": "Não foi possível obter o histórico de versões. Insira o ID da versão manualmente."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يبقى مستودع GitHub العام مؤرشفاً عند الإصدار v2.3.5. وبدءاً من v2.3.6 تُنشر حزم IPA غير الموقّعة مع أرشيف الكود المصدري المطابق GPL-2.0 على Afdian."
+            "value": "تعذّر الحصول على سجل الإصدارات مؤقتاً. أدخل معرّف الإصدار يدوياً."
           }
         }
       }
