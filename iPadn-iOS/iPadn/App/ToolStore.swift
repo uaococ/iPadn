@@ -449,7 +449,7 @@ final class ToolStore: ObservableObject {
     }
     /// Newer store versions of downloaded apps, by `DownloadJob.updateKey`.
     @Published private(set) var availableUpdates: [String: StoreApp] = [:]
-    private var updatesChecked: (date: Date, keys: Set<String>)?
+    private var updatesChecked: (date: Date, keys: Set<String>, newest: [String: String])?
     /// Apps kept at a downloaded version: no update reminders. Keyed by
     /// `DownloadJob.updateKey`, valued by the kept version.
     @Published private(set) var keptVersions: [String: String] =
@@ -2291,24 +2291,26 @@ final class ToolStore: ObservableObject {
     }
 
     /// Compares finished downloads with the store's current versions. Runs
-    /// at most every six hours unless forced or the set of apps changed.
+    /// at most every six hours unless forced, the set of apps changed, or a
+    /// newer version was downloaded since the last check.
     func checkForUpdates(force: Bool = false) async {
         #if DEBUG
         if visualPreview { return }
         #endif
         let jobs = downloads.jobs.filter { $0.status != .failed && $0.updateKey != nil && !$0.storeVersion.isEmpty }
         let keys = Set(jobs.filter { $0.status == .completed }.compactMap(\.updateKey))
-        if !force, let checked = updatesChecked, checked.keys == keys,
-           Date().timeIntervalSince(checked.date) < 6 * 3600 { return }
-        guard !keys.isEmpty else { availableUpdates = [:]; return }
-        let country = apple.active.flatMap { StoreService.country(forStorefront: $0.storeFront) } ?? settings.store.country
         // The newest version already downloaded (or downloading) per app.
+        // Computed before the cache check so a fresh download invalidates it.
         var newest: [String: String] = [:]
         for job in jobs {
             guard let key = job.updateKey else { continue }
             if let known = newest[key], !VersionOrder.isNewer(job.storeVersion, than: known) { continue }
             newest[key] = job.storeVersion
         }
+        if !force, let checked = updatesChecked, checked.keys == keys, checked.newest == newest,
+           Date().timeIntervalSince(checked.date) < 6 * 3600 { return }
+        guard !keys.isEmpty else { availableUpdates = [:]; return }
+        let country = apple.active.flatMap { StoreService.country(forStorefront: $0.storeFront) } ?? settings.store.country
         var listings: [String: StoreApp] = [:]
         let byPlatform = Dictionary(grouping: keys, by: { $0.split(separator: "|").first.map(String.init) ?? "" })
         func ids(_ platform: AppPlatform) -> [String] {
@@ -2343,7 +2345,7 @@ final class ToolStore: ObservableObject {
             if let current = newest[key], VersionOrder.isNewer(app.version, than: current) { updates[key] = app }
         }
         availableUpdates = updates
-        updatesChecked = (Date(), keys)
+        updatesChecked = (Date(), keys, newest)
     }
 
     /// Whether each purchase is still on sale in the account's storefront
@@ -2451,7 +2453,10 @@ final class ToolStore: ObservableObject {
 
     /// Downloads the store's current version of a finished download.
     func downloadUpdate(of job: DownloadJob) async throws {
-        guard try await enqueueUpdate(of: job) else { return }
+        guard try await enqueueUpdate(of: job) else {
+            infoMessage = AppText.text("已是最新版本")
+            return
+        }
         infoMessage = AppText.text("已开始下载新版本")
     }
 
@@ -2496,9 +2501,28 @@ final class ToolStore: ObservableObject {
         }
     }
 
+    /// The newest version already downloaded (or downloading) for one app,
+    /// using the same scope as checkForUpdates: finished and in-progress
+    /// jobs with a known store version.
+    private func newestDownloadedVersion(for key: String) -> String? {
+        var newest: String?
+        for job in downloads.jobs where job.updateKey == key && job.status != .failed && !job.storeVersion.isEmpty {
+            if let known = newest, !VersionOrder.isNewer(job.storeVersion, than: known) { continue }
+            newest = job.storeVersion
+        }
+        return newest
+    }
+
     /// Queues the newer version of a finished download; false when there is none.
     private func enqueueUpdate(of job: DownloadJob) async throws -> Bool {
         guard let key = job.updateKey, let platform = job.updatePlatform, let latest = availableUpdates[key] else { return false }
+        // The cached update can be stale: a newer version may already have
+        // been downloaded since the last check. Re-verify against what is
+        // actually on disk before queueing another copy.
+        if let newest = newestDownloadedVersion(for: key), !VersionOrder.isNewer(latest.version, than: newest) {
+            availableUpdates[key] = nil
+            return false
+        }
         guard apple.active != nil else { throw ToolError.message(AppText.text("请先在「账号」中登录 Apple 账号")) }
         var app = latest
         if app.iconURL == nil { app.iconURL = job.app.iconURL }
