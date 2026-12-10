@@ -190,12 +190,15 @@ struct PackagesView: View {
                         .padding(.top, 8)
                 }
                 DecryptLiveSummary()
-                Spacer()
-                EmptyState(
-                    title: "还没有解密产物",
-                    message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
-                )
-                Spacer()
+                    .padding(.horizontal, 20)
+                if !(service.isRunning && service.activeRecordID != nil) {
+                    Spacer()
+                    EmptyState(
+                        title: "还没有解密产物",
+                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
+                    )
+                    Spacer()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -586,11 +589,9 @@ struct PackagesView: View {
             store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
             return
         }
-        do {
-            try store.removeDecryptOutputWithUndo(recordID: record.id, fileURL: url)
-        } catch {
-            store.errorMessage = error.localizedDescription
-        }
+        // Immediate delete, like the long-press menu: executeDelete removes
+        // the file and marks the record, and reports errors itself.
+        executeDelete(.outputRecord(record, url))
     }
 
     private func swipeDeleteUnlinkedFile(_ url: URL) {
@@ -598,14 +599,10 @@ struct PackagesView: View {
             store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
             return
         }
-        do {
-            try store.removePackageFileWithUndo(url)
-            let target = PackageOutputPolicy.canonicalPath(url)
-            withAnimation(UX.motion(reduceMotion)) {
-                orphanedOutputs.removeAll { PackageOutputPolicy.canonicalPath($0) == target }
-            }
-        } catch {
-            store.errorMessage = error.localizedDescription
+        executeDelete(.unlinkedFile(url))
+        let target = PackageOutputPolicy.canonicalPath(url)
+        withAnimation(UX.motion(reduceMotion)) {
+            orphanedOutputs.removeAll { PackageOutputPolicy.canonicalPath($0) == target }
         }
     }
 
