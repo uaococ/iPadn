@@ -163,8 +163,11 @@ final class InteractionTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(size.waitForExistence(timeout: 10))
+        let date = app.staticTexts["detail.version.date.123456789"]
         let identifier = app.staticTexts["detail.version.id.123456789"]
+        XCTAssertTrue(date.exists)
         XCTAssertTrue(identifier.exists)
+        XCTAssertGreaterThanOrEqual(size.frame.minY, date.frame.maxY - 1)
         XCTAssertGreaterThanOrEqual(identifier.frame.minY, size.frame.maxY - 1)
         attach("version-history-large-text", app: app)
     }
