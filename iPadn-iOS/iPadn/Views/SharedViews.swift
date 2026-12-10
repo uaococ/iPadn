@@ -371,7 +371,7 @@ struct RootView: View {
                 }
             }
         }
-        .preferredColorScheme(store.settings.appearance == "system" ? nil : store.settings.appearance == "dark" ? .dark : .light)
+        .preferredColorScheme(nil)
         .compatibleSelectionFeedback(trigger: tabs.id)
         .onAppear {
             tabs.reconcile(with: tabOrder)
