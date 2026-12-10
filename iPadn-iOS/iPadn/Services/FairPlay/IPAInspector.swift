@@ -1,10 +1,13 @@
 import Foundation
 import Compression
+import ZIPFoundation
 
 /// Reads how an IPA is encrypted without unpacking the whole archive, and
 /// without guessing: every Mach-O in `Payload/` (main executable, frameworks,
 /// extensions) is inspected, and anything that cannot be read completely stays
-/// `unknown` instead of being reported as "not encrypted".
+/// `unknown` instead of being reported as "not encrypted". When the
+/// hand-written reader cannot conclude a candidate, ZIPFoundation (the same
+/// reader PackageInfoService uses) gets one second chance at that candidate.
 enum IPAInspector {
 
     static func inspect(url: URL) -> IPADetection {
@@ -23,10 +26,24 @@ enum IPAInspector {
         var sawEncrypted = false
         var sawUnknown = false
         var sawPlain = false
+        // ZIPFoundation fallback, opened at most once per inspect() call and
+        // only when the hand-written reader cannot conclude a candidate.
+        var fallbackArchive: Archive?
+        var fallbackArchiveTried = false
 
         for entry in candidates {
             guard entry.uncompressedSize > 0 else { continue }
-            let result = inspect(entry: entry, archive: archive)
+            var result = inspect(entry: entry, archive: archive)
+            if result.state == .unknown {
+                if !fallbackArchiveTried {
+                    fallbackArchiveTried = true
+                    fallbackArchive = try? Archive(url: url, accessMode: .read)
+                }
+                if let fallbackArchive {
+                    let retry = inspectWithZIPFoundation(entryName: entry.name, archive: fallbackArchive)
+                    if retry.state != .unknown { result = retry }
+                }
+            }
             // A data file without extension that turned out not to be Mach-O.
             if result.cryptids.isEmpty && result.state == .plain { continue }
             binaries.append(result)
@@ -143,20 +160,28 @@ enum IPAInspector {
         guard reader.ensure(64), let outcome = parse(reader.data) else {
             return BinaryEncryption(path: entry.name, state: .unknown, cryptids: [])
         }
-        return resolve(outcome, reader: reader, path: entry.name)
+        return resolve(outcome, path: entry.name, maxReadable: reader.maxReadable, ensure: { count in
+            reader.ensure(count) ? reader.data : nil
+        })
     }
 
-    private static func resolve(_ outcome: ParseOutcome, reader: InflatingReader,
-                                path: String) -> BinaryEncryption {
+    /// Judges one binary's encryption from its Mach-O headers. `ensure`
+    /// supplies the binary's bytes, growing them on demand up to
+    /// `maxReadable`; it returns nil when the bytes cannot be provided,
+    /// which reads as `unknown`, never as "not encrypted". The fast path
+    /// backs it with the hand-written inflating reader; the ZIPFoundation
+    /// fallback backs it with the entry already read into memory.
+    private static func resolve(_ outcome: ParseOutcome, path: String,
+                                maxReadable: Int, ensure: (Int) -> Data?) -> BinaryEncryption {
         switch outcome {
         case .notMachO:
             return BinaryEncryption(path: path, state: .plain, cryptids: [])
         case .needMore(let bytes):
-            guard bytes <= reader.maxReadable, reader.ensure(bytes),
-                  let again = parse(reader.data) else {
+            guard bytes <= maxReadable, let full = ensure(bytes),
+                  let again = parse(full) else {
                 return BinaryEncryption(path: path, state: .unknown, cryptids: [])
             }
-            return resolve(again, reader: reader, path: path)
+            return resolve(again, path: path, maxReadable: maxReadable, ensure: ensure)
         case .thin(let cryptid):
             return BinaryEncryption(path: path,
                                     state: cryptid == 0 ? .plain : .encrypted,
@@ -165,10 +190,10 @@ enum IPAInspector {
             var cryptids: [Int32] = []
             for slice in slices {
                 let need = slice.offset + 4096
-                guard need <= reader.maxReadable, reader.ensure(need) else {
+                guard need <= maxReadable, let full = ensure(need) else {
                     return BinaryEncryption(path: path, state: .unknown, cryptids: cryptids)
                 }
-                let sliceData = reader.data.subdata(in: slice.offset..<reader.data.count)
+                let sliceData = full.subdata(in: slice.offset..<full.count)
                 guard let parsed = parse(sliceData) else {
                     return BinaryEncryption(path: path, state: .unknown, cryptids: cryptids)
                 }
@@ -177,11 +202,11 @@ enum IPAInspector {
                     cryptids.append(cryptid)
                 case .needMore(let bytes):
                     let absolute = slice.offset + bytes
-                    guard absolute <= reader.maxReadable, reader.ensure(absolute) else {
+                    guard absolute <= maxReadable, let more = ensure(absolute) else {
                         return BinaryEncryption(path: path, state: .unknown, cryptids: cryptids)
                     }
-                    let more = reader.data.subdata(in: slice.offset..<reader.data.count)
-                    guard case .thin(let cryptid)? = parse(more) else {
+                    let moreSlice = more.subdata(in: slice.offset..<more.count)
+                    guard case .thin(let cryptid)? = parse(moreSlice) else {
                         return BinaryEncryption(path: path, state: .unknown, cryptids: cryptids)
                     }
                     cryptids.append(cryptid)
@@ -197,6 +222,46 @@ enum IPAInspector {
                                     cryptids: cryptids)
         }
     }
+
+    /// Second chance for one candidate the hand-written reader could not
+    /// conclude: streams the entry out through ZIPFoundation and judges it
+    /// with the same parse/resolve logic. A conclusive result is returned
+    /// to the caller, which adopts it; anything inconclusive (entry not
+    /// found, extraction error, still undecidable) comes back `.unknown`,
+    /// so the fast path's result stands. Never throws.
+    private static func inspectWithZIPFoundation(entryName: String, archive: Archive) -> BinaryEncryption {
+        let unknown = BinaryEncryption(path: entryName, state: .unknown, cryptids: [])
+        guard let entry = archive[entryName] else { return unknown }
+        let cap = 32 * 1024 * 1024
+        var data = Data()
+        do {
+            _ = try archive.extract(entry) { chunk in
+                let room = cap - data.count
+                guard room > 0 else { throw CapReached() }
+                if chunk.count <= room {
+                    data.append(chunk)
+                } else {
+                    data.append(chunk.prefix(room))
+                    throw CapReached()
+                }
+            }
+        } catch is CapReached {
+            // Stopped at the cap on purpose: `data` holds exactly the first
+            // 32 MB, which is all resolve() ever needs (same limit as the
+            // fast path's maxReadable).
+        } catch {
+            return unknown
+        }
+        guard let outcome = parse(data) else { return unknown }
+        let maxReadable = Int(min(entry.uncompressedSize, UInt64(cap)))
+        return resolve(outcome, path: entryName, maxReadable: maxReadable, ensure: { count in
+            count <= data.count ? data : nil
+        })
+    }
+
+    /// Thrown from the extract consumer to stop reading at the 32 MB cap;
+    /// caught inside `inspectWithZIPFoundation` and never escapes it.
+    private struct CapReached: Error {}
 
     // MARK: - Mach-O parsing
 
