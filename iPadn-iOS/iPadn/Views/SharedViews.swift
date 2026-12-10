@@ -579,7 +579,6 @@ struct RootView: View {
 
                         case .unlinked(let url): UnlinkedPackageView(url: url)
                         case .history: DecryptHistoryView()
-                        case .options: DecryptOptionsView()
                         case .help: DecryptHelpView()
                         case .log(let id): DecryptLogView(recordID: id)
                         }
