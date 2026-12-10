@@ -420,6 +420,12 @@ struct PackagesView: View {
                         actionTitle: "清除搜索"
                     ) { term = "" }
                 }.listRowBackground(Color.clear)
+            } else if !(service.isRunning && service.activeRecordID != nil) {
+                // No products and idle: the same white-card empty state as
+                // the Downloads page, with an unlocked lock.
+                Section {
+                    EmptyState(title: "暂无已解密项目", symbol: "lock.open")
+                }
             }
             // Otherwise decrypting with no products yet: the running card
             // above is the content, so nothing is shown here.
