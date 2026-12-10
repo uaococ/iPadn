@@ -777,28 +777,8 @@ enum VersionOrder {
     }
 }
 
-enum DownloadFilter: String, CaseIterable, Identifiable {
+enum DownloadFilter: String {
     case all = "全部", active = "进行中", paused = "已暂停", completed = "已完成", failed = "失败"
-    var id: String { rawValue }
-    /// Shown in menus and row headers; `rawValue` also tags the row identifiers.
-    var title: String {
-        switch self {
-        case .all: return AppText.text("全部")
-        case .active: return AppText.text("进行中")
-        case .paused: return AppText.text("已暂停")
-        case .completed: return AppText.text("已完成")
-        case .failed: return AppText.text("失败")
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .all: return "square.stack"
-        case .active: return "arrow.down.circle"
-        case .paused: return "pause.circle"
-        case .completed: return "checkmark.circle"
-        case .failed: return "exclamationmark.circle"
-        }
-    }
     func includes(_ status: DownloadStatus) -> Bool {
         switch self {
         case .all: return true
