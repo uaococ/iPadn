@@ -78,6 +78,14 @@ struct DownloadsView: View {
                     await packages.detect(file)
                 }
             }
+            // A first scan can fail transiently and cache `.unknown`, and this
+            // task only runs once per completed-job set, so give files that
+            // are still unknown one more pass before leaving them blank.
+            for job in manager.jobs where job.status == .completed {
+                if let file = manager.fileURL(job), packages.detections[file]?.state == .unknown {
+                    await packages.detect(file, force: true)
+                }
+            }
             if store.settings.updateNotifications { await store.checkForUpdates() }
             // Automatic starts are coordinated by RootView, including while
             // this tab is not visible. Existing products are never replaced.
@@ -297,11 +305,19 @@ struct DownloadsView: View {
         // it misses would otherwise stay blank forever. A cached "unknown"
         // is retried too: it means the scan could not conclude, not that
         // the file was checked. detect() is cached and identity-checked,
-        // so an already-concluded file is not re-scanned. The task only
-        // re-runs when its id (the file URL) changes, so a retry cannot loop.
+        // so an already-concluded file is not re-scanned. An unknown result
+        // is retried at most three times, about a second apart, while the
+        // row stays visible; a concluded result or a disappearing row stops
+        // the retries, so this cannot loop.
         .task(id: manager.fileURL(job)) {
             guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil || encryptionState == .unknown else { return }
             await packages.detect(file, force: encryptionState == .unknown)
+            for _ in 0..<3 {
+                guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
+                await packages.detect(file, force: true)
+            }
         }
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
