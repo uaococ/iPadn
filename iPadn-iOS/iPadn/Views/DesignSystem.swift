@@ -669,7 +669,7 @@ struct CheckShape: Shape {
 
 struct EmptyState: View {
     let title: LocalizedStringKey
-    let message: LocalizedStringKey? = nil
+    var message: LocalizedStringKey? = nil
     var symbol: String? = nil
     var actionTitle: LocalizedStringKey? = nil
     var action: (() -> Void)? = nil
