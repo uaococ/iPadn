@@ -512,12 +512,11 @@ struct PackagesView: View {
             platform: productPlatform
         )
 
-        // 分享只对成功记录保留；非成功记录不再提供分享（详情页已删，不另设导出路径）。
         let actions: [RevealAction] = [
             .delete(fills: true) {
                 if let url = outputURL { swipeDeleteOutput(record: record, url: url) }
             },
-        ] + ((style == .success && outputURL != nil) ? [
+        ] + ((outputURL != nil) ? [
             RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
                 if let url = outputURL {
                     exportFile(url, suggestedName: suggestedName, kind: .share)
