@@ -516,8 +516,6 @@ struct ToolSettings: Codable, Equatable {
     var accountNameOrder: AccountNameOrder = .givenFirst
     /// Preferred navigation chrome on iPad regular-width layouts.
     var iPadNavigationStyle: IPadNavigationStyle = .topAndSidebar
-    /// Opt in to on-device translation; the system sheet remains the default.
-    var directTranslation = false
     var useSignerCache = true
     var appearance = "system"
     /// 2 once the appearance default is following the system (1.7.0 saved its dark default).
@@ -545,7 +543,7 @@ struct ToolSettings: Codable, Equatable {
         case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
         case appearanceSchema, compatibleDownloadMode, nativeInstallation, versionSourcesSchema, appLock, appLockDelay, showDiscover, showAppReviews
         case wifiOnlyDownloads, autoInstall
-        case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle, directTranslation
+        case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, accountNameOrder, iPadNavigationStyle
     }
     init(from decoder: Decoder) throws {
         self.init()
@@ -573,7 +571,6 @@ struct ToolSettings: Codable, Equatable {
            let parsedNav = IPadNavigationStyle(rawValue: rawNav) {
             iPadNavigationStyle = parsedNav
         }
-        directTranslation = try values.decodeIfPresent(Bool.self, forKey: .directTranslation) ?? directTranslation
         watchNotifications = try values.decodeIfPresent(Bool.self, forKey: .watchNotifications) ?? watchNotifications
         targetPrices = try values.decodeIfPresent(Bool.self, forKey: .targetPrices) ?? targetPrices
         var seenRegions = Set<String>()
