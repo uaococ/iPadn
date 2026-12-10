@@ -912,7 +912,7 @@ final class CoreTests: XCTestCase {
 
     func testBackupRoundTripsAndMergesFollowedApps() throws {
         var settings = ToolSettings()
-        settings.searchLimit = 50; settings.baseCurrency = "USD"
+        settings.baseCurrency = "USD"
         let a = StoreApp(id: "1", name: "A"), b = StoreApp(id: "2", name: "B"), c = StoreApp(id: "3", name: "C")
         var record = WatchRecord(id: "1", country: "US", started: Date(timeIntervalSince1970: 1_700_000_000), checked: Date(timeIntervalSince1970: 1_700_000_100))
         record.price = 4.99; record.currency = "USD"; record.target = 2.99
@@ -1020,32 +1020,6 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(InstalledAppCatalog.storeID(app))
         app.storeItemID = "001"
         XCTAssertEqual(InstalledAppCatalog.storeID(app), "1")
-    }
-
-    func testAppLockSettingsDecode() throws {
-        XCTAssertFalse(ToolSettings().appLock)
-        let saved = try JSONDecoder().decode(ToolSettings.self, from: Data(#"{"appLock":true,"appLockDelay":99999}"#.utf8))
-        XCTAssertTrue(saved.appLock)
-        XCTAssertEqual(saved.appLockDelay, 3600)
-        let old = try JSONDecoder().decode(ToolSettings.self, from: Data("{}".utf8))
-        XCTAssertFalse(old.appLock)
-        XCTAssertEqual(old.appLockDelay, 0)
-    }
-
-    func testReviewFeedParses() {
-        let review = #"{"author":{"name":{"label":"Ann"}},"updated":{"label":"2026-11-01T08:30:00-07:00"},"im:rating":{"label":"4"},"im:version":{"label":"2.1"},"id":{"label":"123"},"title":{"label":"Nice"},"content":{"label":"Works well"}}"#
-        let appEntry = #"{"im:name":{"label":"Some App"},"id":{"label":"https://apps.apple.com/app/id1"}}"#
-        let list = ReviewService.parse(Data(#"{"feed":{"entry":[\#(appEntry),\#(review)]}}"#.utf8))
-        XCTAssertEqual(list.count, 1)
-        XCTAssertEqual(list.first?.author, "Ann")
-        XCTAssertEqual(list.first?.rating, 4)
-        XCTAssertEqual(list.first?.version, "2.1")
-        XCTAssertEqual(list.first?.title, "Nice")
-        XCTAssertEqual(list.first?.body, "Works well")
-        XCTAssertNotNil(list.first?.date)
-        XCTAssertEqual(ReviewService.parse(Data(#"{"feed":{"entry":\#(review)}}"#.utf8)).map(\.id), ["123"])
-        XCTAssertTrue(ReviewService.parse(Data(#"{"feed":{"author":{}}}"#.utf8)).isEmpty)
-        XCTAssertTrue(ReviewService.parse(Data("not json".utf8)).isEmpty)
     }
 
     func testPackageComparisonListsChanges() {
@@ -2213,16 +2187,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(merged[2].version, AppVersion.unknown)
     }
 
-    func testToolSettingsDecodesShowHistoryIconsWithDefaultTrue() throws {
-        let legacy = try JSONDecoder().decode(ToolSettings.self, from: Data(#"{"showDiscover":false}"#.utf8))
-        XCTAssertTrue(legacy.showHistoryIcons)
-
-        var settings = ToolSettings()
-        settings.showHistoryIcons = false
-        let roundTrip = try JSONDecoder().decode(ToolSettings.self, from: JSONEncoder().encode(settings))
-        XCTAssertFalse(roundTrip.showHistoryIcons)
-    }
-
     func testVersionMetadataStorePreservesCachedIconWhenLoadingWithoutIcons() async throws {
         let store = VersionMetadataStore()
         let key = "icon-preserve-" + UUID().uuidString
@@ -2232,7 +2196,7 @@ final class CoreTests: XCTestCase {
         _ = try await store.load(key, requiringPackageSize: true, requiringIcon: true) {
             VersionMetadata(version: "2.1.0", released: nil, packageSize: 500, iconAvailable: true)
         }
-        // Force a metadata refresh without icons (e.g. toggling showHistoryIcons OFF).
+        // Force a metadata refresh without icons.
         let updated = try await store.load(key, requiringPackageSize: false, requiringIcon: false) {
             VersionMetadata(version: "2.1.0", released: nil, packageSize: 500, iconAvailable: nil)
         }
@@ -2913,45 +2877,6 @@ final class CoreTests: XCTestCase {
             ToolStore.DownloadTargetKey(appID: "385907472", platform: .iOS, versionID: " "),
             ToolStore.DownloadTargetKey(appID: "385907472", platform: .iOS, versionID: nil)
         )
-    }
-
-    func testToolSettingsDecodesShowAppScreenshotsWithDefaultTrue() throws {
-        let defaults = ToolSettings()
-        XCTAssertTrue(defaults.showAppScreenshots)
-
-        let legacy = try JSONDecoder().decode(ToolSettings.self, from: Data(#"{"searchLimit":50}"#.utf8))
-        XCTAssertTrue(legacy.showAppScreenshots)
-
-        var disabled = ToolSettings()
-        disabled.showAppScreenshots = false
-        let roundTrip = try JSONDecoder().decode(ToolSettings.self, from: JSONEncoder().encode(disabled))
-        XCTAssertFalse(roundTrip.showAppScreenshots)
-
-        let backup = AppBackup(settings: disabled, favorites: [], watch: [:], keptVersions: [:], searchHistory: [])
-        let restored = try AppBackup.decode(try backup.encoded())
-        XCTAssertFalse(restored.settings.showAppScreenshots)
-        XCTAssertTrue(restored.settings.showAppReviews)
-    }
-
-    func testToolSettingsDecodesShowAppReviewsWithDefaultTrue() throws {
-        let defaults = ToolSettings()
-        XCTAssertTrue(defaults.showAppReviews)
-
-        let legacy = try JSONDecoder().decode(ToolSettings.self, from: Data(#"{"searchLimit":50,"showAppScreenshots":false}"#.utf8))
-        XCTAssertFalse(legacy.showAppScreenshots)
-        XCTAssertTrue(legacy.showAppReviews)
-
-        var configured = ToolSettings()
-        configured.showAppScreenshots = true
-        configured.showAppReviews = false
-        let roundTrip = try JSONDecoder().decode(ToolSettings.self, from: JSONEncoder().encode(configured))
-        XCTAssertTrue(roundTrip.showAppScreenshots)
-        XCTAssertFalse(roundTrip.showAppReviews)
-
-        let backup = AppBackup(settings: configured, favorites: [], watch: [:], keptVersions: [:], searchHistory: [])
-        let restored = try AppBackup.decode(try backup.encoded())
-        XCTAssertTrue(restored.settings.showAppScreenshots)
-        XCTAssertFalse(restored.settings.showAppReviews)
     }
 
     @MainActor
