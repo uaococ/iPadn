@@ -23,6 +23,7 @@ struct HTTPStatusError: LocalizedError {
         case 404: return AppText.text("找不到相关内容")
         // Apple refuses requests whose sign-in it no longer accepts.
         case 401: return AppText.text("Apple 拒绝了这次请求（\(code)），登录可能已失效，请到「账号」中重新登录后再试。")
+        case 502, 503, 504: return AppText.text("Apple 服务器或代理节点暂时无响应（\(code)），请切换代理节点、关闭 VPN/代理直连，或稍后重试。")
         default: return AppText.text("网络请求失败（\(code)），请稍后重试")
         }
     }
@@ -180,6 +181,8 @@ struct AppleAccount: Codable, Identifiable {
     var fullStoreFront: String
     var firstName: String? = nil
     var lastName: String? = nil
+    var creditDisplay: String? = nil
+    var creditUpdatedAt: Date? = nil
 
     /// Authenticated store session: Apple sign-in issues both DSID and token.
     /// Imported profile placeholders leave credentials empty until signed in here.
