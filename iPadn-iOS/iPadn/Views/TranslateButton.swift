@@ -113,7 +113,6 @@ struct TranslationSettingsSections: View {
         }
     }
 }
-}
 
 private final class DetectedLanguageCache: @unchecked Sendable {
     static let shared = DetectedLanguageCache()
