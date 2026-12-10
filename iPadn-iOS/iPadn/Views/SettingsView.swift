@@ -7,15 +7,13 @@ struct SettingsView: View {
     /// Settings are grouped into pages, like the system's Settings app, so
     /// the first screen stays short.
     enum Page: String, Hashable, Codable {
-        case root, downloads, notifications, follow, appearance, lock, sources, maintenance
+        case root, downloads, notifications, follow, sources, maintenance
         var title: LocalizedStringKey {
             switch self {
             case .root: return "设置"
             case .downloads: return "下载"
             case .notifications: return "通知"
             case .follow: return "关注"
-            case .appearance: return "外观与图标"
-            case .lock: return "应用锁"
             case .sources: return "历史版本来源"
             case .maintenance: return "备份与维护"
             }
@@ -24,12 +22,8 @@ struct SettingsView: View {
     var page = Page.root
     @EnvironmentObject private var store: ToolStore
     @ObservedObject private var fairPlayService = FairPlayHub.shared.service
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var icons = AppIconService()
     /// Results of the last "check all sources", by source.
     @State private var sourceChecks: [UUID: SourceCheckState] = [:]
-    @State private var iconIssue: String?
     private enum ActiveSheet: Identifiable {
         case addSource
         case exportBackup
@@ -155,93 +149,6 @@ struct SettingsView: View {
                 Text("关注的应用有新版本、降价、限免或下架时通知你。后台检查的时间由系统决定，打开 iPadn 时也会检查。")
             }
             }
-            if page == .lock {
-            Section {
-                Toggle(isOn: Binding(get: { store.settings.appLock }, set: { on in
-                    Task {
-                        guard await AppLock.shared.authenticate(reason: AppText.text(on ? "开启应用锁" : "关闭应用锁")) else { return }
-                        withAnimation { store.settings.appLock = on }
-                    }
-                })) {
-                    switch AppLock.method {
-                    case .faceID: Text("使用面容 ID 锁定")
-                    case .touchID: Text("使用触控 ID 锁定")
-                    default: Text("使用密码锁定")
-                    }
-                }
-                .disabled(AppLock.method == .unavailable && !store.settings.appLock)
-                .accessibilityIdentifier("settings.app-lock")
-                if store.settings.appLock {
-                    Picker("需要验证", selection: $store.settings.appLockDelay) {
-                        Text("立即").tag(0)
-                        Text("1 分钟后").tag(60)
-                        Text("5 分钟后").tag(300)
-                        Text("15 分钟后").tag(900)
-                    }
-                }
-            } footer: {
-                if AppLock.method == .unavailable && !store.settings.appLock {
-                    Text("这台设备没有设置密码，无法使用应用锁。")
-                } else {
-                    Text("打开 iPadn 或离开一段时间后回来时需要验证身份；多任务界面中也会隐藏内容。下载会在后台照常进行。")
-                }
-            }
-            }
-            if page == .appearance {
-            Section {
-                Picker("搜索结果数量", selection: $store.settings.searchLimit) {
-                    ForEach([10, 30, 50, 100, 200], id: \.self) { Text("\($0)").tag($0) }
-                }
-                Toggle("在搜索页显示「发现」", isOn: $store.settings.showDiscover.animation())
-                    .accessibilityIdentifier("settings.show-discover")
-                Toggle("显示应用评论", isOn: $store.settings.showAppReviews.animation())
-                    .accessibilityIdentifier("settings.show-reviews")
-                Toggle("显示历史版本图标", isOn: $store.settings.showHistoryIcons)
-                    .accessibilityIdentifier("settings.history-icons")
-                Picker("外观", selection: $store.settings.appearance) {
-                    Text("跟随系统").tag("system"); Text("浅色").tag("light"); Text("深色").tag("dark")
-                }
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    Picker("iPad 导航栏", selection: $store.settings.iPadNavigationStyle) {
-                        ForEach(IPadNavigationStyle.allCases) { option in
-                            Text(verbatim: option.title).tag(option)
-                        }
-                    }
-                    .accessibilityIdentifier("settings.ipad-navigation-style")
-                }
-                Picker("账号姓名顺序", selection: $store.settings.accountNameOrder) {
-                    ForEach(AccountNameOrder.allCases) { option in
-                        Text(verbatim: option.title).tag(option)
-                    }
-                }
-                .accessibilityIdentifier("settings.account-name-order")
-            } header: { Text("搜索与外观") } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("关闭后，应用详情页将隐藏预览图或评论区块并停止请求对应额外资源，应用基本信息与开发者信息不受影响。")
-                    Text("关闭「显示历史版本图标」可跳过读取历史版本图标以节省流量和加载时间；已缓存的图标文件仍会保留。")
-                }
-            }
-            Section {
-                Picker("图标主题", selection: Binding(get: { icons.theme }, set: { theme in
-                    Task {
-                        do { try await icons.select(theme: theme) }
-                        catch { iconIssue = error.localizedDescription }
-                    }
-                })) {
-                    ForEach(AppIconService.Theme.allCases) { Text($0.title).tag($0) }
-                }
-                .disabled(icons.changing || !icons.supported)
-                .accessibilityIdentifier("settings.icon.theme")
-            } footer: {
-                if let status = icons.statusHint {
-                    Text(status)
-                        .accessibilityIdentifier("settings.icon.status")
-                } else if !icons.supported {
-                    Text("当前设备不支持更换图标。")
-                }
-            }
-            TranslationSettingsSections()
-            }
             if page == .sources {
             ForEach($store.settings.versionSources) { $source in
                 Section {
@@ -277,19 +184,13 @@ struct SettingsView: View {
             } footer: {
                 Text("用于查询应用的历史版本。检测会用微信的版本记录逐个请求每个来源，显示是否可用、返回的版本数和耗时。")
             }
+            TranslationSettingsSections()
             }
             if page == .maintenance {
             Section {
                 Button {
                     UX.feedback()
-                    if store.settings.appLock && AppLock.method != .unavailable {
-                        Task {
-                            guard await AppLock.shared.authenticate(reason: AppText.text("导出备份")) else { return }
-                            activeSheet = .exportBackup
-                        }
-                    } else {
-                        activeSheet = .exportBackup
-                    }
+                    activeSheet = .exportBackup
                 } label: {
                     Label("导出备份", systemImage: "square.and.arrow.up")
                 }
@@ -320,10 +221,6 @@ struct SettingsView: View {
             }
         }
         .toolPage().navigationTitle(page.title).navigationBarTitleDisplayMode(.inline)
-        .compatibleOnChange(of: scenePhase) { phase in if phase == .active { icons.refresh() } }
-        .alert("图标未更改", isPresented: Binding(get: { iconIssue != nil }, set: { if !$0 { iconIssue = nil } })) {
-            Button("知道了", role: .cancel) { iconIssue = nil }
-        } message: { Text(iconIssue ?? "") }
         .sheet(item: $activeSheet, onDismiss: {
             if let url = presentedShareURL {
                 presentedShareURL = nil
@@ -432,9 +329,6 @@ struct SettingsView: View {
         }
         .actionConfirmation(isPresented: $resetSettings, title: "恢复默认设置？", message: "账号、已下载的安装包和已购记录不受影响。", confirmTitle: "恢复默认设置") {
             Task {
-                if store.settings.appLock && AppLock.method != .unavailable {
-                    guard await AppLock.shared.authenticate(reason: AppText.text("恢复默认设置")) else { return }
-                }
                 store.settings = ToolSettings()
             }
         }
