@@ -260,18 +260,6 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.page.follow")
-                NavigationLink(value: AccountRoute.settings(.appearance)) {
-                    Label("外观与图标", systemImage: "paintbrush")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.appearance")
-                NavigationLink(value: AccountRoute.settings(.lock)) {
-                    Label("应用锁", systemImage: "lock")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.lock")
                 NavigationLink(value: AccountRoute.settings(.sources)) {
                     Label("历史版本来源", systemImage: "clock.arrow.circlepath")
                         .frame(maxWidth: .infinity, alignment: .leading)
