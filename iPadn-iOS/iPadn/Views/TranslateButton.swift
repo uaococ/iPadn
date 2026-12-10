@@ -3,8 +3,8 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-/// The system sheet is the default on all supported versions. Users may opt
-/// into on-device, in-place translation on iOS 18+ from Settings.
+/// On iOS 18+, tapping translate replaces the text in place with on-device
+/// translation. Below iOS 18 the system translation sheet is used instead.
 struct TranslateButton: View {
     let text: String
     @Binding var translation: String?
@@ -34,7 +34,7 @@ struct TranslateButton: View {
                 Label("显示原文", systemImage: "character.bubble")
             }
             .accessibilityIdentifier("translation.original")
-        } else if #available(iOS 18.0, *), store.settings.directTranslation {
+        } else if #available(iOS 18.0, *) {
             DirectTranslationButton(text: text, translation: $translation)
         } else if #available(iOS 17.4, *) {
             Button { presented = true } label: { Label("翻译", systemImage: "translate") }
@@ -107,23 +107,12 @@ private struct DirectTranslationButton: View {
 /// Opening settings does not start a language download. Old systems never
 /// instantiate a session: the system translation sheet remains available.
 struct TranslationSettingsSections: View {
-    @EnvironmentObject private var store: ToolStore
     var body: some View {
-        Section {
-            if #available(iOS 18.0, *) {
-                Toggle("直接替换翻译", isOn: $store.settings.directTranslation)
-                    .accessibilityIdentifier("settings.translation.direct")
-            }
-        } header: { Text("翻译") } footer: {
-            Text("默认使用系统翻译面板。开启后，点击翻译会直接替换正文，并可显示原文。")
-            if #unavailable(iOS 18.0) {
-                Text("直接替换翻译需要 iOS 18 或更高版本。")
-            }
-        }
-        if #available(iOS 18.0, *), store.settings.directTranslation {
+        if #available(iOS 18.0, *) {
             TranslationLanguageResources()
         }
     }
+}
 }
 
 private final class DetectedLanguageCache: @unchecked Sendable {
