@@ -93,6 +93,9 @@ enum FairPlayEnvironment {
         } else {
             lines.append(FairPlayLine(kind: .fail,
                 text: "没有可用的 App Group 容器：当前签名未授予共享容器能力"))
+            for detail in SigningCapability.diagnostic.summaryLines {
+                lines.append(FairPlayLine(kind: .info, text: "App Group 诊断: \(detail)"))
+            }
         }
         lines.append(FairPlayLine(kind: .info, text: "data container: \(NSHomeDirectory())"))
         lines.append(FairPlayLine(kind: .info,
