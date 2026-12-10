@@ -1,27 +1,5 @@
 import SwiftUI
 
-/// The search page's Discover section: links to the top charts.
-struct DiscoverSection: View {
-    @EnvironmentObject private var store: ToolStore
-    var body: some View {
-        if store.settings.showDiscover, AppChart.free.feed(store.settings.store.platform) != nil {
-            Section {
-                ForEach(AppChart.allCases) { chart in
-                    NavigationLink { ChartView(chart: chart) } label: {
-                        Label(chart.title, systemImage: chart.symbol)
-                    }
-                    .accessibilityIdentifier("discover." + chart.rawValue)
-                }
-            } header: {
-                HStack {
-                    Text("发现").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
-                    Spacer()
-                }
-            }
-        }
-    }
-}
-
 /// One top chart in the current storefront and platform.
 struct ChartView: View {
     @EnvironmentObject private var store: ToolStore
