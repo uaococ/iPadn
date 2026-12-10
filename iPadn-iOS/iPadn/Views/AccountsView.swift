@@ -284,6 +284,14 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.installation")
+                NavigationLink {
+                    FairPlayModelManagerView()
+                } label: {
+                    Label("SINF 授权模型管理", systemImage: "key.horizontal")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                    .accessibilityIdentifier("settings.sinf-models")
                 NavigationLink(value: AccountRoute.settings(.maintenance)) {
                     Label("备份与维护", systemImage: "wrench.and.screwdriver")
                         .frame(maxWidth: .infinity, alignment: .leading)
