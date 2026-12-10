@@ -394,8 +394,13 @@ struct DownloadsView: View {
                 } else if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
                     // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
                     if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
-                        Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
-                            .accessibilityIdentifier("download.details.decrypt")
+                        if packages.currentOutput(record) != nil {
+                            Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
+                                .accessibilityIdentifier("download.details.decrypt")
+                        } else {
+                            Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
+                                .accessibilityIdentifier("download.details.decrypt")
+                        }
                     }
                 }
             } else if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
@@ -584,7 +589,11 @@ struct DownloadsView: View {
                                                 let style = DecryptOutcomeStyle(record)
                                                 // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
                                                 if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
-                                                    Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
+                                                    if packages.currentOutput(record) != nil {
+                                                        Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
+                                                    } else {
+                                                        Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
+                                                    }
                                                 }
                                             } else {
                                                 Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
