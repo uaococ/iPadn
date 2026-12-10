@@ -670,13 +670,15 @@ struct CheckShape: Shape {
 struct EmptyState: View {
     let title: LocalizedStringKey
     let message: LocalizedStringKey
-    let symbol: String
+    var symbol: String? = nil
     var actionTitle: LocalizedStringKey? = nil
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
-                .padding(.bottom, 6)
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
+                    .padding(.bottom, 6)
+            }
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
