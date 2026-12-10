@@ -480,9 +480,11 @@ struct DownloadsView: View {
                 if let warning = manager.saveWarning { Section { InlineIssue(message: warning) } }
                 if entries.isEmpty {
                     Section {
-                        EmptyState(title: !hasAnyDownloads ? "暂无下载任务" : "没有匹配任务", message: !hasAnyDownloads ? "在搜索中获取应用，或点按右上角的 + 导入安装包。" : "试试换个关键词，或清除搜索条件。", symbol: !hasAnyDownloads ? "tray.and.arrow.down" : "magnifyingglass", actionTitle: !hasAnyDownloads ? "搜索应用" : "显示全部", action: {
-                            if !hasAnyDownloads { store.selectTab(.search) } else { term = "" }
-                        })
+                        if !hasAnyDownloads {
+                            EmptyState(title: "暂无已下载项目", symbol: "tray.and.arrow.down")
+                        } else {
+                            EmptyState(title: "没有匹配任务", message: "试试换个关键词，或清除搜索条件。", symbol: "magnifyingglass", actionTitle: "显示全部", action: { term = "" })
+                        }
                     }
                 } else {
                     Section {
