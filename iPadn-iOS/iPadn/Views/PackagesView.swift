@@ -171,7 +171,7 @@ struct PackagesView: View {
         records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
     }
 
-    private var library: some View {
+    @ViewBuilder private var library: some View {
         if !hasVisibleItems && term.isEmpty {
             // No products (and no search): center the empty state in the
             // page instead of pinning it to the top of a list.
