@@ -7,12 +7,9 @@ struct DownloadsView: View {
     @EnvironmentObject private var manager: DownloadManager
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var filter: DownloadFilter = .all
     @State private var term = ""
     @State private var headerAway = false
-    @State private var showingActions = false
-    @State private var addLink = false
-    @State private var link = ""
+    @State private var showingImportPicker = false
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
     private enum SelectionItem: Hashable {
@@ -38,13 +35,10 @@ struct DownloadsView: View {
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
 
-    @State private var pendingLibrary = false
-    @State private var pendingAddLink = false
-    @State private var pendingActionError: String?
     private var hasAnyDownloads: Bool { !manager.jobs.isEmpty }
     private var pendingDeleteCount: Int { pendingDeleteJobs.count }
     private var filteredJobs: [DownloadJob] {
-        manager.jobs.filter { !swipingDelete.contains($0.id) && filter.includes($0.status) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
+        manager.jobs.filter { !swipingDelete.contains($0.id) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
     }
     private var selectableItems: [SelectionItem] {
         var items: [SelectionItem] = filteredJobs.compactMap { job in
@@ -95,26 +89,8 @@ struct DownloadsView: View {
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .toolbar {
             ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-                Button { showingActions = true } label: { Image(systemName: "plus") }
-                    .disabled(actionBusy || editing).accessibilityLabel("添加下载").accessibilityIdentifier("downloads.add")
-                if hasAnyDownloads {
-                    Menu {
-                        // Buttons rather than a Picker: each menu item keeps its
-                        // own accessibility identifier, which a Picker does not
-                        // reliably carry through to the menu.
-                        ForEach(DownloadFilter.allCases) { item in
-                            Button {
-                                filter = item
-                            } label: {
-                                Label(item.title, systemImage: item.symbol)
-                            }
-                            .accessibilityIdentifier("download.filter." + item.id)
-                            .accessibilityAddTraits(filter == item ? .isSelected : [])
-                        }
-                    } label: {
-                        Image(systemName: filter.symbol)
-                    }.accessibilityLabel(AppText.text("筛选下载任务，当前\(filter.title)")).accessibilityIdentifier("download.filter.menu")
-                }
+                Button { showingImportPicker = true } label: { Image(systemName: "plus") }
+                    .disabled(actionBusy || editing).accessibilityLabel("导入 IPA").accessibilityIdentifier("downloads.add")
                 Button(editing ? "完成" : "编辑") {
                     withAnimation(UX.motion(reduceMotion)) {
                         editing.toggle()
@@ -152,10 +128,6 @@ struct DownloadsView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .compatibleOnChange(of: filter) { _ in
-            guard !selection.isEmpty else { return }
-            selection.formIntersection(Set(selectableItems))
-        }
         .compatibleOnChange(of: term) { _ in
             guard !selection.isEmpty else { return }
             selection.formIntersection(Set(selectableItems))
@@ -168,37 +140,17 @@ struct DownloadsView: View {
                 editing = false
             }
         }
-        .sheet(isPresented: $showingActions, onDismiss: flushPackageNavigation) {
-            AddDownloadSheet(
-                hasActiveJobs: manager.jobs.contains { [.running, .queued, .paused].contains($0.status) },
-                canPause: manager.jobs.contains { [.running, .queued].contains($0.status) },
-                canResume: manager.jobs.contains { $0.status == .paused },
-                onImport: { urls in
-                    showingActions = false
+        .sheet(isPresented: $showingImportPicker) {
+            PackageDocumentPicker { result in
+                showingImportPicker = false
+                switch result {
+                case .success(let urls):
                     importPicked(urls)
-                },
-                onPackages: {
-                    pendingLibrary = true
-                    showingActions = false
-                },
-                onLink: {
-                    pendingAddLink = true
-                    showingActions = false
-                },
-                onPauseAll: {
-                    showingActions = false
-                    manager.pauseAll()
-                    store.infoMessage = AppText.text("已暂停下载")
-                },
-                onResumeAll: {
-                    showingActions = false
-                    manager.resumeAll()
-                },
-                onError: {
-                    pendingActionError = $0
-                    showingActions = false
+                case .failure(let error):
+                    store.errorMessage = error.localizedDescription
                 }
-            )
+            }
+            .ignoresSafeArea()
         }
         .sheet(item: $share, onDismiss: {
             if let url = presentedShareURL {
@@ -209,7 +161,7 @@ struct DownloadsView: View {
             ShareSheet(items: [file.url])
                 .onAppear { presentedShareURL = file.url }
         }
-        .sheet(item: $inspecting, onDismiss: flushPackageNavigation) { item in
+        .sheet(item: $inspecting) { item in
             NavigationStack {
                 if let job = manager.jobs.first(where: { $0.id == item.id }) {
                     Form {
@@ -265,16 +217,6 @@ struct DownloadsView: View {
                 }
             }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
-        .alert("通过链接下载", isPresented: $addLink) {
-            TextField("https://…", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-            Button("加入下载") {
-                do {
-                    guard let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw ToolError.message(AppText.text("链接无效")) }
-                    try manager.enqueueURL(url); link = ""; filter = .all; term = ""; store.infoMessage = AppText.text("已开始下载")
-                } catch { store.errorMessage = error.localizedDescription }
-            }
-            Button("取消", role: .cancel) { }
-        } message: { Text("输入 IPA 安装包的下载链接。") }
         .actionConfirmation(isPresented: $confirmingDelete, title: "删除 \(pendingDeleteCount) 项任务？", message: "已下载的安装包也会一并删除。", confirmTitle: "删除任务与文件") {
             let jobIDs = pendingDeleteJobs.filter { !packages.protects($0) }
             pendingDeleteJobs.removeAll()
@@ -303,9 +245,9 @@ struct DownloadsView: View {
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
     }
-    /// Row-header count: the active filter, then how many have updates.
+    /// Row-header count: how many items, then how many have updates.
     private func headerSummary(totalCount: Int, updates: [UUID: StoreApp]) -> String {
-        var text = filter == .all ? AppText.text("\(totalCount) 个项目") : AppText.text("\(filter.title) · \(totalCount)")
+        var text = AppText.text("\(totalCount) 个项目")
         if !updates.isEmpty { text += AppText.text(" · \(updates.count) 个可更新") }
         return text
     }
@@ -351,20 +293,6 @@ struct DownloadsView: View {
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
         guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
         return packages.attempts(url: url, jobID: job.id).first
-    }
-    /// 在 sheet 关闭后处理挂起的动作（加链接 / 回解密库）。
-    private func flushPackageNavigation() {
-        guard !showingActions, inspecting == nil else { return }
-        if let error = pendingActionError {
-            pendingActionError = nil
-            store.errorMessage = error
-        }
-        if pendingAddLink {
-            pendingAddLink = false
-            addLink = true
-            return
-        }
-        if pendingLibrary { pendingLibrary = false; packages.showLibrary() }
     }
     private func startDecrypt(_ job: DownloadJob) {
         guard job.status == .completed, let url = manager.fileURL(job) else { return }
@@ -418,12 +346,12 @@ struct DownloadsView: View {
     }
     private func downloadUpdate(_ job: DownloadJob) {
         UX.feedback()
-        perform { try await store.downloadUpdate(of: job); filter = .all; term = "" }
+        perform { try await store.downloadUpdate(of: job); term = "" }
     }
     private func downloadAllUpdates() {
         let jobs = manager.jobs.filter { updateTargets[$0.id] != nil }
         UX.feedback()
-        perform { try await store.downloadAllUpdates(of: jobs); filter = .all; term = "" }
+        perform { try await store.downloadAllUpdates(of: jobs); term = "" }
     }
     @ViewBuilder private func selectableRow<Content: View, Active: View>(
         _ item: SelectionItem,
@@ -538,8 +466,8 @@ struct DownloadsView: View {
                 if let warning = manager.saveWarning { Section { InlineIssue(message: warning) } }
                 if entries.isEmpty {
                     Section {
-                        EmptyState(title: !hasAnyDownloads ? "暂无下载任务" : "没有匹配任务", message: !hasAnyDownloads ? "在搜索中获取应用，或点按右上角的 + 导入安装包。" : "试试其他筛选条件。", symbol: !hasAnyDownloads ? "tray.and.arrow.down" : "line.3.horizontal.decrease.circle", actionTitle: !hasAnyDownloads ? "搜索应用" : "显示全部", action: {
-                            if !hasAnyDownloads { store.selectTab(.search) } else { term = ""; filter = .all }
+                        EmptyState(title: !hasAnyDownloads ? "暂无下载任务" : "没有匹配任务", message: !hasAnyDownloads ? "在搜索中获取应用，或点按右上角的 + 导入安装包。" : "试试换个关键词，或清除搜索条件。", symbol: !hasAnyDownloads ? "tray.and.arrow.down" : "magnifyingglass", actionTitle: !hasAnyDownloads ? "搜索应用" : "显示全部", action: {
+                            if !hasAnyDownloads { store.selectTab(.search) } else { term = "" }
                         })
                     }
                 } else {
@@ -649,7 +577,7 @@ struct DownloadsView: View {
                 // The picker hands over a private copy; don't leave a second copy of a large IPA behind.
                 if url.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: url) }
             }
-            if imported > 0 { filter = .all; term = ""; store.infoMessage = AppText.text("已导入 \(imported) 个安装包") }
+            if imported > 0 { term = ""; store.infoMessage = AppText.text("已导入 \(imported) 个安装包") }
             if !failures.isEmpty { store.errorMessage = failures.joined(separator: "\n") }
         }
     }
@@ -1076,79 +1004,6 @@ private struct TaskSizeRows: View {
                            : current.downloaded.byteLabel)
                 .accessibilityIdentifier("download.detail.downloaded")
             if total > 0 { LabeledContent("大小", value: total.byteLabel) }
-        }
-    }
-}
-
-/// "Add download" menu. It owns the document picker itself: a picker presented
-/// from the dismissing menu sheet is dropped by SwiftUI, which is why importing
-/// and decrypt-import used to do nothing.
-private struct AddDownloadSheet: View {
-    let hasActiveJobs: Bool
-    let canPause: Bool
-    let canResume: Bool
-    let onImport: ([URL]) -> Void
-    let onPackages: () -> Void
-    let onLink: () -> Void
-    let onPauseAll: () -> Void
-    let onResumeAll: () -> Void
-    let onError: (String) -> Void
-
-    @State private var picker: PickerKind?
-
-    private enum PickerKind: String, Identifiable {
-        case ipa, decrypt
-        var id: String { rawValue }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("添加下载").font(.title3.weight(.semibold)).padding(.bottom, 6)
-                Button { picker = .ipa } label: {
-                    Label("导入 IPA", systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("downloads.import")
-                Button(action: onLink) {
-                    Label("通过链接下载", systemImage: "link")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-            Button(action: onPackages) {
-                Label("管理与解密 IPA", systemImage: "shippingbox")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("downloads.decrypt-import")
-                if hasActiveJobs {
-                    Divider()
-                    Button("暂停全部", systemImage: "pause.circle", action: onPauseAll)
-                        .disabled(!canPause)
-                        .frame(minHeight: 44)
-                    Button("继续全部", systemImage: "play.circle", action: onResumeAll)
-                        .disabled(!canResume)
-                        .frame(minHeight: 44)
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .compatibleScrollBounce()
-        .presentationDetents([.height(hasActiveJobs ? 380 : 260), .large])
-        .presentationDragIndicator(.visible)
-        .sheet(item: $picker) { kind in
-            PackageDocumentPicker { result in
-                picker = nil
-                switch result {
-                case .success(let urls):
-                    onImport(urls)
-                case .failure(let error):
-                    onError(error.localizedDescription)
-                }
-            }
-            .ignoresSafeArea()
         }
     }
 }
