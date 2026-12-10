@@ -172,47 +172,51 @@ struct PackagesView: View {
     }
 
     private var library: some View {
-        List {
-            Section {
+        if !hasVisibleItems && term.isEmpty {
+            // No products (and no search): center the empty state in the
+            // page instead of pinning it to the top of a list.
+            VStack(alignment: .leading, spacing: 0) {
                 PageHeader(title: "已解密项目")
                     .onScrolledUnderBar { headerAway = $0 }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
-                if !allEmpty || !term.isEmpty {
-                    SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .padding(.horizontal, 20)
+                if importing || !importedIDs.isEmpty {
+                    importProgressContent
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
                 }
+                if let importIssue {
+                    importIssueRow(importIssue)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                }
+                DecryptLiveSummary()
+                Spacer()
+                EmptyState(
+                    title: "还没有解密产物",
+                    message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
+                )
+                Spacer()
             }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            DecryptLiveSummary()
-            if importing || !importedIDs.isEmpty { importProgress }
-            if let importIssue {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List {
                 Section {
-                    HStack(alignment: .top, spacing: 8) {
-                        InlineIssue(message: importIssue)
-                        Spacer(minLength: 4)
-                        Button {
-                            withAnimation(UX.motion(reduceMotion)) {
-                                self.importIssue = nil
-                            }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.tertiary)
-                                .frame(minWidth: 32, minHeight: 32)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("关闭错误提示")
+                    PageHeader(title: "已解密项目")
+                        .onScrolledUnderBar { headerAway = $0 }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
+                    if !allEmpty || !term.isEmpty {
+                        SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
                 }
-            }
-            if allEmpty && term.isEmpty {
-                Section {
-                    EmptyState(
-                        title: "还没有解密产物",
-                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
-                    )
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                DecryptLiveSummary()
+                if importing || !importedIDs.isEmpty { importProgress }
+                if let importIssue {
+                    Section {
+                        importIssueRow(importIssue)
+                    }
                 }
-                .listRowBackground(Color.clear)
-            } else {
                 productSections
             }
         }
@@ -220,6 +224,12 @@ struct PackagesView: View {
 
     private var importProgress: some View {
         Section {
+            importProgressContent
+        }
+    }
+
+    private var importProgressContent: some View {
+        Group {
             HStack(spacing: 10) {
                 ProgressView()
                 if importTotal > 1 {
@@ -234,6 +244,24 @@ struct PackagesView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func importIssueRow(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            InlineIssue(message: message)
+            Spacer(minLength: 4)
+            Button {
+                withAnimation(UX.motion(reduceMotion)) {
+                    self.importIssue = nil
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭错误提示")
         }
     }
 
@@ -410,20 +438,15 @@ struct PackagesView: View {
         let verified = partitioned.verified
         let review = partitioned.review
         if verified.isEmpty && review.isEmpty && currentOrphans.isEmpty {
+            // Search with no matches. The no-products empty state lives in
+            // `library`, which centers it outside the list.
             Section {
-                if term.isEmpty {
-                    EmptyState(
-                        title: "还没有解密产物",
-                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
-                    )
-                } else {
-                    EmptyState(
-                        title: "没有匹配的安装包",
-                        message: "试试换个关键词，或清除搜索条件。",
-                        symbol: "magnifyingglass",
-                        actionTitle: "清除搜索"
-                    ) { term = "" }
-                }
+                EmptyState(
+                    title: "没有匹配的安装包",
+                    message: "试试换个关键词，或清除搜索条件。",
+                    symbol: "magnifyingglass",
+                    actionTitle: "清除搜索"
+                ) { term = "" }
             }.listRowBackground(Color.clear)
         } else {
             if !verified.isEmpty {
