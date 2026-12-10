@@ -392,7 +392,7 @@ struct DownloadsView: View {
                 if style == .success && packages.currentOutput(record) != nil {
                     Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
                 } else if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
-                    // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
+                    // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留解密动作。
                     if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                         if packages.currentOutput(record) != nil {
                             Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
@@ -587,7 +587,7 @@ struct DownloadsView: View {
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
                                             if let record = packageRecord(job) {
                                                 let style = DecryptOutcomeStyle(record)
-                                                // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留重新解密。
+                                                // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留解密动作。
                                                 if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
                                                     if packages.currentOutput(record) != nil {
                                                         Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
