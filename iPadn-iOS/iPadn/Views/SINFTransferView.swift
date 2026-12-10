@@ -81,26 +81,24 @@ struct FairPlayModelManagerView: View {
             }
 
             Section {
-                DisclosureGroup("使用前提与提取说明") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("1. 未越狱 iPhone 沙盒无法直接读取系统 FairPlay 密钥，需先在登录过对应 Apple 账号的 M 系列 Mac（Apple Silicon）或旧版越狱设备上使用开源工具 unfairplay 提取一次 FPSENR2（4184 字节）模型文件：")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: "sudo ./unfairplay setup --app /Applications/App.app")
-                            .font(.caption.monospaced())
-                            .padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .textSelection(.enabled)
-                        Text("2. 将源账号与目标账号各自的 model.bin 导入本页后，后续转移完全在 iPhone 离线完成，无需再连电脑，也不需要 App Group 权限。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text("3. 转移仅替换 SC_Info 授权并移除源账号 iTunesMetadata.plist，保留 100% 苹果原版代码签名与权限；目标账号需在本机系统 App Store 登录过一次即可直接原生安装运行。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. 未越狱 iPhone 沙盒无法直接读取系统 FairPlay 密钥，需先在登录过对应 Apple 账号的 M 系列 Mac（Apple Silicon）或旧版越狱设备上使用开源工具 unfairplay 提取一次 FPSENR2（4184 字节）模型文件：")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: "sudo ./unfairplay setup --app /Applications/App.app")
+                        .font(.caption.monospaced())
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .textSelection(.enabled)
+                    Text("2. 将源账号与目标账号各自的 model.bin 导入本页后，后续转移完全在 iPhone 离线完成，无需再连电脑，也不需要 App Group 权限。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("3. 转移仅替换 SC_Info 授权并移除源账号 iTunesMetadata.plist，保留 100% 苹果原版代码签名与权限；目标账号需在本机系统 App Store 登录过一次即可直接原生安装运行。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 4)
             } header: {
                 Text("前置条件")
             }
