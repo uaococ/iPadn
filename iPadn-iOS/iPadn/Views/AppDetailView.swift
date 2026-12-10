@@ -498,6 +498,7 @@ struct AppDetailView: View {
     }
     /// Versions shown before “Show all”.
     static let collapsedVersions = 5
+    static let releaseDateFormat = Date.FormatStyle.dateTime.year().month().day()
     static let versionRowInsets = EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20)
     private func sectionTitle(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
@@ -1374,6 +1375,7 @@ private struct VersionRowView: View {
         let known = name != AppVersion.unknown
         let reading = !known && isLoading
         let note = known ? (resolvedNote ?? metadataBox.releaseNotesSnapshot[name]) : nil
+        let date = (info?.released ?? note?.date)?.formatted(AppDetailView.releaseDateFormat)
         let size = info?.packageSize.map { $0.byteLabel }
         let readingSize = size == nil && isLoading
 
@@ -1399,11 +1401,11 @@ private struct VersionRowView: View {
                     HStack(alignment: .center, spacing: 12) { headerContent(name: name, known: known, reading: reading) }
                 }
                 if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) { factsContent(size: size, readingSize: readingSize) }
+                    VStack(alignment: .leading, spacing: 4) { factsContent(date: date, size: size, readingSize: readingSize) }
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) { idNotesContent() }
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) { factsContent(size: size, readingSize: readingSize) }
+                    HStack(alignment: .firstTextBaseline, spacing: 12) { factsContent(date: date, size: size, readingSize: readingSize) }
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 8) { idNotesContent() }
                 }
@@ -1458,7 +1460,11 @@ private struct VersionRowView: View {
     }
 
     @ViewBuilder
-    private func factsContent(size: String?, readingSize: Bool) -> some View {
+    private func factsContent(date: String?, size: String?, readingSize: Bool) -> some View {
+        if let date {
+            Text(LocalizedStringKey("\(date)"))
+                .accessibilityIdentifier("detail.version.date." + version.id)
+        }
         if supportsIPA {
             Text(verbatim: size ?? (readingSize ? "000 MB" : "—"))
                 .redacted(reason: readingSize ? .placeholder : [])
