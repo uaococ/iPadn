@@ -196,11 +196,14 @@ final class AppleService: ObservableObject {
         let bothEmpty = rawFirstName.isEmpty && rawLastName.isEmpty
         let resolvedFirst = bothEmpty ? existingSameDSID?.firstName : (rawFirstName.isEmpty ? nil : rawFirstName)
         let resolvedLast = bothEmpty ? existingSameDSID?.lastName : (rawLastName.isEmpty ? nil : rawLastName)
+        let rawCredit = plistString(raw["creditDisplay"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCredit: String? = !rawCredit.isEmpty ? rawCredit : (existingSameDSID?.creditDisplay ?? "")
         let account = AppleAccount(id: id, name: name.isEmpty ? (existingSameDSID?.name.isEmpty == false ? existingSameDSID!.name : id) : name,
                                    password: password, cookie: cookie,
                                    dsid: resolvedDSID, passwordToken: passwordToken,
                                    storeFront: resolvedStoreFront, fullStoreFront: fullStore,
-                                   firstName: resolvedFirst, lastName: resolvedLast)
+                                   firstName: resolvedFirst, lastName: resolvedLast,
+                                   creditDisplay: resolvedCredit, creditUpdatedAt: Date())
         var updated = accounts
         if let existingIndex {
             updated[existingIndex] = account
@@ -393,6 +396,107 @@ final class AppleService: ObservableObject {
             throw AppleAuthError.reauthenticationRequired
         }
         return refreshed
+    }
+
+    struct AccountStatusCheckResult: Sendable {
+        let accountID: String
+        let storeCountry: String?
+        let creditDisplay: String
+        let checkedAt: Date
+    }
+
+    /// Manually verifies a single saved account's session and reads Apple's `creditDisplay`
+    /// balance without switching `activeID` or polling in the background.
+    func checkAccountStatus(_ account: AppleAccount, useCache: Bool) async throws -> AccountStatusCheckResult {
+        guard !account.password.isEmpty else {
+            throw AppleAuthError.reauthenticationRequired
+        }
+        return try await SAPSigner.$userInitiated.withValue(true) {
+            try await performSingleAccountStatusCheck(account, useCache: useCache)
+        }
+    }
+
+    private func performSingleAccountStatusCheck(_ account: AppleAccount, useCache: Bool) async throws -> AccountStatusCheckResult {
+        guard !loginInProgress else { throw ToolError.message(AppText.text("另一个账号正在验证，请稍后重试")) }
+        loginInProgress = true
+        defer { loginInProgress = false }
+
+        let deviceID = guid
+        let endpoint = try await AppleAuthentication.configuration(
+            guid: deviceID,
+            send: { try await HTTPClient.shared.request($0, headers: ["Accept": "application/xml"]) },
+            report: { _ in }
+        )
+        let body = try AppleLoginResponse.body(email: account.id, password: account.password, code: "", guid: deviceID)
+        let signature = try await signer.sign(body, guid: deviceID, useCache: useCache, cacheSignature: false)
+        var headers = ["Content-Type": "application/x-apple-plist",
+                       "X-Apple-ActionSignature": signature]
+        if let storefront = AppleLoginResponse.phoneNumberStorefront(account.id) {
+            headers["X-Apple-Store-Front"] = storefront
+        } else if !account.fullStoreFront.isEmpty {
+            headers["X-Apple-Store-Front"] = account.fullStoreFront
+        }
+        let (raw, response) = try await AppleAuthentication.withStoreProof(
+            endpoint: endpoint,
+            baseHeaders: headers,
+            loadProof: { try await self.signer.storeProofHeaders(guid: deviceID, useCache: useCache) },
+            provisionProof: { challenge in
+                try await self.signer.provisionStoreProof(challenge: challenge, guid: deviceID, useCache: useCache)
+            },
+            resetProof: { self.signer.resetStoreProof(guid: deviceID) },
+            execute: { headerProvider in
+                try await AppleAuthentication.authenticate(
+                    endpoint: endpoint, body: body,
+                    makeHeaders: { try await headerProvider(endpoint) },
+                    send: { url, body, headers in
+                        try await HTTPClient.shared.request(
+                            url, method: "POST", body: body, headers: headers,
+                            appleRedirects: true, authentication: true,
+                            refreshHeaders: headerProvider
+                        )
+                    },
+                    report: { _ in }
+                )
+            }
+        )
+        if let failure = AppleLoginResponse.failure(raw, submittedCode: false) {
+            throw failure
+        }
+
+        let credit = plistString(raw["creditDisplay"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        var cookieHeaders: [String: String] = [:]
+        for (key, value) in response.allHeaderFields { cookieHeaders[String(describing: key)] = String(describing: value) }
+        let cookies = response.url.map { HTTPCookie.cookies(withResponseHeaderFields: cookieHeaders, for: $0) } ?? []
+        let freshCookie = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        let freshToken = plistString(raw["passwordToken"])
+        let setStore = response.value(forHTTPHeaderField: "X-Set-Apple-Store-Front")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fullStore = !setStore.isEmpty ? setStore : (account.fullStoreFront.isEmpty ? account.storeFront : account.fullStoreFront)
+        let resolvedStoreFront = StoreService.storefrontIdentifier(fullStore)
+        let checkedAt = Date()
+
+        let normalized = AppleAccount.normalizedIdentifier(account.id)
+        if let idx = accounts.firstIndex(where: { AppleAccount.normalizedIdentifier($0.id) == normalized }) {
+            var updated = accounts
+            var entry = updated[idx]
+            if !freshCookie.isEmpty { entry.cookie = freshCookie }
+            if !freshToken.isEmpty { entry.passwordToken = freshToken }
+            if !resolvedStoreFront.isEmpty { entry.storeFront = resolvedStoreFront }
+            if !fullStore.isEmpty { entry.fullStoreFront = fullStore }
+            entry.creditDisplay = credit
+            entry.creditUpdatedAt = checkedAt
+            updated[idx] = entry
+            try KeychainStore.save(updated)
+            liveCookies[entry.id] = nil
+            accounts = updated
+        }
+
+        return AccountStatusCheckResult(
+            accountID: account.id,
+            storeCountry: StoreService.country(forStorefront: resolvedStoreFront),
+            creditDisplay: credit,
+            checkedAt: checkedAt
+        )
     }
 
     func asset(appID: String, versionID: String?, store: StoreContext, useCache: Bool,
