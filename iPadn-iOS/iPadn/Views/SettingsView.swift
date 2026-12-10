@@ -23,6 +23,7 @@ struct SettingsView: View {
     }
     var page = Page.root
     @EnvironmentObject private var store: ToolStore
+    @ObservedObject private var fairPlayService = FairPlayHub.shared.service
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var icons = AppIconService()
@@ -114,6 +115,8 @@ struct SettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.auto-install")
+                Toggle("下载完成后自动解密", isOn: $fairPlayService.autoDecryptOnComplete)
+                    .accessibilityIdentifier("settings.auto-decrypt")
                 Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
                     .accessibilityIdentifier("settings.download-activity")
                 Toggle("搜索时优先显示已下架应用", isOn: $store.settings.prioritizeDelistedSearchResults)
@@ -128,6 +131,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
                     Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。「下载完成后自动安装」使用原生安装时会在后台直接安装，不需要确认（LocalDevVPN 需保持连接）；其他安装方式会在 iPadn 打开时弹出安装。")
+                    Text("下载完成后自动解密：同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
                     Text("下载时在锁定屏幕和灵动岛显示进度。iPadn 在后台时按测得的速度估算进度，回到 iPadn 后更新为实际进度。")
                     Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")
                     if InstallLog.insideLiveContainer {
@@ -273,14 +277,6 @@ struct SettingsView: View {
                 Button("添加版本来源", systemImage: "plus") { activeSheet = .addSource }
             } footer: {
                 Text("用于查询应用的历史版本。检测会用微信的版本记录逐个请求每个来源，显示是否可用、返回的版本数和耗时。")
-            }
-            }
-            if page == .downloads {
-            Section {
-                Toggle("加快重复下载", isOn: $store.settings.useSignerCache)
-                Button("清除缓存") { store.signer.clearCache(); store.infoMessage = AppText.text("已清除缓存") }
-            } header: { Text("性能") } footer: {
-                Text("缓存仅在本次运行期间保留。")
             }
             }
             if page == .maintenance {
