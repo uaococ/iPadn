@@ -8,9 +8,12 @@ import Foundation
 ///
 /// Sources, in order:
 /// 1. `Info.plist` `FairPlayAppGroup` (an explicit override for self-built signing);
-/// 2. the entitlements inside the embedded provisioning profile — this is the truth for a
-///    re-signed build, and it is what makes the app certificate-independent;
-/// 3. the identifiers used by the research builds, kept only as a last resort.
+/// 2. the signed Mach-O `LC_CODE_SIGNATURE` embedded entitlements XML of the running binary
+///    (truth even when AltStore/SideStore rewrites entitlements separately from the profile);
+/// 3. the entitlements inside `embedded.mobileprovision`;
+/// 4. `Info.plist` `ALTAppGroups` (written by AltStore / SideStore);
+/// 5. deduplicated single-TeamID variants when a signer mistakenly doubles `.<TEAMID>.<TEAMID>`;
+/// 6. the identifiers used by the research builds, kept only as a last resort.
 ///
 /// Every candidate must then pass a real writability probe: `containerURL` returning non-nil
 /// is necessary but not sufficient (a container can exist without being usable), so each one
@@ -33,6 +36,32 @@ public enum SigningCapability {
         }
     }
 
+    public struct Diagnostic: Equatable {
+        public let hasEmbeddedProfile: Bool
+        public let binaryEntitlementGroups: [String]
+        public let profileGroups: [String]
+        public let altInfoGroups: [String]
+        public let detectedDoubleTeamIDSuffix: Bool
+        public let probeLog: [String]
+
+        public var summaryLines: [String] {
+            var lines: [String] = []
+            lines.append("embedded.mobileprovision: \(hasEmbeddedProfile ? "present" : "missing")")
+            lines.append("binary entitlements groups: \(binaryEntitlementGroups.isEmpty ? "none" : binaryEntitlementGroups.joined(separator: ", "))")
+            lines.append("profile groups: \(profileGroups.isEmpty ? "none" : profileGroups.joined(separator: ", "))")
+            if !altInfoGroups.isEmpty {
+                lines.append("ALTAppGroups: \(altInfoGroups.joined(separator: ", "))")
+            }
+            if detectedDoubleTeamIDSuffix {
+                lines.append("double TeamID suffix detected in App Group entitlement (SideStore/AltStore re-sign issue)")
+            }
+            for entry in probeLog {
+                lines.append("probe: \(entry)")
+            }
+            return lines
+        }
+    }
+
     /// Candidates after the source merge, before probing.
     public static func groups() -> [String] {
         #if DEBUG
@@ -48,10 +77,49 @@ public enum SigningCapability {
            !configured.isEmpty {
             values.append(configured)
         }
+        values.append(contentsOf: binaryEntitlementGroups)
         values.append(contentsOf: profileGroups)
+        values.append(contentsOf: altInfoGroups)
+        // SideStore/AltStore occasionally appends `.<TEAMID>` twice to App Group identifiers
+        // (e.g. `group.foo.ABCDE12345.ABCDE12345`); also probe the single-suffix variant.
+        let repaired = values.compactMap(Self.deduplicatedTeamIDSuffix(from:))
+        values.append(contentsOf: repaired)
         values.append(contentsOf: researchGroups)
         var seen = Set<String>()
         return values.filter { seen.insert($0).inserted }
+    }()
+
+    /// Detects `.<10-char TeamID>.<same 10-char TeamID>` and returns the single-suffix form.
+    static func deduplicatedTeamIDSuffix(from identifier: String) -> String? {
+        let parts = identifier.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 4 else { return nil }
+        let last = String(parts[parts.count - 1])
+        let prev = String(parts[parts.count - 2])
+        guard last == prev, last.count == 10,
+              last.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) else {
+            return nil
+        }
+        return parts.dropLast().joined(separator: ".")
+    }
+
+    /// App Groups declared directly in `Info.plist`'s `ALTAppGroups` (AltStore / SideStore).
+    static let altInfoGroups: [String] = {
+        guard let groups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] else {
+            return []
+        }
+        return groups.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }()
+
+    /// App Groups extracted from the running executable's `LC_CODE_SIGNATURE` embedded
+    /// entitlements XML blob (`CSMAGIC_EMBEDDED_ENTITLEMENTS`). Pure file read, no private APIs.
+    static let binaryEntitlementGroups: [String] = {
+        guard let executableURL = Bundle.main.executableURL,
+              let xmlData = extractEmbeddedEntitlementsXML(from: executableURL),
+              let plist = try? PropertyListSerialization.propertyList(from: xmlData, format: nil),
+              let dictionary = plist as? [String: Any],
+              let groups = dictionary["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }()
 
     /// App Groups granted by the provisioning profile embedded at signing time.
@@ -67,7 +135,7 @@ public enum SigningCapability {
               let entitlements = dictionary["Entitlements"] as? [String: Any],
               let groups = entitlements["com.apple.security.application-groups"] as? [String]
         else { return [] }
-        return groups
+        return groups.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }()
 
     /// Identifiers of the research builds. Last resort only: a build without the entitlement
@@ -80,13 +148,18 @@ public enum SigningCapability {
         "group.b049540b2af108ef.5",
     ]
 
-    /// Resolved once per process: parsing the profile on every decrypt run would be waste,
-    /// and the answer cannot change while the app is running.
-    public static let state: State = {
+    private static let evaluation: (state: State, diagnostic: Diagnostic) = {
+        let hasProfile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") != nil
+        let rawSources = binaryEntitlementGroups + profileGroups + altInfoGroups
+        let hasDoubleTeamID = rawSources.contains { deduplicatedTeamIDSuffix(from: $0) != nil }
+        var probeLog: [String] = []
+        var resolvedState: State = .unavailable
+
         #if canImport(Darwin)
         let manager = FileManager.default
         for identifier in groups() {
             guard let container = manager.containerURL(forSecurityApplicationGroupIdentifier: identifier) else {
+                probeLog.append("\(identifier) -> containerURL=nil")
                 continue
             }
             // Existence is not usability: prove we can create a directory inside it.
@@ -95,17 +168,143 @@ public enum SigningCapability {
                 try manager.createDirectory(at: probe, withIntermediateDirectories: false)
                 try? manager.removeItem(at: probe)
             } catch {
+                let ns = error as NSError
+                probeLog.append("\(identifier) -> mkdir failed (\(ns.domain):\(ns.code))")
                 continue
             }
-            return .available(Resolution(url: container, identifier: identifier))
+            probeLog.append("\(identifier) -> OK")
+            resolvedState = .available(Resolution(url: container, identifier: identifier))
+            break
         }
         #endif
-        return .unavailable
+
+        let diagnostic = Diagnostic(
+            hasEmbeddedProfile: hasProfile,
+            binaryEntitlementGroups: binaryEntitlementGroups,
+            profileGroups: profileGroups,
+            altInfoGroups: altInfoGroups,
+            detectedDoubleTeamIDSuffix: hasDoubleTeamID,
+            probeLog: probeLog
+        )
+        return (resolvedState, diagnostic)
     }()
+
+    /// Resolved once per process: parsing the profile on every decrypt run would be waste,
+    /// and the answer cannot change while the app is running.
+    public static var state: State { evaluation.state }
+
+    /// Diagnostic trail explaining every candidate discovered and probed on this install.
+    public static var diagnostic: Diagnostic { evaluation.diagnostic }
 
     public static var resolved: Resolution? {
         if case let .available(value) = state { return value }
         return nil
     }
 
+    /// True when this signing profile grants no shared container at all — the AltStore /
+    /// free-account case, which the UI words in plain language instead of an errno.
+    public static var isMissingAppGroup: Bool {
+        state == .unavailable
+    }
+
+    // MARK: - Mach-O LC_CODE_SIGNATURE embedded entitlements parser
+
+    private static func extractEmbeddedEntitlementsXML(from executableURL: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: executableURL) else { return nil }
+        defer { try? handle.close() }
+
+        guard let head = try? handle.read(upToCount: 4096), head.count >= 32 else { return nil }
+        let magicLE = readUInt32LE(head, at: 0)
+        var sliceOffset: UInt64 = 0
+
+        // Universal (fat) Mach-O: 0xCAFEBABE big-endian == 0xBEBAFECA little-endian.
+        if magicLE == 0xBEBA_FECA {
+            let nfat = Int(readUInt32BE(head, at: 4))
+            var fallbackOffset: UInt64?
+            for index in 0..<min(nfat, 16) {
+                let base = 8 + index * 20
+                guard base + 20 <= head.count else { break }
+                let cpuType = readUInt32BE(head, at: base)
+                let offset = UInt64(readUInt32BE(head, at: base + 8))
+                if fallbackOffset == nil { fallbackOffset = offset }
+                // CPU_TYPE_ARM64 = 0x0100000C
+                if cpuType == 0x0100_000C {
+                    sliceOffset = offset
+                    break
+                }
+            }
+            if sliceOffset == 0, let fallbackOffset { sliceOffset = fallbackOffset }
+        }
+
+        try? handle.seek(toOffset: sliceOffset)
+        guard let mhHeader = try? handle.read(upToCount: 32), mhHeader.count == 32 else { return nil }
+        let sliceMagic = readUInt32LE(mhHeader, at: 0)
+        let headerSize: UInt64
+        switch sliceMagic {
+        case 0xFEED_FACF: headerSize = 32 // MH_MAGIC_64
+        case 0xFEED_FACE: headerSize = 28 // MH_MAGIC
+        default: return nil
+        }
+
+        let ncmds = Int(readUInt32LE(mhHeader, at: 16))
+        let sizeofcmds = Int(readUInt32LE(mhHeader, at: 20))
+        guard ncmds > 0, ncmds < 4096, sizeofcmds > 0, sizeofcmds <= 2 * 1024 * 1024 else { return nil }
+
+        try? handle.seek(toOffset: sliceOffset + headerSize)
+        guard let cmds = try? handle.read(upToCount: sizeofcmds), cmds.count == sizeofcmds else { return nil }
+
+        var cursor = 0
+        var sigDataOff: UInt32 = 0
+        var sigDataSize: UInt32 = 0
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= cmds.count else { break }
+            let cmd = readUInt32LE(cmds, at: cursor)
+            let cmdSize = Int(readUInt32LE(cmds, at: cursor + 4))
+            guard cmdSize >= 8, cursor + cmdSize <= cmds.count else { break }
+            // LC_CODE_SIGNATURE = 0x1D
+            if cmd == 0x1D, cmdSize >= 16 {
+                sigDataOff = readUInt32LE(cmds, at: cursor + 8)
+                sigDataSize = readUInt32LE(cmds, at: cursor + 12)
+                break
+            }
+            cursor += cmdSize
+        }
+
+        guard sigDataSize >= 12, sigDataSize <= 4 * 1024 * 1024 else { return nil }
+        try? handle.seek(toOffset: sliceOffset + UInt64(sigDataOff))
+        guard let sigBlob = try? handle.read(upToCount: Int(sigDataSize)), sigBlob.count >= 12 else { return nil }
+
+        // CSMAGIC_EMBEDDED_SIGNATURE = 0xFADE0CC0 (big-endian)
+        guard readUInt32BE(sigBlob, at: 0) == 0xFADE_0CC0 else { return nil }
+        let blobCount = Int(readUInt32BE(sigBlob, at: 8))
+        for index in 0..<min(blobCount, 64) {
+            let entryOffset = 12 + index * 8
+            guard entryOffset + 8 <= sigBlob.count else { break }
+            let blobOffset = Int(readUInt32BE(sigBlob, at: entryOffset + 4))
+            guard blobOffset >= 0, blobOffset + 8 <= sigBlob.count else { continue }
+            let blobMagic = readUInt32BE(sigBlob, at: blobOffset)
+            let blobLength = Int(readUInt32BE(sigBlob, at: blobOffset + 4))
+            // CSMAGIC_EMBEDDED_ENTITLEMENTS = 0xFADE7171
+            if blobMagic == 0xFADE_7171, blobLength > 8, blobOffset + blobLength <= sigBlob.count {
+                return sigBlob.subdata(in: (blobOffset + 8)..<(blobOffset + blobLength))
+            }
+        }
+        return nil
+    }
+
+    private static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+        let base = data.startIndex + offset
+        return UInt32(data[base])
+            | (UInt32(data[base + 1]) << 8)
+            | (UInt32(data[base + 2]) << 16)
+            | (UInt32(data[base + 3]) << 24)
+    }
+
+    private static func readUInt32BE(_ data: Data, at offset: Int) -> UInt32 {
+        let base = data.startIndex + offset
+        return (UInt32(data[base]) << 24)
+            | (UInt32(data[base + 1]) << 16)
+            | (UInt32(data[base + 2]) << 8)
+            | UInt32(data[base + 3])
+    }
 }
