@@ -534,10 +534,8 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     if let url = outputURL {
-                        if style == .success {
-                            Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
-                            Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
-                        }
+                        Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
+                        Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
                     }
                     Button("删除产物文件", systemImage: "trash", role: .destructive) {
                         if let url = outputURL { pendingDelete = .outputRecord(record, url) }
