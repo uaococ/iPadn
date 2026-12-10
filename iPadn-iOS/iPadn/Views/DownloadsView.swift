@@ -289,6 +289,14 @@ struct DownloadsView: View {
             primary: { primary(job) },
             updating: { downloadUpdate(job) }
         )
+        // Rows trigger their own detection, like the detail sheet does:
+        // the page-level prefetch runs once per completed-job set, so a file
+        // it misses would otherwise stay blank forever. detect() is cached
+        // and identity-checked, so an already-detected file is not re-scanned.
+        .task(id: manager.fileURL(job)) {
+            guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil else { return }
+            await packages.detect(file)
+        }
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
         guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
