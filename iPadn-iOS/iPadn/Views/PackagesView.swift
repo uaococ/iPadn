@@ -293,9 +293,6 @@ struct PackagesView: View {
                         systemImage: "clock"
                     )
                 }
-                Button { ui.push(.options) } label: {
-                    Label("处理选项", systemImage: "slider.horizontal.3")
-                }
                 Button { ui.push(.help) } label: {
                     Label("使用说明与兼容性", systemImage: "questionmark.circle")
                 }
@@ -748,31 +745,6 @@ struct PackagesView: View {
             finishImports()
             await refreshFiles()
         }
-    }
-}
-
-struct DecryptOptionsView: View {
-    @ObservedObject private var service = FairPlayHub.shared.service
-    var body: some View {
-        Form {
-            Section {
-                Toggle("下载完成后自动解密", isOn: $service.autoDecryptOnComplete)
-            } footer: {
-                Text("同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
-            }
-            Section {
-                NavigationLink {
-                    FairPlayModelManagerView()
-                } label: {
-                    Label("SINF 授权模型管理", systemImage: "key.horizontal")
-                }
-            } footer: {
-                Text("导入 Mac 上由 unfairplay 提取的 FPSENR2 账号模型后，可在原始 IPA 详情页一键将 SINF 授权转移至其他 Apple 账号，无需解密即可原生安装。")
-            }
-        }
-        .toolPage()
-        .navigationTitle("处理选项")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
