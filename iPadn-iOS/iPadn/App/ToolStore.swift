@@ -386,7 +386,6 @@ final class ToolStore: ObservableObject {
     @Published private(set) var accountRemoving: String?
     @Published var externalDownloadPrompt: ExternalDownloadPrompt?
     @Published var pairingFileRevision = 0
-    private var pendingExternalURLs: [(url: URL, scoped: Bool)] = []
     private var inFlightInboxPaths = Set<String>()
     private var lastExternalURL: (path: String, time: TimeInterval)?
     private var isImportingBackup = false
@@ -622,7 +621,7 @@ final class ToolStore: ObservableObject {
         }
         let id = UUID(); searchID = id
         let context = settings.store
-        let limit = settings.searchLimit
+        let limit = 50
         if input != lastSearchTerm || resultsContext != context {
             results = []
             lastRemoteResults = []
@@ -1404,7 +1403,6 @@ final class ToolStore: ObservableObject {
         let removed = try await downloads.removeBatch(jobIDs)
         if removed > 0 {
             FairPlayPresentation.shared.markFilesChanged()
-            infoMessage = AppText.text("已删除 \(removed) 项任务与文件")
         }
     }
 
@@ -1609,7 +1607,7 @@ final class ToolStore: ObservableObject {
         #if DEBUG
         if visualPreview {
             var result: [String: VersionMetadata] = [:]
-            for id in versionIDs { result[id] = try? await versionMetadata(app: app, versionID: id, includingIcon: settings.showHistoryIcons) }
+            for id in versionIDs { result[id] = try? await versionMetadata(app: app, versionID: id, includingIcon: false) }
             return result
         }
         #endif
@@ -2839,37 +2837,13 @@ final class ToolStore: ObservableObject {
         }
         lastExternalURL = (key, now)
 
-        if AppLock.shared.locked && AppLock.method != .unavailable {
-            let duplicate = pendingExternalURLs.contains { entry in
-                (entry.url.isFileURL ? entry.url.standardizedFileURL.path : entry.url.absoluteString) == key
-            }
-            guard !duplicate else { return }
-            if pendingExternalURLs.count >= 32 {
-                let evicted = pendingExternalURLs.removeFirst()
-                if evicted.scoped { evicted.url.stopAccessingSecurityScopedResource() }
-            }
-            let scoped = url.isFileURL ? url.startAccessingSecurityScopedResource() : false
-            pendingExternalURLs.append((url: url, scoped: scoped))
-            return
-        }
         handleURL(url)
-    }
-
-    func flushPendingExternalURL() {
-        guard !AppLock.shared.locked || AppLock.method == .unavailable,
-              !pendingExternalURLs.isEmpty else { return }
-        let queued = pendingExternalURLs
-        pendingExternalURLs.removeAll()
-        for entry in queued {
-            handleURL(entry.url, releaseExternalScope: entry.scoped)
-        }
     }
 
     /// Scans `Documents/Inbox` for files copied by iOS via Share / Open-In when
     /// `.onOpenURL` was missed (e.g. cold launch or sideloaded launch handoffs).
     func importPendingInboxFiles() {
-        guard !LocalResources.isPreview,
-              !AppLock.shared.locked || AppLock.method == .unavailable else { return }
+        guard !LocalResources.isPreview else { return }
         guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
         guard let items = try? FileManager.default.contentsOfDirectory(
@@ -3118,12 +3092,6 @@ final class ToolStore: ObservableObject {
         searchHistory = Array(mergedHistory.prefix(50))
         persistHistory()
         var restoredSettings = backup.settings
-        if AppLock.method == .unavailable {
-            restoredSettings.appLock = false
-        } else if settings.appLock {
-            // Never allow an imported backup to silently disable an active App Lock.
-            restoredSettings.appLock = true
-        }
         let importedPlistServer = restoredSettings.plistServer.trimmingCharacters(in: .whitespacesAndNewlines)
         if !importedPlistServer.isEmpty {
             if let parsed = URL(string: importedPlistServer),
