@@ -274,7 +274,7 @@ struct RootView: View {
     @ObservedObject private var packages = FairPlayPresentation.shared
     @State private var completedPackageIDs: Set<UUID> = []
     @State private var seededCompletedPackages = false
-    @State private var handledPackageProbe = false
+
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var tabs: TabState
     @EnvironmentObject private var signer: SAPSigner
@@ -386,23 +386,7 @@ struct RootView: View {
             completedPackageIDs = Set(downloads.jobs.filter { $0.status == .completed }.map(\.id))
             seededCompletedPackages = true
         }
-        .task {
-            #if DEBUG
-            guard !handledPackageProbe, CommandLine.arguments.contains("--fp-ux") else { return }
-            handledPackageProbe = true
-            // The stack and its destination registration now exist. No timer
-            // and no synthetic task/record are used by this test-only route.
-            if let value = CommandLine.arguments.first(where: { $0.hasPrefix("--ux-record=") }),
-               let id = UUID(uuidString: String(value.dropFirst("--ux-record=".count))) {
-                packages.navigate(.record(id))
-            } else if let value = CommandLine.arguments.first(where: { $0.hasPrefix("--ux-source=") }) {
-                let name = String(value.dropFirst("--ux-source=".count))
-                if !name.contains("/"), !name.contains("\\") {
-                    packages.navigate(.file(FairPlayEnvironment.documentsDirectory.appendingPathComponent(name)))
-                }
-            }
-            #endif
-        }
+
         .compatibleOnChange(of: packages.navigationRevision) { _ in
             tabs.select(.packages, in: tabOrder)
         }
@@ -439,7 +423,7 @@ struct RootView: View {
             if let request = packages.replacement { packages.confirmReplacement(request) }
         }
         .alert("已有任务正在运行", isPresented: $packages.busy) {
-            Button("查看当前任务") { if let id = packages.service.activeRecordID { packages.navigate(.record(id)) } }
+            Button("查看当前任务") { if packages.service.activeRecordID != nil { packages.showLibrary() } }
             Button("稍后再试", role: .cancel) {}
         } message: { Text("同一时间只能处理一份 IPA。当前操作没有加入队列。") }
         .compatibleOnChange(of: packages.message) { message in
@@ -592,9 +576,7 @@ struct RootView: View {
                 PackagesView().navigationDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
-                        case .source(let id): PackageSourceDetailView(jobID: id)
-                        case .record(let id): DecryptDetailView(recordID: id)
-                        case .file(let url): PackageSourceDetailView(file: url)
+
                         case .unlinked(let url): UnlinkedPackageView(url: url)
                         case .history: DecryptHistoryView()
                         case .options: DecryptOptionsView()
