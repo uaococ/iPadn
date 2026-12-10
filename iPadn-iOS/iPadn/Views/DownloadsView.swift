@@ -497,7 +497,7 @@ struct DownloadsView: View {
                 if entries.isEmpty {
                     Section {
                         if !hasAnyDownloads {
-                            EmptyState(title: "暂无已下载项目", symbol: "tray.and.arrow.down")
+                            EmptyState(title: "暂无已下载项目", symbol: "tray.and.arrow.down", iconHeight: 44)
                         } else {
                             EmptyState(title: "没有匹配任务", message: "试试换个关键词，或清除搜索条件。", symbol: "magnifyingglass", actionTitle: "显示全部", action: { term = "" })
                         }
@@ -609,7 +609,7 @@ struct DownloadsView: View {
                 // The picker hands over a private copy; don't leave a second copy of a large IPA behind.
                 if url.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: url) }
             }
-            if imported > 0 { term = ""; store.infoMessage = AppText.text("已导入 \(imported) 个安装包") }
+            if imported > 0 { term = "" }
             if !failures.isEmpty { store.errorMessage = failures.joined(separator: "\n") }
         }
     }
