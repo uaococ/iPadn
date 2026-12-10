@@ -201,12 +201,6 @@ public enum SigningCapability {
         return nil
     }
 
-    /// True when this signing profile grants no shared container at all — the AltStore /
-    /// free-account case, which the UI words in plain language instead of an errno.
-    public static var isMissingAppGroup: Bool {
-        state == .unavailable
-    }
-
     // MARK: - Mach-O LC_CODE_SIGNATURE embedded entitlements parser
 
     private static func extractEmbeddedEntitlementsXML(from executableURL: URL) -> Data? {
