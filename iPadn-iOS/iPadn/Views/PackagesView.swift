@@ -206,19 +206,10 @@ struct PackagesView: View {
             }
             if allEmpty && term.isEmpty {
                 Section {
-                    VStack(spacing: 4) {
-                        EmptyState(
-                            title: "还没有解密产物",
-                            message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。",
-                            symbol: "lock.open",
-                            actionTitle: "前往下载"
-                        ) { store.selectTab(.downloads) }
-                        Button("前往下载") { store.selectTab(.downloads) }
-                            .font(.subheadline.weight(.medium))
-                            .buttonStyle(.borderless)
-                            .frame(minHeight: 44)
-                    }
-                    .frame(maxWidth: .infinity)
+                    EmptyState(
+                        title: "还没有解密产物",
+                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
+                    )
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -423,10 +414,8 @@ struct PackagesView: View {
                 if term.isEmpty {
                     EmptyState(
                         title: "还没有解密产物",
-                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。",
-                        symbol: "lock.open",
-                        actionTitle: "前往下载"
-                    ) { store.selectTab(.downloads) }
+                        message: "在下载页长按已下载的安装包，选择解密，完成后产物会出现在这里。"
+                    )
                 } else {
                     EmptyState(
                         title: "没有匹配的安装包",
