@@ -277,7 +277,9 @@ struct DownloadsView: View {
         let hasDecrypted = job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
-        let encryptionState = manager.fileURL(job).flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
+        let fileURL = manager.fileURL(job)
+        let encryptionState = fileURL.flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
+        let detecting = fileURL.map { packages.detecting.contains($0) } ?? false
         return DownloadTaskRow(
             snapshot: job,
             progress: manager.progress(for: job.id),
@@ -285,17 +287,21 @@ struct DownloadsView: View {
             kept: store.keepsVersion(job),
             decrypted: hasDecrypted,
             encryptionState: encryptionState,
+            detecting: detecting,
             editing: editing,
             primary: { primary(job) },
             updating: { downloadUpdate(job) }
         )
         // Rows trigger their own detection, like the detail sheet does:
         // the page-level prefetch runs once per completed-job set, so a file
-        // it misses would otherwise stay blank forever. detect() is cached
-        // and identity-checked, so an already-detected file is not re-scanned.
+        // it misses would otherwise stay blank forever. A cached "unknown"
+        // is retried too: it means the scan could not conclude, not that
+        // the file was checked. detect() is cached and identity-checked,
+        // so an already-concluded file is not re-scanned. The task only
+        // re-runs when its id (the file URL) changes, so a retry cannot loop.
         .task(id: manager.fileURL(job)) {
-            guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil else { return }
-            await packages.detect(file)
+            guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil || encryptionState == .unknown else { return }
+            await packages.detect(file, force: encryptionState == .unknown)
         }
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
@@ -674,6 +680,7 @@ struct DownloadTaskRow: View {
     var kept = false
     var decrypted = false
     var encryptionState: EncryptionState? = nil
+    var detecting = false
     var editing = false
     var primary: () -> Void
     var updating: () -> Void = {}
@@ -815,7 +822,14 @@ struct DownloadTaskRow: View {
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
         default:
-            EmptyView()
+            if detecting {
+                Text(AppText.text("正在检查…"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                EmptyView()
+            }
         }
     }
     private var progressText: String {
