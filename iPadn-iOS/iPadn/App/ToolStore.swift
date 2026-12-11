@@ -509,6 +509,10 @@ final class ToolStore: ObservableObject {
     @Published private(set) var preparingDownloads: Set<DownloadTargetKey> = []
     @Published private(set) var resolvedLatestVersionIDs: [String: String] = [:]
     @Published var installingJob: DownloadJob?
+    /// Downloads started by tapping 更新 (item 122): when one
+    /// finishes, its install sheet opens by itself instead of
+    /// waiting for a second tap on 更新. In tap order.
+    private var pendingUpdateInstallJobIDs: [UUID] = []
     @Published var loginPrompt: LoginPrompt?
     /// Apps installed on this device, by bundle ID, from the pairing
     /// channel (item 109). Cached on disk with its timestamp; a failed
@@ -585,6 +589,15 @@ final class ToolStore: ObservableObject {
             indexInstalledApps(cache.apps)
             installedAppsUpdatedAt = cache.date
         }
+        downloads.$jobs.sink { [weak self] jobs in
+            guard let self, !self.pendingUpdateInstallJobIDs.isEmpty else { return }
+            self.presentPendingUpdateInstallSheet(jobs: jobs)
+        }.store(in: &subscriptions)
+        $installingJob.sink { [weak self] job in
+            guard job == nil else { return }
+            // @Published sends before the value changes.
+            DispatchQueue.main.async { self?.presentPendingUpdateInstallSheet() }
+        }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: .iPadnInstallCompleted)
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in await self?.refreshInstalledApps() }
@@ -2174,6 +2187,36 @@ final class ToolStore: ObservableObject {
     /// for apps the account already owns.
     func isOwned(_ app: StoreApp) -> Bool {
         owned.contains { $0.id == app.id }
+    }
+
+    /// Item 122: a 更新 tap that starts (or resumes) a download
+    /// registers the job here; on completion the install sheet
+    /// opens automatically. This only presents the sheet, it
+    /// does not start installing (unlike Install When Downloaded).
+    func presentInstallSheetWhenDownloaded(jobID: UUID) {
+        // Install When Downloaded already opens/installs on
+        // completion; do not present a second sheet over it.
+        guard !settings.autoInstall else { return }
+        if !pendingUpdateInstallJobIDs.contains(jobID) {
+            pendingUpdateInstallJobIDs.append(jobID)
+        }
+        presentPendingUpdateInstallSheet()
+    }
+
+    private func presentPendingUpdateInstallSheet(jobs: [DownloadJob]? = nil) {
+        let jobs = jobs ?? downloads.jobs
+        // Jobs deleted before finishing drop out of the queue.
+        pendingUpdateInstallJobIDs.removeAll { id in !jobs.contains { $0.id == id } }
+        guard installingJob == nil,
+              let index = pendingUpdateInstallJobIDs.firstIndex(where: { id in
+                  jobs.first { $0.id == id }?.status == .completed
+              }),
+              let job = jobs.first(where: { $0.id == pendingUpdateInstallJobIDs[index] })
+        else { return }
+        pendingUpdateInstallJobIDs.remove(at: index)
+        if job.canInstallOnCurrentDevice, job.rawFormat == nil {
+            installingJob = job
+        }
     }
 
     func triggerAppStoreAction(

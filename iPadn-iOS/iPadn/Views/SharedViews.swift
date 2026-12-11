@@ -216,9 +216,32 @@ struct StoreDownloadActionButton: View {
             }
         case .installed:
             return
-        case .get, .update(nil), nil:
+        case .update(nil):
             // 更新 without a downloaded package downloads the
-            // store's newer version (item 117).
+            // store's newer version (item 117); when that download
+            // finishes the install sheet opens by itself (item 122),
+            // no second tap on 更新. Register the job being resumed
+            // now, and the newly enqueued job once it exists.
+            if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID),
+               job.status != .completed {
+                store.presentInstallSheetWhenDownloaded(jobID: job.id)
+            }
+            store.triggerAppStoreAction(
+                for: app,
+                platform: platform,
+                versionID: versionID,
+                marketingVersion: marketingVersion,
+                onEnqueued: { [onEnqueued] in
+                    if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID) {
+                        store.presentInstallSheetWhenDownloaded(jobID: job.id)
+                    }
+                    onEnqueued?()
+                },
+                onRequireVerification: onRequireVerification,
+                onRequireReauthentication: onRequireReauthentication
+            )
+            return
+        case .get, nil:
             break
         }
         store.triggerAppStoreAction(
