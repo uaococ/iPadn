@@ -75,6 +75,10 @@ struct SearchView: View {
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
         .task { await store.ensureOwnedLoaded() }
+        // Home-root visibility for the re-tap refresh gate (item 89):
+        // pushing a detail page or switching tabs hides the root.
+        .onAppear { store.searchRootVisible = true }
+        .onDisappear { store.searchRootVisible = false }
     }
 
     /// Distinct section-scoped row identity prevents UICollectionView diffing

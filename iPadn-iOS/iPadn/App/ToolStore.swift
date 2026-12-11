@@ -351,14 +351,21 @@ final class ToolStore: ObservableObject {
     /// switching tabs or returning from a detail page never
     /// reloads it (item 88).
     let chart = GrossingChartState()
+    /// Whether the home root page itself is on screen — not a pushed
+    /// detail page, not another tab. Re-tapping 首页 refreshes the
+    /// chart only then; every way of returning home does not
+    /// (item 89). Plain stored value: read only from tap callbacks,
+    /// never observed, so toggling it rebuilds nothing.
+    var searchRootVisible = false
     var tabOrder: [TabID] {
         [.search, .downloads, .packages, .purchased, .accounts]
     }
     func selectTab(_ id: TabID) {
         tabs.select(id, in: tabOrder)
     }
-    /// Re-tapping 首页 while already on it refreshes the home
-    /// grossing chart (item 88); switching to it does not.
+    /// Re-tapping 首页 while on the home root page refreshes the
+    /// grossing chart (items 88-89); switching to it, or tapping it
+    /// from a detail page to return home, does not.
     func refreshGrossingChart() {
         chart.refresh(country: settings.store.country, platform: settings.store.platform)
     }

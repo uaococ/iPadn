@@ -321,9 +321,14 @@ struct RootView: View {
             get: { tabs.id },
             set: { value in
                 guard let value else { return }
-                // Re-selecting 首页 refreshes the home chart, like
-                // re-tapping its tab (item 88).
-                if value == .search, tabs.id == .search { store.refreshGrossingChart() }
+                // Re-selecting 首页 on the home root page refreshes
+                // the chart, like re-tapping its tab (items 88-89).
+                // From a detail page it only returns home. The
+                // setter runs synchronously on the tap, before any
+                // pop, so the flag still describes the tapped page.
+                if value == .search, tabs.id == .search, store.searchRootVisible {
+                    store.refreshGrossingChart()
+                }
                 store.selectTab(value)
             }
         )
@@ -370,10 +375,15 @@ struct RootView: View {
                         kinds: destinations.map(\.kind),
                         enableVectorIcons: !vectorTabBarUnavailable,
                         onVectorFallback: { vectorTabBarUnavailable = true },
-                        onReselect: { index in
-                            // Re-tapping 首页 while already on it
-                            // refreshes the home chart (item 88).
-                            if destinations.indices.contains(index),
+                        isSearchAtRoot: { store.searchRootVisible },
+                        onReselect: { index, atRoot in
+                            // Re-tapping 首页 on the home root page
+                            // refreshes the chart (items 88-89). From
+                            // a detail page the tap only returns home:
+                            // atRoot was snapshotted at touch-down,
+                            // before the stack pops back to the root.
+                            if atRoot,
+                               destinations.indices.contains(index),
                                destinations[index].id == .search {
                                 store.refreshGrossingChart()
                             }
@@ -1028,8 +1038,12 @@ struct TabReselectScroll: UIViewRepresentable {
     let kinds: [RevealAnimationKind]
     let enableVectorIcons: Bool
     let onVectorFallback: () -> Void
-    /// The already-selected tab was tapped again (item 88).
-    let onReselect: (Int) -> Void
+    /// Whether the home root page itself is currently on screen
+    /// (item 89). Read at touch-down, before any pop-to-root.
+    let isSearchAtRoot: () -> Bool
+    /// The already-selected tab was tapped again (item 88); the
+    /// Bool is the isSearchAtRoot snapshot from touch-down.
+    let onReselect: (Int, Bool) -> Void
     final class Anchor: UIView {
         var moved: (() -> Void)?
         override func didMoveToWindow() { super.didMoveToWindow(); moved?() }
@@ -1050,7 +1064,9 @@ struct TabReselectScroll: UIViewRepresentable {
         var kinds: [RevealAnimationKind] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
-        var onReselect: ((Int) -> Void)?
+        var isSearchAtRoot: (() -> Bool)?
+        var onReselect: ((Int, Bool) -> Void)?
+        private var searchAtRootAtTouch = false
 
         func install() {
             installTask?.cancel()
@@ -1180,7 +1196,7 @@ struct TabReselectScroll: UIViewRepresentable {
 
         private func detachTapOnly() {
             if let tap { watched?.removeGestureRecognizer(tap) }
-            tap = nil; watched = nil; selectedAtTouch = nil; isAttached = false
+            tap = nil; watched = nil; selectedAtTouch = nil; searchAtRootAtTouch = false; isAttached = false
         }
 
         func detach() {
@@ -1197,6 +1213,11 @@ struct TabReselectScroll: UIViewRepresentable {
             // Comparing item indices also avoids assuming LTR button positions.
             let current = bar.items?.firstIndex { $0 === bar.selectedItem }
             selectedAtTouch = current
+            // Same reasoning for the home-root gate (item 89): by the
+            // time the tap ends, a detail page may already have
+            // popped back to the root, so snapshot the page the
+            // finger actually landed on.
+            searchAtRootAtTouch = isSearchAtRoot?() ?? false
             var view = touch.view
             while let node = view, node !== bar {
                 if node is UIControl { return true }
@@ -1214,11 +1235,12 @@ struct TabReselectScroll: UIViewRepresentable {
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
             guard let bar = gesture.view as? UITabBar, let before = selectedAtTouch else { return }
             selectedAtTouch = nil
+            let atRoot = searchAtRootAtTouch
             let reduce = reduceMotion
             let kinds = kinds
             DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, bar.items?.firstIndex(where: { $0 === bar.selectedItem }) == before else { return }
-                self.onReselect?(before)
+                self.onReselect?(before, atRoot)
                 let scrolled = Self.scrollToTop(in: bar.window)
                 #if DEBUG
                 if CommandLine.arguments.contains("--reveal-metrics") {
@@ -1498,6 +1520,7 @@ struct TabReselectScroll: UIViewRepresentable {
     }
     func updateUIView(_ view: Anchor, context: Context) {
         context.coordinator.onReselect = onReselect
+        context.coordinator.isSearchAtRoot = isSearchAtRoot
         context.coordinator.updateSelection(selected, selectedID: selectedID, reduceMotion: reduceMotion, kinds: kinds,
                                             enableVectorIcons: enableVectorIcons, onVectorFallback: onVectorFallback)
     }
