@@ -37,6 +37,22 @@
         }
       }
     },
+    " · %lld个项目": {
+      "localizations": {
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld个项目"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     " 等": {
       "localizations": {
         "zh-Hans": {

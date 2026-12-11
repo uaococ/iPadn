@@ -59,6 +59,13 @@ struct PurchasedView: View {
         )
     }
 
+    /// settings.store.country already follows the signed-in account's
+    /// storefront (auto-detected, no manual selection; see ToolStore)
+    /// and keeps the last region when signed out, so the header follows
+    /// account switches and never goes blank (item 90). Same source as
+    /// the home chart header.
+    private var country: String { store.settings.store.country }
+
     nonisolated private static func applyFilter(
         owned: [OwnedApp],
         listed: [String: Bool],
@@ -349,7 +356,11 @@ struct PurchasedView: View {
                         }
                     } header: {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("\(visible.count) 个项目")
+                            // Flag + region of the signed-in account, then
+                            // the count: "🇺🇸美国 · 211个项目" (item 90).
+                            // Same construction as the home chart header.
+                            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))" + AppText.text(" · \(visible.count)个项目"))
+                                .textCase(nil)
                             Spacer()
                             Button(selecting ? "完成" : "选择") {
                                 withAnimation(.compatibleSnappy) { selecting.toggle(); selection.removeAll() }
