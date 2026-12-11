@@ -1137,16 +1137,6 @@
         }
       }
     },
-    "USDT 收款地址二维码": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USDT 收款地址二维码"
-          }
-        }
-      }
-    },
     "VPN": {
       "localizations": {
         "zh-Hans": {
@@ -1197,16 +1187,6 @@
         }
       }
     },
-    "fairplayd 对这次请求返回了 %@。常见原因有三种：当前设备没有下载该应用所用 Apple 账号的解密授权；IPA 的下载账号与系统 App Store 当前授权账号不一致；这个应用来自家庭共享或其他账号的购买记录。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "fairplayd 对这次请求返回了 %@。常见原因有三种：当前设备没有下载该应用所用 Apple 账号的解密授权；IPA 的下载账号与系统 App Store 当前授权账号不一致；这个应用来自家庭共享或其他账号的购买记录。"
-          }
-        }
-      }
-    },
     "https://example.com/App.dmg": {
       "localizations": {
         "zh-Hans": {
@@ -1253,26 +1233,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPadn %@"
-          }
-        }
-      }
-    },
-    "iPadn %@ 可以更新": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPadn %@ 可以更新"
-          }
-        }
-      }
-    },
-    "iPadn %@ 可以更新了": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPadn %@ 可以更新了"
           }
         }
       }
@@ -1404,16 +1364,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "一键安装（推荐）"
-          }
-        }
-      }
-    },
-    "上次处理没有完成，可以从原始 IPA 重新开始。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上次处理没有完成，可以从原始 IPA 重新开始。"
           }
         }
       }
@@ -1728,16 +1678,6 @@
         }
       }
     },
-    "下载时间": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载时间"
-          }
-        }
-      }
-    },
     "下载版本 %@": {
       "localizations": {
         "zh-Hans": {
@@ -1905,26 +1845,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "之后使用原生安装需要重新导入。"
-          }
-        }
-      }
-    },
-    "产物已被后续处理替换": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "产物已被后续处理替换"
-          }
-        }
-      }
-    },
-    "产物文件已不存在": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "产物文件已不存在"
           }
         }
       }
@@ -2390,16 +2310,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存原始 IPA"
-          }
-        }
-      }
-    },
-    "保存未通过校验的 IPA…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存未通过校验的 IPA…"
           }
         }
       }
@@ -2995,16 +2905,6 @@
         }
       }
     },
-    "分享未通过校验的 IPA…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享未通过校验的 IPA…"
-          }
-        }
-      }
-    },
     "分享未验证的 IPA…": {
       "localizations": {
         "zh-Hans": {
@@ -3188,26 +3088,6 @@
         }
       }
     },
-    "删除原始 IPA": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除原始 IPA"
-          }
-        }
-      }
-    },
-    "删除原始 IPA？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除原始 IPA？"
-          }
-        }
-      }
-    },
     "删除所选": {
       "localizations": {
         "zh-Hans": {
@@ -3288,16 +3168,6 @@
         }
       }
     },
-    "前往下载": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前往下载"
-          }
-        }
-      }
-    },
     "前往账号": {
       "localizations": {
         "zh-Hans": {
@@ -3358,16 +3228,6 @@
         }
       }
     },
-    "加入官方 Telegram 频道": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加入官方 Telegram 频道"
-          }
-        }
-      }
-    },
     "加密并导出": {
       "extractionState": "manual",
       "localizations": {
@@ -3385,16 +3245,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "加密状态"
-          }
-        }
-      }
-    },
-    "加快重复下载": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加快重复下载"
           }
         }
       }
@@ -3561,16 +3411,6 @@
         }
       }
     },
-    "原本未加密": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原本未加密"
-          }
-        }
-      }
-    },
     "原生安装": {
       "localizations": {
         "zh-Hans": {
@@ -3657,16 +3497,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发现 %lld 个本机已存在账号"
-          }
-        }
-      }
-    },
-    "发起方式": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发起方式"
           }
         }
       }
@@ -3851,16 +3681,6 @@
         }
       }
     },
-    "只移除这次处理记录，所有 IPA 文件保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只移除这次处理记录，所有 IPA 文件保留。"
-          }
-        }
-      }
-    },
     "可以直接使用或导出这个 IPA。": {
       "localizations": {
         "zh-Hans": {
@@ -3921,16 +3741,6 @@
         }
       }
     },
-    "可用 · %lld 个版本 · %@ 秒": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可用 · %lld 个版本 · %@ 秒"
-          }
-        }
-      }
-    },
     "可能原因": {
       "localizations": {
         "zh-Hans": {
@@ -3987,16 +3797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一时间只运行一个解密任务，避免重复读写同一个包。"
-          }
-        }
-      }
-    },
-    "同名安装包已存在": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同名安装包已存在"
           }
         }
       }
@@ -4374,16 +4174,6 @@
         }
       }
     },
-    "在 GitHub 查看": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 GitHub 查看"
-          }
-        }
-      }
-    },
     "在 LiveContainer 中使用": {
       "localizations": {
         "zh-Hans": {
@@ -4524,16 +4314,6 @@
         }
       }
     },
-    "处理信息": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "处理信息"
-          }
-        }
-      }
-    },
     "处理失败": {
       "localizations": {
         "zh-Hans": {
@@ -4570,26 +4350,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "处理进度"
-          }
-        }
-      }
-    },
-    "处理选项": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "处理选项"
-          }
-        }
-      }
-    },
-    "处理阶段": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "处理阶段"
           }
         }
       }
@@ -4664,16 +4424,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份设备标识"
-          }
-        }
-      }
-    },
-    "复制地址": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制地址"
           }
         }
       }
@@ -5118,16 +4868,6 @@
         }
       }
     },
-    "安装包已保存在本机，离开这个页面也不用重新下载。点「安装新版本」后，在分享面板中选择你安装 iPadn 时用的签名工具。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装包已保存在本机，离开这个页面也不用重新下载。点「安装新版本」后，在分享面板中选择你安装 iPadn 时用的签名工具。"
-          }
-        }
-      }
-    },
     "安装包已准备好": {
       "localizations": {
         "zh-Hans": {
@@ -5208,16 +4948,6 @@
         }
       }
     },
-    "安装包未签名。下载后在分享面板中选择你安装 iPadn 时用的签名工具（例如 TrollStore、轻松签），按原来的方式安装新版本即可。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装包未签名。下载后在分享面板中选择你安装 iPadn 时用的签名工具（例如 TrollStore、轻松签），按原来的方式安装新版本即可。"
-          }
-        }
-      }
-    },
     "安装包未能添加": {
       "localizations": {
         "zh-Hans": {
@@ -5234,16 +4964,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "安装包正在解密，请等待处理结束后再删除。"
-          }
-        }
-      }
-    },
-    "安装包版本": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装包版本"
           }
         }
       }
@@ -5424,16 +5144,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "安装描述文件"
-          }
-        }
-      }
-    },
-    "安装新版本": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装新版本"
           }
         }
       }
@@ -5649,16 +5359,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码"
-          }
-        }
-      }
-    },
-    "对应下载任务和原始文件会一并移除。解密产物和处理记录保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "对应下载任务和原始文件会一并移除。解密产物和处理记录保留。"
           }
         }
       }
@@ -6461,17 +6161,6 @@
         }
       }
     },
-    "已导入备份并更新 %lld 个账号资料": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导入备份并更新 %lld 个账号资料"
-          }
-        }
-      }
-    },
     "已导入完整备份并恢复设备凭证": {
       "extractionState": "manual",
       "localizations": {
@@ -6593,16 +6282,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已新增 %lld 个账号、更新 %lld 个账号资料，请在「账号」页重新登录"
-          }
-        }
-      }
-    },
-    "已新增 %lld 个账号、更新 %lld 个账号资料，请重新登录后使用": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已新增 %lld 个账号、更新 %lld 个账号资料，请重新登录后使用"
           }
         }
       }
@@ -7155,16 +6834,6 @@
         }
       }
     },
-    "开始时间": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始时间"
-          }
-        }
-      }
-    },
     "异常与取消": {
       "localizations": {
         "zh-Hans": {
@@ -7427,32 +7096,12 @@
         }
       }
     },
-    "待检查产物": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "待检查产物"
-          }
-        }
-      }
-    },
     "待验证": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "待验证"
-          }
-        }
-      }
-    },
-    "性能": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "性能"
           }
         }
       }
@@ -7494,16 +7143,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复默认设置？"
-          }
-        }
-      }
-    },
-    "感谢你使用 iPadn": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "感谢你使用 iPadn"
           }
         }
       }
@@ -7585,16 +7224,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 iPadn 继续安装 %@"
-          }
-        }
-      }
-    },
-    "打开 iPadn，在「设置」中查看更新内容并下载新版本。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开 iPadn，在「设置」中查看更新内容并下载新版本。"
           }
         }
       }
@@ -7855,12 +7484,12 @@
         }
       }
     },
-    "换个关键词，或调整时间范围。": {
+    "换个关键词。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "换个关键词，或调整时间范围。"
+            "value": "换个关键词。"
           }
         }
       }
@@ -8115,16 +7744,6 @@
         }
       }
     },
-    "支持支付宝、微信": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "支持支付宝、微信"
-          }
-        }
-      }
-    },
     "支持的语言": {
       "localizations": {
         "zh-Hans": {
@@ -8171,16 +7790,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件"
-          }
-        }
-      }
-    },
-    "文件与检测": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件与检测"
           }
         }
       }
@@ -8233,16 +7842,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件加密"
-          }
-        }
-      }
-    },
-    "文件可能仍包含加密内容或存在其他问题，不代表可以正常安装运行。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件可能仍包含加密内容或存在其他问题，不代表可以正常安装运行。"
           }
         }
       }
@@ -8435,26 +8034,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法加载安装服务证书"
-          }
-        }
-      }
-    },
-    "无法启动解密": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法启动解密"
-          }
-        }
-      }
-    },
-    "无法启动解密任务，请稍后重试。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法启动解密任务，请稍后重试。"
           }
         }
       }
@@ -9086,16 +8665,6 @@
         }
       }
     },
-    "更新内容": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新内容"
-          }
-        }
-      }
-    },
     "更新已有账号名称与地区（保留本机凭据）": {
       "extractionState": "manual",
       "localizations": {
@@ -9547,16 +9116,6 @@
         }
       }
     },
-    "查看详情并导出…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看详情并导出…"
-          }
-        }
-      }
-    },
     "查询": {
       "localizations": {
         "zh-Hans": {
@@ -9583,16 +9142,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "校验产物"
-          }
-        }
-      }
-    },
-    "校验安装包…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校验安装包…"
           }
         }
       }
@@ -9647,16 +9196,6 @@
         }
       }
     },
-    "检查并解密…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查并解密…"
-          }
-        }
-      }
-    },
     "检查更新": {
       "localizations": {
         "zh-Hans": {
@@ -9703,26 +9242,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测全部来源"
-          }
-        }
-      }
-    },
-    "检测时间": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测时间"
-          }
-        }
-      }
-    },
-    "检测详情": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测详情"
           }
         }
       }
@@ -10498,16 +10017,6 @@
         }
       }
     },
-    "没有打开 TrollStore，请在 TrollStore 设置中开启 URL Scheme，或下载后通过分享安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有打开 TrollStore，请在 TrollStore 设置中开启 URL Scheme，或下载后通过分享安装。"
-          }
-        }
-      }
-    },
     "没有找到可检查的 Mach-O": {
       "localizations": {
         "zh-Hans": {
@@ -11008,16 +10517,6 @@
         }
       }
     },
-    "用 TrollStore 安装": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 TrollStore 安装"
-          }
-        }
-      }
-    },
     "用于同步已购项目和下载你拥有许可的应用。": {
       "localizations": {
         "zh-Hans": {
@@ -11220,16 +10719,6 @@
         }
       }
     },
-    "确认删除": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "确认删除"
-          }
-        }
-      }
-    },
     "确认剩余空间充足后重试；若持续失败，展开技术详情反馈。": {
       "localizations": {
         "zh-Hans": {
@@ -11286,16 +10775,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除处理记录"
-          }
-        }
-      }
-    },
-    "移除处理记录不会删除原始 IPA 或已保存的副本。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除处理记录不会删除原始 IPA 或已保存的副本。"
           }
         }
       }
@@ -11476,16 +10955,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待配对超时。请重新开始，并在 5 分钟内于「设置」中完成配对。"
-          }
-        }
-      }
-    },
-    "筛选下载任务，当前%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "筛选下载任务，当前%@"
           }
         }
       }
@@ -11711,16 +11180,6 @@
         }
       }
     },
-    "结束时间": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "结束时间"
-          }
-        }
-      }
-    },
     "结果尚不完整：%lld 个日期未知，%lld 个尚未检查。": {
       "localizations": {
         "zh-Hans": {
@@ -11741,32 +11200,12 @@
         }
       }
     },
-    "继续导出未通过校验的 IPA": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "继续导出未通过校验的 IPA"
-          }
-        }
-      }
-    },
     "维护": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "维护"
-          }
-        }
-      }
-    },
-    "缓存仅在本次运行期间保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "缓存仅在本次运行期间保留。"
           }
         }
       }
@@ -12102,16 +11541,6 @@
         }
       }
     },
-    "解密会生成独立产物，原始 IPA 保持不变。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解密会生成独立产物，原始 IPA 保持不变。"
-          }
-        }
-      }
-    },
     "解密失败": {
       "localizations": {
         "zh-Hans": {
@@ -12168,16 +11597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "解密流程结束，但复查产物时发现仍有加密残留或读取失败：%@"
-          }
-        }
-      }
-    },
-    "解密详情": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解密详情"
           }
         }
       }
@@ -12240,16 +11659,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "警告与错误"
-          }
-        }
-      }
-    },
-    "记录已不存在": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记录已不存在"
           }
         }
       }
@@ -12981,17 +12390,6 @@
         }
       }
     },
-    "请用包含 App Group 权限的签名重新安装 iPadn 后再试；免费账号或 AltStore 重签无法提供这项能力。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请用包含 App Group 权限的签名重新安装 iPadn 后再试；免费账号或 AltStore 重签无法提供这项能力。"
-          }
-        }
-      }
-    },
     "请等待当前文件处理或暂停完成后再删除": {
       "localizations": {
         "zh-Hans": {
@@ -13099,16 +12497,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "读取健康数据"
-          }
-        }
-      }
-    },
-    "读取构建信息…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "读取构建信息…"
           }
         }
       }
@@ -13639,16 +13027,6 @@
         }
       }
     },
-    "这个版本没有可下载的安装包": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个版本没有可下载的安装包"
-          }
-        }
-      }
-    },
     "这份 IPA 未加密，可以直接保存或分享原始文件。": {
       "localizations": {
         "zh-Hans": {
@@ -13689,32 +13067,12 @@
         }
       }
     },
-    "这次解密已取消，原始 IPA 已保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这次解密已取消，原始 IPA 已保留。"
-          }
-        }
-      }
-    },
     "这次解密被手动取消了，原始 IPA 没有被修改。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "这次解密被手动取消了，原始 IPA 没有被修改。"
-          }
-        }
-      }
-    },
-    "这次请求未被系统允许。账号授权不匹配或家庭共享等只是可能原因，无法仅凭 EPERM 确认。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这次请求未被系统允许。账号授权不匹配或家庭共享等只是可能原因，无法仅凭 EPERM 确认。"
           }
         }
       }
@@ -13950,16 +13308,6 @@
         }
       }
     },
-    "部分内容未能解密，产物仍不完整。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "部分内容未能解密，产物仍不完整。"
-          }
-        }
-      }
-    },
     "部分成功": {
       "localizations": {
         "zh-Hans": {
@@ -14176,16 +13524,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新打包失败"
-          }
-        }
-      }
-    },
-    "重新检查": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新检查"
           }
         }
       }
@@ -14700,182 +14038,12 @@
         }
       }
     },
-    "在爱发电查看": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在爱发电查看"
-          }
-        }
-      }
-    },
-    "前往爱发电获取新版本": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前往爱发电获取新版本"
-          }
-        }
-      }
-    },
-    "查看新版本发布页": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看新版本发布页"
-          }
-        }
-      }
-    },
-    "打开 iPadn，在「设置」中查看更新内容并前往爱发电获取新版本。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开 iPadn，在「设置」中查看更新内容并前往爱发电获取新版本。"
-          }
-        }
-      }
-    },
-    "GPL-2.0 开源 · 在爱发电获取更新与支持": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GPL-2.0 开源 · 在爱发电获取更新与支持"
-          }
-        }
-      }
-    },
-    "版本更新公告与使用说明": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "版本更新公告与使用说明"
-          }
-        }
-      }
-    },
-    "获取新版安装包与同版本源码（支持支付宝、微信）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "获取新版安装包与同版本源码（支持支付宝、微信）"
-          }
-        }
-      }
-    },
-    "版本发布说明": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "版本发布说明"
-          }
-        }
-      }
-    },
-    "获取更新与支持": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "获取更新与支持"
-          }
-        }
-      }
-    },
-    "官方公告频道": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "官方公告频道"
-          }
-        }
-      }
-    },
-    "iPadn 遵循 GPL-2.0 开源协议、没有广告。为减少倒卖并维持长期维护，新版本成品安装包与同版本源码包统一在爱发电发布，感谢你的理解与支持。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPadn 遵循 GPL-2.0 开源协议、没有广告。为减少倒卖并维持长期维护，新版本成品安装包与同版本源码包统一在爱发电发布，感谢你的理解与支持。"
-          }
-        }
-      }
-    },
-    "Telegram 官方频道仅发布新版本更新公告；爱发电订单验证进群或 USDT 核验发货请私聊 @ipadn_bot。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telegram 官方频道仅发布新版本更新公告；爱发电订单验证进群或 USDT 核验发货请私聊 @ipadn_bot。"
-          }
-        }
-      }
-    },
-    "私聊 @ipadn_bot 核验发货": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "私聊 @ipadn_bot 核验发货"
-          }
-        }
-      }
-    },
-    "发送交易哈希（TxID）或转账截图": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发送交易哈希（TxID）或转账截图"
-          }
-        }
-      }
-    },
-    "仅接收 BEP20 网络的 USDT，转账前请核对网络和地址。按官方频道说明转账对应金额后，把交易哈希（TxID）或转账截图私聊发送给 @ipadn_bot，核对后会直接通过 Bot 发送新版安装包与同版本源码包。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅接收 BEP20 网络的 USDT，转账前请核对网络和地址。按官方频道说明转账对应金额后，把交易哈希（TxID）或转账截图私聊发送给 @ipadn_bot，核对后会直接通过 Bot 发送新版安装包与同版本源码包。"
-          }
-        }
-      }
-    },
-    "解密后清理商店与账号信息": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解密后清理商店与账号信息"
-          }
-        }
-      }
-    },
     "SINF 授权模型管理": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "SINF 授权模型管理"
-          }
-        }
-      }
-    },
-    "导入 Mac 上由 unfairplay 提取的 FPSENR2 账号模型后，可在原始 IPA 详情页一键将 SINF 授权转移至其他 Apple 账号，无需解密即可原生安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入 Mac 上由 unfairplay 提取的 FPSENR2 账号模型后，可在原始 IPA 详情页一键将 SINF 授权转移至其他 Apple 账号，无需解密即可原生安装。"
           }
         }
       }
@@ -15006,16 +14174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型文件仅加密存放在本机应用受保护目录，不会参与 iCloud 或电脑备份。左滑条目可重命名或删除。"
-          }
-        }
-      }
-    },
-    "使用前提与提取说明": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用前提与提取说明"
           }
         }
       }
@@ -15495,17 +14653,6 @@
         }
       }
     },
-    "提示「无法验证」或出现小云朵？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提示「无法验证」或出现小云朵？"
-          }
-        }
-      }
-    },
     "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。": {
       "extractionState": "manual",
       "localizations": {
@@ -15698,16 +14845,6 @@
         }
       }
     },
-    "当前未开启「解密后清理商店与账号信息」，产物可能仍包含原购买账号元数据；可在「原始 IPA」或「处理选项」中开启后重新解密。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前未开启「解密后清理商店与账号信息」，产物可能仍包含原购买账号元数据；可在「原始 IPA」或「处理选项」中开启后重新解密。"
-          }
-        }
-      }
-    },
     "恢复默认": {
       "localizations": {
         "zh-Hans": {
@@ -15858,16 +14995,6 @@
         }
       }
     },
-    "按名称": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按名称"
-          }
-        }
-      }
-    },
     "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。": {
       "localizations": {
         "zh-Hans": {
@@ -15958,16 +15085,6 @@
         }
       }
     },
-    "正在检查账号状态与余额…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在检查账号状态与余额…"
-          }
-        }
-      }
-    },
     "检查状态与余额": {
       "localizations": {
         "zh-Hans": {
@@ -16008,16 +15125,6 @@
         }
       }
     },
-    "账号状态正常": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号状态正常"
-          }
-        }
-      }
-    },
     "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。": {
       "localizations": {
         "zh-Hans": {
@@ -16034,26 +15141,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此账号缺少本地密码或凭据已失效，请重新登录。"
-          }
-        }
-      }
-    },
-    "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "公开 GitHub 仓库保留至 v2.3.5 归档留存；自 v2.3.6 起，新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。"
-          }
-        }
-      }
-    },
-    "新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新版本未签名安装包及同版本 GPL-2.0 源码包统一在爱发电发布。获取后使用你安装 iPadn 时用的签名工具覆盖安装即可。"
           }
         }
       }

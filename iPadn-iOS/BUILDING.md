@@ -51,7 +51,7 @@ python3 scripts/generate_project.py
 python3 scripts/verify_project.py
 ```
 
-`generate_project.py` 会将 `FairPlayCore` C 模块（`FairPlayCore/FairPlayCore.c` 与 `FairPlayCore/include/module.modulemap`）、应用主目标 `iPadn`、实时活动与小组件扩展 `iPadnLiveActivity`，以及测试目标统一写入 `iPadn.xcodeproj/project.pbxproj`。`verify_project.py` 会同时核验 `FairPlayCore` 接入、三段式版本号与构建号一致性、`SAPRuntime` 文件校验和、内置许可证文件及全部 11 种语言的本地化完整性。
+`generate_project.py` 会将 `FairPlayCore` C 模块（`FairPlayCore/FairPlayCore.c` 与 `FairPlayCore/include/module.modulemap`）、应用主目标 `iPadn`、实时活动与小组件扩展 `iPadnLiveActivity`，以及测试目标统一写入 `iPadn.xcodeproj/project.pbxproj`。`verify_project.py` 会同时核验 `FairPlayCore` 接入、三段式版本号与构建号一致性、`SAPRuntime` 文件校验和、内置许可证文件及简体中文的本地化完整性。
 
 `PairingActivityAttributes` 在主应用（`iPadn/Services`）和扩展 `iPadnLiveActivity` 中各有一份，ActivityKit 按类型名匹配，两份的字段必须保持一致；主应用与扩展共享 App Group 时必须保持权限与结构体定义同步。
 
@@ -59,29 +59,27 @@ python3 scripts/verify_project.py
 
 ## 本地化
 
-界面完整支持 **11 种语言**：简体中文（`zh-Hans`）、繁體中文（`zh-Hant`）、English（`en`）、日本語（`ja`）、한국어（ko）、Русский（`ru`）、Español（`es`）、Français（`fr`）、Deutsch（`de`）、Português (Brasil)（`pt-BR`）与 العربية（`ar`，从右到左 RTL 排版）。简体中文是字符串目录的源语言（键即中文原文），全部 11 种语言的译文都保存在同一套字符串目录中：
+界面只用简体中文（`zh-Hans`）。简体中文是字符串目录的源语言（键即中文原文），每个键只需简体中文赋值，其他语言的译文已全部删除：
 
 - `iPadn/Resources/Localizable.xcstrings`：界面与提示文字（含 FairPlay 解密、备份恢复与设置页面）
 - `iPadn/Resources/InfoPlist.xcstrings`：网络权限说明、文稿类型名称
 - `iPadn/Resources/AppShortcuts.xcstrings`：快捷指令短语
 - `iPadnLiveActivity/Localizable.xcstrings`：实时活动（锁屏、灵动岛、小组件）文案，扩展运行在独立进程，使用自己的目录
 
-繁体中文由简体用 OpenCC（台湾用语）转换后，再按 Apple 台湾用词习惯修正（如帳號、憑證、主畫面、動態島、取得驗證碼）；英文由社区贡献者校对完善，其余语言为参照中英文的机器辅助翻译，欢迎母语者在仓库提交校对。
-
-工程的开发语言（`developmentRegion`）为英文（`en`），这样未匹配到具体语言的设备会回退显示英文；源语言（`sourceLanguage`）为 `zh-Hans`。11 种语言每个键都必须完整赋值。
+工程的开发语言（`developmentRegion`）为简体中文（`zh-Hans`）；源语言（`sourceLanguage`）为 `zh-Hans`。每个键只需简体中文赋值。
 
 **写法约定**
 
 - `Text("…")`、`Button("…")`、`Label("…")`、`Section("…")`、`.navigationTitle`、`.accessibilityLabel` 等参数是 `LocalizedStringKey`，字面量会自动本地化，不要再包一层。
 - 模型、服务和提示里组合出来的文字用 `AppText.text("…")`（`iPadn/App/Localization.swift`）。它按当前界面语言查找，测试可指定语言。
 - 不要拼接翻译片段（`AppText.text("A") + name`）；把整句写成一个键，用插值生成 `%@`／`%lld` 占位符。
-- 计数短语保留 `%lld`，英文在目录里加复数变化（`one`／`other`），中文及东亚语言只写 `other`。
+- 计数短语保留 `%lld`，简体中文只写 `other`。
 - 已是最终语言的字符串传给 `LocalizedStringKey` 参数时，会被当作键再查一次；键不存在时原样显示，可以接受，但不要用这种方式处理含 `%` 的用户数据。
 - 不翻译：协议字段、SF Symbols、Bundle ID、商店返回的应用资料、以及作为数据保存的标记值（`DownloadStatus`／`DownloadFilter` 的 `rawValue`、`未在公开商店找到`、`未导入`、`未知版本`）。
 
 **新增或修改文字**
 
-更新或新增字符串后，可运行 `python3 iPadn-iOS/scripts/verify_project.py` 核验全部 **11 种语言**的键覆盖率、英文/韩文残留汉字检查、占位符（`%@`、`%lld`、`%%`、`${…}`）一致性和复数规则。缺失任一语言或占位符不匹配都会导致检查失败。
+更新或新增字符串后，可运行 `python3 iPadn-iOS/scripts/verify_project.py` 核验简体中文的键覆盖率、占位符（`%@`、`%lld`、`%%`、`${…}`）一致性和复数规则。缺失或占位符不匹配都会导致检查失败。
 
 比价时内购项目名称按界面/系统语言读取对应地区商店的本地名称（简体中文读中国区、繁体中文读台湾区、日语读日本区、韩语读韩国区等）。
 
@@ -91,12 +89,12 @@ python3 scripts/verify_project.py
 python3 scripts/generate_project.py --development-language zh-Hans
 xcodebuild -project iPadn.xcodeproj -scheme iPadn -destination 'platform=iOS Simulator,name=iPhone 17' \
   -exportLocalizations -localizationPath build/localizations -exportLanguage zh-Hans
-python3 scripts/generate_project.py   # 恢复开发语言 en
+python3 scripts/generate_project.py   # 恢复开发语言 zh-Hans
 ```
 
 **测试与语言**
 
-单元测试在 `setUp` 中把 `AppText.locale` 固定为 `zh-Hans`，断言中文；涉及货币、数字的断言显式传 `locale:`。界面测试用 `-AppleLanguages (zh-Hans)` 启动应用，断言也是中文。其他语言界面及阿拉伯语 RTL 镜像可在系统语言设置中切换验证。
+单元测试在 `setUp` 中把 `AppText.locale` 固定为 `zh-Hans`，断言中文；涉及货币、数字的断言显式传 `locale:`。界面测试用 `-AppleLanguages (zh-Hans)` 启动应用，断言也是中文。
 
 英文 README 见仓库根目录的 [README_EN.md](../README_EN.md)。
 

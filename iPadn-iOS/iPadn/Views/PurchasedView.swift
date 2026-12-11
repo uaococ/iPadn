@@ -7,7 +7,6 @@ struct PurchasedView: View {
     @State private var term = ""
     /// `term` after typing pauses: large purchase lists filter once, not per key.
     @State private var query = ""
-    @State private var months = 0
     @State private var showLogin = false
     @State private var headerAway = false
     @State private var selecting = false
@@ -35,7 +34,6 @@ struct PurchasedView: View {
     private struct FilterCriteria: Equatable {
         let accountID: String?
         let query: String
-        let months: Int
         let delistedOnly: Bool
     }
 
@@ -49,7 +47,6 @@ struct PurchasedView: View {
         FilterCriteria(
             accountID: apple.activeID,
             query: query,
-            months: months,
             delistedOnly: delistedOnly
         )
     }
@@ -66,18 +63,15 @@ struct PurchasedView: View {
         owned: [OwnedApp],
         listed: [String: Bool],
         query: String,
-        months: Int,
-        delistedOnly: Bool,
-        cutoffTime: TimeInterval
+        delistedOnly: Bool
     ) throws -> [OwnedApp] {
         let term = query.trimmingCharacters(in: .whitespaces)
-        if term.isEmpty && months == 0 && !delistedOnly { return owned }
+        if term.isEmpty && !delistedOnly { return owned }
         var result: [OwnedApp] = []
         result.reserveCapacity(min(owned.count, 256))
         for (index, item) in owned.enumerated() {
             if index & 0xFF == 0 { try Task.checkCancellation() }
             if delistedOnly && listed[item.id] != false { continue }
-            if months != 0 && (item.purchaseDate ?? .distantPast).timeIntervalSinceReferenceDate < cutoffTime { continue }
             if !term.isEmpty && !item.id.contains(term)
                 && !item.name.localizedCaseInsensitiveContains(term)
                 && !item.bundleID.localizedCaseInsensitiveContains(term) { continue }
@@ -99,9 +93,7 @@ struct PurchasedView: View {
         let owned = store.owned
         let listed = store.ownedListed
         let term = key.criteria.query.trimmingCharacters(in: .whitespaces)
-        let hasActiveFilter = !term.isEmpty || key.criteria.months != 0 || key.criteria.delistedOnly
-        let cutoff = Calendar.current.date(byAdding: .month, value: -key.criteria.months, to: Date()) ?? .distantPast
-        let cutoffTime = cutoff.timeIntervalSinceReferenceDate
+        let hasActiveFilter = !term.isEmpty || key.criteria.delistedOnly
         let filtered: [OwnedApp]
         if !hasActiveFilter {
             filtered = owned
@@ -112,9 +104,7 @@ struct PurchasedView: View {
                         owned: owned,
                         listed: listed,
                         query: key.criteria.query,
-                        months: key.criteria.months,
-                        delistedOnly: key.criteria.delistedOnly,
-                        cutoffTime: cutoffTime
+                        delistedOnly: key.criteria.delistedOnly
                     )
                 }.value
             } catch {
@@ -126,9 +116,7 @@ struct PurchasedView: View {
                 owned: owned,
                 listed: listed,
                 query: key.criteria.query,
-                months: key.criteria.months,
-                delistedOnly: key.criteria.delistedOnly,
-                cutoffTime: cutoffTime
+                delistedOnly: key.criteria.delistedOnly
             )) ?? owned
         }
         cachedFiltered = filtered
@@ -202,7 +190,7 @@ struct PurchasedView: View {
                 store.infoMessage = AppText.text("所有已购应用都还在售")
                 return
             }
-            withAnimation { delistedOnly = true; term = ""; query = ""; months = 0 }
+            withAnimation { delistedOnly = true; term = ""; query = "" }
         }
     }
     private func export() {
@@ -246,7 +234,7 @@ struct PurchasedView: View {
         let visible: [OwnedApp] = {
             guard apple.active != nil else { return [] }
             if hasComputedFilter { return cachedFiltered }
-            if query.trimmingCharacters(in: .whitespaces).isEmpty && months == 0 && !delistedOnly {
+            if query.trimmingCharacters(in: .whitespaces).isEmpty && !delistedOnly {
                 return store.owned
             }
             return []
@@ -375,12 +363,12 @@ struct PurchasedView: View {
                     }
                 } else if !store.ownedLoading && !store.cacheLoading && store.ownedError == nil {
                     Section {
-                        if delistedOnly && term.isEmpty && months == 0 {
+                        if delistedOnly && term.isEmpty {
                             EmptyState(title: "没有已下架的应用", message: "你获取过的应用都还在商店出售。", symbol: "checkmark.seal", actionTitle: "显示全部", action: { delistedOnly = false })
-                        } else if term.isEmpty && months == 0 {
+                        } else if term.isEmpty {
                             EmptyState(title: "暂无已购记录", message: "同步后可在这里查找并下载你获取过的应用。", symbol: "clock.arrow.circlepath", actionTitle: "立即同步", action: { Task { await store.refreshOwned() } })
                         } else {
-                            EmptyState(title: "没有匹配的应用", message: "换个关键词，或调整时间范围。", symbol: "line.3.horizontal.decrease.circle", actionTitle: "清除筛选", action: { term = ""; query = ""; months = 0; delistedOnly = false })
+                            EmptyState(title: "没有匹配的应用", message: "换个关键词。", symbol: "line.3.horizontal.decrease.circle", actionTitle: "清除筛选", action: { term = ""; query = ""; delistedOnly = false })
                         }
                     }
                 }
