@@ -209,8 +209,15 @@ struct StoreDownloadActionButton: View {
         // 安装/更新 install the already-downloaded package directly;
         // 已安装 is disabled and never reaches here.
         switch installedState {
-        case .install(let jobID), .update(let jobID?):
+        case .install(let jobID):
             if let job = downloads.jobs.first(where: { $0.id == jobID }) {
+                store.installingJobIsUpdate = false
+                store.installingJob = job
+                return
+            }
+        case .update(let jobID?):
+            if let job = downloads.jobs.first(where: { $0.id == jobID }) {
+                store.installingJobIsUpdate = true
                 store.installingJob = job
                 return
             }
@@ -219,14 +226,16 @@ struct StoreDownloadActionButton: View {
         case .update(nil):
             // 更新 without a downloaded package downloads the
             // store's newer version (item 117).
-            downloadOpeningInstallSheet()
+            downloadOpeningInstallSheet(isUpdate: true)
             return
-        case .get where idleTitle == "获取":
-            downloadOpeningInstallSheet()
+        case .get where showsInstalledState && !isVersionRow:
+            // 获取 and 下载 alike (item 122): list rows and the
+            // detail primary button open the install sheet when
+            // the download finishes. Version-history rows and
+            // other buttons keep downloading only.
+            downloadOpeningInstallSheet(isUpdate: false)
             return
         case .get, nil:
-            // 下载 (owned) and every other state download only,
-            // exactly as before (item 122).
             break
         }
         store.triggerAppStoreAction(
@@ -240,14 +249,14 @@ struct StoreDownloadActionButton: View {
         )
     }
 
-    /// 获取/更新 tap (item 122): download, and when the download
-    /// finishes the install sheet opens by itself, no second tap.
-    /// Register the job being resumed now, and the newly enqueued
-    /// job once it exists.
-    private func downloadOpeningInstallSheet() {
+    /// 更新/获取/下载 tap (item 122): download, and when the
+    /// download finishes the install sheet opens by itself, no
+    /// second tap. Register the job being resumed now, and the
+    /// newly enqueued job once it exists.
+    private func downloadOpeningInstallSheet(isUpdate: Bool) {
         if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID),
            job.status != .completed {
-            store.presentInstallSheetWhenDownloaded(jobID: job.id)
+            store.presentInstallSheetWhenDownloaded(jobID: job.id, isUpdate: isUpdate)
         }
         store.triggerAppStoreAction(
             for: app,
@@ -256,7 +265,7 @@ struct StoreDownloadActionButton: View {
             marketingVersion: marketingVersion,
             onEnqueued: { [onEnqueued] in
                 if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID) {
-                    store.presentInstallSheetWhenDownloaded(jobID: job.id)
+                    store.presentInstallSheetWhenDownloaded(jobID: job.id, isUpdate: isUpdate)
                 }
                 onEnqueued?()
             },
@@ -586,7 +595,7 @@ struct RootView: View {
             }
         }
         .sheet(item: $store.installingJob) { job in
-            PackageInstallationView(job: job).sheetNotice()
+            PackageInstallationView(job: job, isUpdate: store.installingJobIsUpdate).sheetNotice()
                 .environmentObject(store)
                 .environmentObject(downloads)
         }

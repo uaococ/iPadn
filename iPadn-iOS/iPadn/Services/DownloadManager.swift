@@ -109,9 +109,9 @@ final class DownloadManager: NSObject, ObservableObject {
         let onInstalled: (@MainActor () -> Void)?
     }
 
-    /// Finished downloads waiting for the install sheet to open.
+    /// Finished downloads waiting to trigger the system install dialog.
     @Published var pendingAutoInstalls: [UUID] = []
-    /// Finished external downloads waiting for the install sheet to open.
+    /// Finished external downloads waiting to trigger the system install dialog.
     @Published var pendingExternalAutoInstalls: [ExternalAutoInstallTarget] = []
     /// Install When Downloaded with native installation: no prompt is needed,
     /// so finished downloads install by themselves, also in the background.
@@ -1761,15 +1761,12 @@ final class DownloadManager: NSObject, ObservableObject {
                     self.autoInstallFailed = name
                     InstallLog.shared.add("silent install not finished: \(error.localizedDescription.prefix(160))")
                     if UIApplication.shared.applicationState == .active, self.autoInstall {
-                        // In front and still failing (e.g. LocalDevVPN not connected): the sheet explains.
+                        // In front and still failing (e.g. LocalDevVPN
+                        // not connected). No install sheet while
+                        // Install When Downloaded is on (item 122);
+                        // the notice says so, manual install remains.
                         self.markWaiting(id, false)
-                        if let externalTarget {
-                            if !self.pendingExternalAutoInstalls.contains(where: { $0.id == externalTarget.id }) {
-                                self.pendingExternalAutoInstalls.append(externalTarget)
-                            }
-                        } else if !self.pendingAutoInstalls.contains(id) {
-                            self.pendingAutoInstalls.append(id)
-                        }
+                        self.autoInstallNotice = AppText.text("自动安装未完成，请在下载列表中手动安装 \(name)")
                     } else {
                         // In the background iOS may simply have run out of time: retried when iPadn is back.
                         if let externalTarget {

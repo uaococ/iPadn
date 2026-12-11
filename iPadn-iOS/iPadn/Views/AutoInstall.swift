@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// Opens the install sheet for downloads that just finished (Settings ›
-/// Downloads › Install When Downloaded), one at a time, above whatever page
-/// or sheet is showing, once iPadn is in front and unlocked.
+/// Install When Downloaded (item 122): with the setting on, no
+/// iPadn install sheet appears for any method. Native installs
+/// silently in DownloadManager; the OTA methods trigger the
+/// system install dialog directly from here, one at a time, once
+/// iPadn is in front and unlocked.
 @MainActor
 enum AutoInstall {
-    private static weak var showing: UIViewController?
+    private static var triggering = false
 
     /// From a publisher, which fires before the published value is set.
     static func presentSoon(_ store: ToolStore) {
@@ -14,89 +16,73 @@ enum AutoInstall {
     }
 
     static func presentNext(_ store: ToolStore) {
-        guard !LocalResources.isPreview, showing == nil, store.installingJob == nil,
+        guard !LocalResources.isPreview, !triggering,
               UIApplication.shared.applicationState == .active,
+              store.settings.autoInstall, !store.settings.usesNativeInstallation,
               store.externalDownloadPrompt == nil, store.errorMessage == nil else { return }
 
-        let nextView: AnyView
+        let target: (job: DownloadJob, file: URL, icon: URL?)?
         if let id = store.downloads.pendingAutoInstalls.first {
-            guard let job = store.downloads.jobs.first(where: { $0.id == id && $0.status == .completed }) else {
+            guard let job = store.downloads.jobs.first(where: { $0.id == id && $0.status == .completed }),
+                  let file = store.downloads.fileURL(job) else {
                 store.downloads.pendingAutoInstalls.removeAll { $0 == id }
                 presentNext(store)
                 return
             }
-            nextView = AnyView(
-                PackageInstallationView(job: job, startsAutomatically: true)
-                    .sheetNotice()
-                    .environmentObject(store)
-                    .environmentObject(store.apple)
-                    .environmentObject(store.downloads)
-                    .environmentObject(store.signer)
-                    .tint(UX.tint)
-                    .toggleStyle(TintedSwitchToggleStyle())
-                    .preferredColorScheme(nil)
-            )
             store.downloads.pendingAutoInstalls.removeAll { $0 == id }
-        } else if let target = store.downloads.pendingExternalAutoInstalls.first {
-            guard FileManager.default.fileExists(atPath: target.fileURL.path) else {
-                store.downloads.pendingExternalAutoInstalls.removeAll { $0.id == target.id }
+            target = (job, file, nil)
+        } else if let external = store.downloads.pendingExternalAutoInstalls.first {
+            guard FileManager.default.fileExists(atPath: external.fileURL.path) else {
+                store.downloads.pendingExternalAutoInstalls.removeAll { $0.id == external.id }
                 presentNext(store)
                 return
             }
-            nextView = AnyView(
-                PackageInstallationView(
-                    job: target.job,
-                    startsAutomatically: true,
-                    packageFileURL: target.fileURL,
-                    packageIconURL: target.iconURL,
-                    onInstalled: target.onInstalled
-                )
-                    .sheetNotice()
-                    .environmentObject(store)
-                    .environmentObject(store.apple)
-                    .environmentObject(store.downloads)
-                    .environmentObject(store.signer)
-                    .tint(UX.tint)
-                    .toggleStyle(TintedSwitchToggleStyle())
-                    .preferredColorScheme(nil)
-            )
-            store.downloads.pendingExternalAutoInstalls.removeAll { $0.id == target.id }
+            store.downloads.pendingExternalAutoInstalls.removeAll { $0.id == external.id }
+            target = (external.job, external.fileURL, external.iconURL)
         } else {
             return
         }
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive }),
-              let window = scene.windows.first(where: { $0.isKeyWindow && $0.windowLevel == .normal })
-                ?? scene.windows.first(where: { $0.windowLevel == .normal && !$0.isHidden && $0.rootViewController != nil }),
-              var top = window.rootViewController else { return }
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        if top.isBeingDismissed || top.presentedViewController != nil || top is UIAlertController || String(describing: type(of: top)).contains("PackageInstallation") {
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
+        guard let target else { return }
+        triggering = true
+        Task { @MainActor in
+            defer {
+                triggering = false
                 presentNext(store)
             }
-            return
-        }
-        let sheet = AutoInstallHost(rootView: nextView)
-        sheet.closed = {
-            showing = nil
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(400))
-                presentNext(store)
+            do {
+                let url: URL
+                if store.settings.automaticInstallation {
+                    url = try await store.installation.automaticInstallURL(job: target.job, file: target.file)
+                } else if store.settings.localInstallation {
+                    url = try await store.installation.localInstallURL(
+                        job: target.job, file: target.file, host: store.settings.localInstallHost,
+                        icon: target.icon)
+                } else {
+                    url = try await store.installation.installURL(
+                        job: target.job, file: target.file, plistServer: store.settings.plistServer)
+                }
+                InstallLog.shared.beginInstallation()
+                let accepted = await UIApplication.shared.open(url)
+                InstallLog.shared.add("auto install link handed to the system: " + (accepted ? "accepted" : "refused"))
+                guard accepted else {
+                    store.installation.stopHosting()
+                    store.errorMessage = AppText.text("无法开始安装，请检查安装方式。")
+                    return
+                }
+                // Wait for the package to reach the system (or for
+                // the dialog to be dismissed untouched) before
+                // triggering the next one.
+                for tick in 0..<1800 {
+                    let progress = InstallLog.shared.currentProgress
+                    if progress.finished { return }
+                    // Dialog dismissed untouched: nothing read
+                    // the manifest within 30 seconds.
+                    if tick >= 60 && !progress.readManifest { return }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+            } catch {
+                store.errorMessage = error.localizedDescription
             }
-        }
-        showing = sheet
-        top.present(sheet, animated: true)
-    }
-}
-
-private final class AutoInstallHost: UIHostingController<AnyView> {
-    var closed: (() -> Void)?
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        // Gone for good, not just covered by something it presented.
-        if presentingViewController == nil || isBeingDismissed {
-            closed?(); closed = nil
         }
     }
 }

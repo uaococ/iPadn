@@ -509,11 +509,14 @@ final class ToolStore: ObservableObject {
     @Published private(set) var preparingDownloads: Set<DownloadTargetKey> = []
     @Published private(set) var resolvedLatestVersionIDs: [String: String] = [:]
     @Published var installingJob: DownloadJob?
-    /// Downloads started by tapping 获取/更新 (item 122): when
-    /// one finishes, its install sheet opens by itself instead
-    /// of waiting for a second tap. In tap order. 下载 taps
-    /// never register here.
-    private var pendingUpdateInstallJobIDs: [UUID] = []
+    /// The sheet about to open came from an 更新 button, so its
+    /// title and main button read 更新 instead of 安装 (item 122).
+    @Published var installingJobIsUpdate = false
+    /// Downloads started by tapping 更新/获取/下载 on a list row
+    /// or the detail primary button (item 122): when one finishes,
+    /// its install sheet opens by itself instead of waiting for a
+    /// second tap. In tap order, with the 更新 flag for the sheet.
+    private var pendingUpdateInstallJobs: [(id: UUID, isUpdate: Bool)] = []
     @Published var loginPrompt: LoginPrompt?
     /// Apps installed on this device, by bundle ID, from the pairing
     /// channel (item 109). Cached on disk with its timestamp; a failed
@@ -591,7 +594,7 @@ final class ToolStore: ObservableObject {
             installedAppsUpdatedAt = cache.date
         }
         downloads.$jobs.sink { [weak self] jobs in
-            guard let self, !self.pendingUpdateInstallJobIDs.isEmpty else { return }
+            guard let self, !self.pendingUpdateInstallJobs.isEmpty else { return }
             self.presentPendingUpdateInstallSheet(jobs: jobs)
         }.store(in: &subscriptions)
         $installingJob.sink { [weak self] job in
@@ -2190,16 +2193,16 @@ final class ToolStore: ObservableObject {
         owned.contains { $0.id == app.id }
     }
 
-    /// Item 122: a 获取/更新 tap that starts (or resumes) a download
-    /// registers the job here; on completion the install sheet
-    /// opens automatically. This only presents the sheet, it
+    /// Item 122: an 更新/获取/下载 tap that starts (or resumes) a
+    /// download registers the job here; on completion the install
+    /// sheet opens automatically. This only presents the sheet, it
     /// does not start installing (unlike Install When Downloaded).
-    func presentInstallSheetWhenDownloaded(jobID: UUID) {
-        // Install When Downloaded already opens/installs on
-        // completion; do not present a second sheet over it.
+    func presentInstallSheetWhenDownloaded(jobID: UUID, isUpdate: Bool) {
+        // Install When Downloaded installs on completion with no
+        // iPadn sheet at all; do not present one over it.
         guard !settings.autoInstall else { return }
-        if !pendingUpdateInstallJobIDs.contains(jobID) {
-            pendingUpdateInstallJobIDs.append(jobID)
+        if !pendingUpdateInstallJobs.contains(where: { $0.id == jobID }) {
+            pendingUpdateInstallJobs.append((id: jobID, isUpdate: isUpdate))
         }
         presentPendingUpdateInstallSheet()
     }
@@ -2207,15 +2210,17 @@ final class ToolStore: ObservableObject {
     private func presentPendingUpdateInstallSheet(jobs: [DownloadJob]? = nil) {
         let jobs = jobs ?? downloads.jobs
         // Jobs deleted before finishing drop out of the queue.
-        pendingUpdateInstallJobIDs.removeAll { id in !jobs.contains { $0.id == id } }
+        pendingUpdateInstallJobs.removeAll { entry in !jobs.contains { $0.id == entry.id } }
         guard installingJob == nil,
-              let index = pendingUpdateInstallJobIDs.firstIndex(where: { id in
-                  jobs.first { $0.id == id }?.status == .completed
+              let index = pendingUpdateInstallJobs.firstIndex(where: { entry in
+                  jobs.first { $0.id == entry.id }?.status == .completed
               }),
-              let job = jobs.first(where: { $0.id == pendingUpdateInstallJobIDs[index] })
+              let job = jobs.first(where: { $0.id == pendingUpdateInstallJobs[index].id })
         else { return }
-        pendingUpdateInstallJobIDs.remove(at: index)
+        let isUpdate = pendingUpdateInstallJobs[index].isUpdate
+        pendingUpdateInstallJobs.remove(at: index)
         if job.canInstallOnCurrentDevice, job.rawFormat == nil {
+            installingJobIsUpdate = isUpdate
             installingJob = job
         }
     }
@@ -2253,6 +2258,7 @@ final class ToolStore: ObservableObject {
                 return
             case .completed:
                 if job.rawFormat == nil {
+                    installingJobIsUpdate = false
                     installingJob = job
                 } else {
                     selectTab(.downloads)

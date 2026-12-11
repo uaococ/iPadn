@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Compact install sheet (item 122): one download-list style row,
+/// the update-blocking toggle for native installation only, and
+/// the install-method capsule. No descriptions. The sheet is only
+/// as tall as its content, and dismisses itself once installing
+/// finishes.
 struct PackageInstallationView: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var manager: DownloadManager
@@ -7,8 +12,8 @@ struct PackageInstallationView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     let job: DownloadJob
-    /// Opened because the download just finished: start installing right away.
-    var startsAutomatically = false
+    /// Opened from an 更新 button: title and main button read 更新.
+    var isUpdate = false
     /// Optional explicit IPA file URL for external packages
     /// that live outside `DownloadManager`'s managed jobs directory.
     var packageFileURL: URL? = nil
@@ -24,7 +29,6 @@ struct PackageInstallationView: View {
     @State private var openingSystem = false
     @State private var message: String?
     @State private var issue: String?
-    @State private var sharedFile: SharedFile?
     /// The system took the install link; show how far it has got.
     @State private var started = false
     @State private var attempted = false
@@ -34,8 +38,6 @@ struct PackageInstallationView: View {
     /// How far a native installation has got; nil when none is running.
     @State private var nativePhase: NativeInstaller.Phase?
     @State private var cancelling = false
-    @State private var autoStartPending = false
-    @State private var autoStartTask: Task<Void, Never>?
     @State private var installTask: Task<Void, Never>?
     @State private var followUpTask: Task<Void, Never>?
     /// Native installation only: keep the App Store from offering updates.
@@ -45,166 +47,152 @@ struct PackageInstallationView: View {
     private var resolvedIconURL: URL? { packageIconURL ?? job.displayApp(packageIcon: manager.packageIconURL(job)).iconURL }
     private var isNativeCancellable: Bool { nativePhase?.isCancellable == true }
     private var isLockedInSystemInstall: Bool { nativePhase?.isCancellable == false }
-    private var canCancel: Bool { autoStartPending || busy || isNativeCancellable }
+    private var canCancel: Bool { busy || isNativeCancellable }
+    private var actionTitle: String { isUpdate ? "更新" : "安装" }
+    private var boundAccount: String { store.apple.active?.id ?? job.account ?? "" }
+    private enum Method: Hashable { case automatic, native, localCertificate, proxy }
+    private var method: Binding<Method> {
+        Binding(get: {
+            store.settings.usesNativeInstallation ? .native
+                : store.settings.automaticInstallation ? .automatic
+                : store.settings.localInstallation ? .localCertificate : .proxy
+        }, set: { value in
+            // The other choices are kept, so leaving native returns to them.
+            store.settings.nativeInstallation = value == .native
+            guard value != .native else { return }
+            store.settings.automaticInstallation = value == .automatic
+            if value != .automatic { store.settings.localInstallation = value == .localCertificate }
+        })
+    }
+    private var methodOptions: [(value: Method, title: LocalizedStringKey)] {
+        var options: [(value: Method, title: LocalizedStringKey)] = [(.automatic, "一键安装")]
+        if NativeInstaller.isAvailable { options.append((.native, "原生安装")) }
+        options.append((.localCertificate, "本机证书"))
+        options.append((.proxy, "代理服务"))
+        return options
+    }
+    private var showsProgress: Bool { nativePhase != nil || started || message != nil }
+    private var sheetHeight: CGFloat {
+        var height: CGFloat = 252
+        if native && supportsUpdateBlocking { height += 68 }
+        if showsProgress { height += 76 }
+        if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
+        return height
+    }
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    VStack(spacing: 14) {
-                        AppIcon(url: resolvedIconURL, size: 96)
-                        VStack(spacing: 4) {
-                            Text(job.app.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                            let subtitle = [job.userFacingVersion.isEmpty ? "" : AppText.text("版本 \(job.userFacingVersion)"), job.app.size > 0 ? job.app.size.byteLabel : ""]
-                                .filter { !$0.isEmpty }.joined(separator: " · ")
-                            if !subtitle.isEmpty {
-                                HStack(spacing: 5) {
-                                    if !subtitle.isEmpty {
-                                        Text(subtitle)
-                                            .font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        Button {
-                            requestInstallation()
-                        } label: {
-                            HStack(spacing: 8) {
-                                if busy || openingSystem { ProgressView().tint(UX.onAccent) }
-                                Text(cancelling ? "正在取消…"
-                                     : isLockedInSystemInstall ? "系统正在安装…"
-                                     : nativePhase != nil ? "正在安装…"
-                                     : busy ? "正在准备…"
-                                     : openingSystem ? "正在打开安装…" : "安装")
-                                    .contentTransition(.opacity)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
-                        }
-                        .buttonStyle(PrimaryButtonStyle()).disabled(busy || openingSystem || cancelling || nativePhase != nil)
-                        .accessibilityIdentifier("installation.request")
-                        if canCancel || isLockedInSystemInstall {
-                            Button {
-                                cancelInstallation()
-                            } label: {
-                                Label(isLockedInSystemInstall ? "系统安装阶段无法取消" : cancelling ? "正在取消…" : "取消安装",
-                                      systemImage: isLockedInSystemInstall ? "lock.fill" : "xmark.circle")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(isLockedInSystemInstall || cancelling ? Color.secondary : Color.primary)
-                            .disabled(isLockedInSystemInstall || cancelling)
-                            .accessibilityIdentifier("installation.cancel")
-                        }
-                        if !native, attempted || InstallLog.insideLiveContainer {
-                            Button { requestInstallation(viaBrowser: true) } label: {
-                                Label("在 Safari 中安装", systemImage: "safari").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderless).disabled(busy || openingSystem || cancelling)
-                            .accessibilityIdentifier("installation.browser")
-                        }
-                        Button {
-                            if let file = resolvedFileURL { sharedFile = SharedFile(url: file) }
-                            else { issue = AppText.text("找不到安装包文件，请重新下载。") }
-                        } label: { Label("导出安装包", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderless)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                }
-                if let nativePhase {
-                    Section { NativeProgressRow(phase: nativePhase, cancelling: cancelling) }
-                } else if started {
-                    Section {
-                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                            InstallProgressRow(progress: InstallLog.shared.currentProgress, note: message)
-                        }
-                    }
-                } else if let message {
-                    Section { Label(message, systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.primary) }
-                }
+            VStack(spacing: 12) {
+                rowCard
                 if native && supportsUpdateBlocking {
-                    Section {
-                        Toggle("阻止 App Store 更新", isOn: $blockUpdates)
-                            .disabled(nativePhase != nil)
-                            .accessibilityIdentifier("installation.block-updates")
-                    } footer: {
-                        Text("开启后，App Store 会把这个应用当作最新版本，不再提示或自动更新，同时 iPadn 也会静音该版本的新版本提醒。想恢复更新时，关闭此项再安装一次即可。")
-                    }
+                    Toggle("阻止 App Store 更新", isOn: $blockUpdates)
+                        .disabled(nativePhase != nil)
+                        .accessibilityIdentifier("installation.block-updates")
+                        .padding(.horizontal, 20).padding(.vertical, 14)
+                        .background(Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
-                Section {
-                    NavigationLink { InstallationSettingsView() } label: {
-                        LabeledContent("安装方式", value: store.settings.installationMethodTitle)
-                    }.accessibilityIdentifier("installation.settings")
-                    .disabled(nativePhase != nil)
-                    if let boundAccount = job.account, !boundAccount.isEmpty {
-                        LabeledContent("绑定账号", value: boundAccount)
-                    }
-                    DisclosureGroup("安装后打不开或提示登录 App Store？") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text("• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text("• 若不想在系统登录该账号，可在「解密」对该包使用「解密」后再安装。")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                } footer: {
-                    if native {
-                        Text("安装前请先在 LocalDevVPN 中点按连接，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。")
-                    } else {
-                        Text(installationHint)
-                    }
+                SegmentedBar(options: methodOptions, selection: method.wrappedValue) { next in
+                    guard nativePhase == nil else { return }
+                    method.wrappedValue = next
                 }
-            }.toolPage().navigationTitle("安装").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") {
-                    cancelInstallation(silent: true)
-                    dismiss()
-                }.disabled(isLockedInSystemInstall || cancelling) } }
-                .interactiveDismissDisabled(isLockedInSystemInstall || cancelling)
-                .sheet(item: $sharedFile) { ShareSheet(items: [$0.url]) }
-                .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
-                .onAppear {
-                    guard startsAutomatically, !attempted, autoStartTask == nil else { return }
-                    autoStartPending = true
-                    autoStartTask = Task { @MainActor in
-                        defer { autoStartPending = false; autoStartTask = nil }
-                        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                        guard !Task.isCancelled else { return }
-                        requestInstallation()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color(.secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .accessibilityIdentifier("installation.method")
+                if let nativePhase {
+                    NativeProgressRow(phase: nativePhase, cancelling: cancelling)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if started {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                        InstallProgressRow(progress: InstallLog.shared.currentProgress, note: message)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if let message {
+                    Label(message, systemImage: "checkmark.circle.fill")
+                        .font(.subheadline).foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onDisappear { cancelInstallation(silent: true) }
-                .alert(attempted && native ? "安装失败" : "安装未开始", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
-                    Button("知道了", role: .cancel) { issue = nil }
-                } message: { Text(issue ?? "") }
+                if canCancel || isLockedInSystemInstall {
+                    Button {
+                        cancelInstallation()
+                    } label: {
+                        Label(isLockedInSystemInstall ? "系统安装阶段无法取消" : cancelling ? "正在取消…" : "取消安装",
+                              systemImage: isLockedInSystemInstall ? "lock.fill" : "xmark.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(isLockedInSystemInstall || cancelling ? Color.secondary : Color.primary)
+                    .disabled(isLockedInSystemInstall || cancelling)
+                    .accessibilityIdentifier("installation.cancel")
+                }
+                if !native, attempted || InstallLog.insideLiveContainer {
+                    Button { requestInstallation(viaBrowser: true) } label: {
+                        Label("在 Safari 中安装", systemImage: "safari")
+                    }
+                    .buttonStyle(.borderless).disabled(busy || openingSystem || cancelling)
+                    .accessibilityIdentifier("installation.browser")
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.top, 12)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(actionTitle).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") {
+                cancelInstallation(silent: true)
+                dismiss()
+            }.disabled(isLockedInSystemInstall || cancelling) } }
+            .interactiveDismissDisabled(isLockedInSystemInstall || cancelling)
+            .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
+            .onDisappear { cancelInstallation(silent: true) }
+            .alert(attempted && native ? "安装失败" : "安装未开始", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                Button("知道了", role: .cancel) { issue = nil }
+            } message: { Text(issue ?? "") }
         }
+        .presentationDetents([.height(sheetHeight)])
+        .presentationDragIndicator(.visible)
     }
-    /// What this install method needs to succeed.
-    private var installationHint: String {
-        var text = store.settings.automaticInstallation ? AppText.text("安装完成前请勿退出 iPadn。")
-            : store.settings.localInstallation ? AppText.text("需先在安装方式中创建证书、安装描述文件并开启信任。")
-            : AppText.text("需要已配置的代理规则。")
-        if InstallLog.insideLiveContainer && store.settings.automaticInstallation {
-            text += "\n" + AppText.text("在 LiveContainer 中运行时，请在 LiveContainer 里长按 iPadn，打开设置中的「修复文件导入」，一键安装才能弹出系统安装窗口；仍不行时可以改用「本机证书」。")
+    /// Download-list row format: icon, name, version · size, and
+    /// the bound account instead of the encryption line, with the
+    /// install/update capsule on the right.
+    private var rowCard: some View {
+        HStack(alignment: .center, spacing: 12) {
+            AppIcon(url: resolvedIconURL, size: 54)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(job.app.name).font(.body.weight(.medium)).lineLimit(2)
+                let facts = [job.userFacingVersion.isEmpty ? "" : "v\(job.userFacingVersion)",
+                             job.app.size > 0 ? job.app.size.byteLabel : ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+                if !facts.isEmpty {
+                    Text(facts).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !boundAccount.isEmpty {
+                    Text("绑定账号：\(boundAccount)").font(.subheadline).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                requestInstallation()
+            } label: {
+                HStack(spacing: 6) {
+                    if busy || openingSystem { ProgressView() }
+                    Text(cancelling ? "正在取消…"
+                         : isLockedInSystemInstall ? "系统正在安装…"
+                         : nativePhase != nil ? "正在安装…"
+                         : busy ? "正在准备…"
+                         : openingSystem ? "正在打开安装…" : actionTitle)
+                        .contentTransition(.opacity)
+                }
+                .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
+            }
+            .buttonStyle(CapsuleButtonStyle(filled: true))
+            .disabled(busy || openingSystem || cancelling || nativePhase != nil)
+            .accessibilityIdentifier("installation.request")
         }
-        text += proxied ? proxyHint : ""
-        text += "\n" + AppText.text("这种方式安装的应用 App Store 无法识别和更新，也不能覆盖设备上已有的 App Store 版本；需要这两项时请改用「原生安装」或导出到电脑安装。")
-        return text
-    }
-    /// Shown while a proxy or VPN is on: the address this method needs to reach directly.
-    private var proxyHint: String {
-        let host = store.settings.automaticInstallation ? "api.palera.in"
-            : store.settings.localInstallation ? "ipadn.localtest.me" : nil
-        guard let host else { return "" }
-        return "\n" + AppText.text("已开启代理：如果无法安装，请为 \(host) 添加直连（DIRECT）规则。")
+        .padding(.horizontal, 20).padding(.vertical, 14)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     private func cancelInstallation(silent: Bool = false) {
-        autoStartTask?.cancel(); autoStartTask = nil
-        autoStartPending = false
         followUpTask?.cancel(); followUpTask = nil
         openingSystem = false
         if isLockedInSystemInstall {
@@ -238,7 +226,6 @@ struct PackageInstallationView: View {
     private func requestNativeInstallation() {
         guard !busy, !cancelling, nativePhase == nil else { return }
         UX.feedback()
-        autoStartTask?.cancel(); autoStartTask = nil; autoStartPending = false
         followUpTask?.cancel(); followUpTask = nil
         installTask?.cancel()
         attempt += 1
@@ -280,6 +267,8 @@ struct PackageInstallationView: View {
                 } else if store.keepsVersion(job) {
                     store.keepVersion(false, of: job)
                 }
+                // Installed: the sheet shrinks away by itself (item 122).
+                dismiss()
             } catch is CancellationError {
                 guard attempt == current else { return }
                 message = AppText.text("已取消安装。")
@@ -293,7 +282,6 @@ struct PackageInstallationView: View {
         if native, !viaBrowser { requestNativeInstallation(); return }
         guard !busy, !openingSystem, !cancelling else { return }
         UX.feedback()
-        autoStartTask?.cancel(); autoStartTask = nil; autoStartPending = false
         followUpTask?.cancel(); followUpTask = nil
         installTask?.cancel()
         busy = true; cancelling = false; message = nil; issue = nil; started = false; attempted = true
@@ -352,9 +340,23 @@ struct PackageInstallationView: View {
                                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
                             }
                             if attempt == current { openingSystem = false }
+                            // Package fully handed to the system:
+                            // the sheet shrinks away by itself
+                            // (item 122). Safari installs finish
+                            // outside iPadn, so they stay.
+                            guard !viaBrowser else { return }
+                            for _ in 0..<1800 {
+                                if InstallLog.shared.currentProgress.finished {
+                                    guard attempt == current else { return }
+                                    dismiss()
+                                    return
+                                }
+                                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                                guard attempt == current else { return }
+                            }
                         }
                     }
-                    else { issue = AppText.text("无法开始安装，请检查安装方式，或导出安装包。"); store.installation.stopHosting() }
+                    else { issue = AppText.text("无法开始安装，请检查安装方式。"); store.installation.stopHosting() }
                 }
             } catch is CancellationError {
                 store.installation.stopHosting()
