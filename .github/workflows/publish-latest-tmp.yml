@@ -1,0 +1,34 @@
+name: Publish latest (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: iPadn-unsigned-ipa
+          run-id: 48836186065
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+      - name: Verify SHA and publish to latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -la artifact
+          echo "7d570a40c3ac438206a27f53b102802b4474a4a8d11ed198d760fb446eb10ed7  artifact/iPadn-unsigned.ipa" | sha256sum -c -
+          cp artifact/iPadn-unsigned.ipa iPadn-2.4.2-20261211.49-unsigned.ipa
+          gh release upload latest iPadn-2.4.2-20261211.49-unsigned.ipa --clobber --repo uaococ/iPadn
+          gh release edit latest --repo uaococ/iPadn --title "iPadn 2.4.2-20261211.49+0c3d09e" --notes "版本：2.4.2-20261211.49+0c3d09e
+          构建号：48
+          提交：0c3d09ea
+          最低 iOS：16.0
+          未签名（请用自己的工具签名后安装）。"
