@@ -2193,13 +2193,25 @@ final class ToolStore: ObservableObject {
         owned.contains { $0.id == app.id }
     }
 
+    /// Item 122: single entry for every install tap （安装/更新 in
+    /// lists, detail and the downloads list). With 免确认安装 on,
+    /// no confirmation sheet: install directly. Off: open the sheet.
+    func requestInstall(job: DownloadJob, isUpdate: Bool) {
+        if settings.autoInstall {
+            downloads.installWithoutConfirmation(job.id)
+        } else {
+            installingJobIsUpdate = isUpdate
+            installingJob = job
+        }
+    }
+
     /// Item 122: an 更新/获取/下载 tap that starts (or resumes) a
     /// download registers the job here; on completion the install
     /// sheet opens automatically. This only presents the sheet, it
     /// does not start installing (unlike Install When Downloaded).
     func presentInstallSheetWhenDownloaded(jobID: UUID, isUpdate: Bool) {
-        // Install When Downloaded installs on completion with no
-        // iPadn sheet at all; do not present one over it.
+        // 免确认安装 installs on completion with no iPadn sheet
+        // at all; do not present one over it.
         guard !settings.autoInstall else { return }
         if !pendingUpdateInstallJobs.contains(where: { $0.id == jobID }) {
             pendingUpdateInstallJobs.append((id: jobID, isUpdate: isUpdate))
@@ -2258,8 +2270,7 @@ final class ToolStore: ObservableObject {
                 return
             case .completed:
                 if job.rawFormat == nil {
-                    installingJobIsUpdate = false
-                    installingJob = job
+                    requestInstall(job: job, isUpdate: false)
                 } else {
                     selectTab(.downloads)
                 }

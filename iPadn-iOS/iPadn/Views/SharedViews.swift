@@ -211,14 +211,12 @@ struct StoreDownloadActionButton: View {
         switch installedState {
         case .install(let jobID):
             if let job = downloads.jobs.first(where: { $0.id == jobID }) {
-                store.installingJobIsUpdate = false
-                store.installingJob = job
+                store.requestInstall(job: job, isUpdate: false)
                 return
             }
         case .update(let jobID?):
             if let job = downloads.jobs.first(where: { $0.id == jobID }) {
-                store.installingJobIsUpdate = true
-                store.installingJob = job
+                store.requestInstall(job: job, isUpdate: true)
                 return
             }
         case .installed:

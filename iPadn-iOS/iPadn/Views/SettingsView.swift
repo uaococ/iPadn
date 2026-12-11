@@ -101,8 +101,8 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.wifi-only")
                 Toggle(isOn: $store.settings.autoInstall) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("下载完成后自动安装")
-                        Text("只有原生安装能在后台自动完成，其他安装方式需要打开 iPadn 后确认。")
+                        Text("免确认安装")
+                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -122,7 +122,7 @@ struct SettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
-                    Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。「下载完成后自动安装」使用原生安装时会在后台直接安装，不需要确认（LocalDevVPN 需保持连接）；其他安装方式会在 iPadn 打开时弹出安装。")
+                    Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。「免确认安装」开启后不再弹安装确认框：原生安装在后台直接安装（LocalDevVPN 需保持连接），其他安装方式只弹系统安装框。关闭时安装前先弹确认框。")
                     Text("下载完成后自动解密：同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
                     Text("下载时在锁定屏幕和灵动岛显示进度。iPadn 在后台时按测得的速度估算进度，回到 iPadn 后更新为实际进度。")
                     Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")

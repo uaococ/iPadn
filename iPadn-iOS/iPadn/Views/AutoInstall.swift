@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Install When Downloaded (item 122): with the setting on, no
+/// 免确认安装 (item 122): with the setting on, no
 /// iPadn install sheet appears for any method. Native installs
 /// silently in DownloadManager; the OTA methods trigger the
 /// system install dialog directly from here, one at a time, once

@@ -498,7 +498,8 @@ struct ToolSettings: Codable, Equatable {
     var compatibleDownloadMode = false
     /// Downloads wait while only cellular data is available.
     var wifiOnlyDownloads = false
-    /// Opens the install sheet and starts installing when a download finishes.
+    /// 免确认安装 (item 122): no install confirmation sheet for any
+    /// install tap; installs directly instead. Storage key kept.
     var autoInstall = false
     /// Download progress on the Lock Screen and in the Dynamic Island.
     var downloadLiveActivity = true

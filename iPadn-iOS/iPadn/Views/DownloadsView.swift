@@ -13,8 +13,6 @@ struct DownloadsView: View {
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
     @State private var swipingDelete: Set<UUID> = []
-    @State private var installing: DownloadJob?
-    @State private var installingIsUpdate = false
     /// The LiveContainer setup tip, once read, stays closed.
     @AppStorage("liveContainerTipDismissed") private var liveContainerTipDismissed = false
     private struct PackageInspectTarget: Identifiable {
@@ -123,9 +121,6 @@ struct DownloadsView: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $installing) { job in
-            PackageInstallationView(job: job, isUpdate: installingIsUpdate).sheetNotice().environmentObject(store).environmentObject(manager)
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
     }
@@ -385,7 +380,7 @@ struct DownloadsView: View {
                                         if let file = manager.fileURL(job) {
                                             Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
                                             if job.canInstallOnCurrentDevice {
-                                                Button("安装", systemImage: "square.and.arrow.down") { installingIsUpdate = false; installing = job }
+                                                Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
                                             }
                                         }
                                         if job.status != .processing && job.status != .pausing {
@@ -453,11 +448,10 @@ struct DownloadsView: View {
                 share = SharedFile(url: file)
             } else {
                 if case .update = store.installedButtonState(for: job) {
-                    installingIsUpdate = true
+                    store.requestInstall(job: job, isUpdate: true)
                 } else {
-                    installingIsUpdate = false
+                    store.requestInstall(job: job, isUpdate: false)
                 }
-                installing = job
             }
         default: break
         }

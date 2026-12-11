@@ -1652,6 +1652,20 @@ final class DownloadManager: NSObject, ObservableObject {
         return externalSilentTargets.values.contains { $0.fileURL.standardizedFileURL.path == path }
     }
 
+    /// 免确认安装 (item 122): install a finished download with no
+    /// iPadn confirmation sheet. Native installs silently; the OTA
+    /// methods go through pendingAutoInstalls, which AutoInstall
+    /// turns into the system dialog only.
+    func installWithoutConfirmation(_ id: UUID) {
+        guard autoInstall else { return }
+        if silentInstall {
+            markWaiting(id, true)
+            installSilently(id)
+        } else if !pendingAutoInstalls.contains(id) {
+            pendingAutoInstalls.append(id)
+        }
+    }
+
     /// Installs finished downloads one at a time through native installation,
     /// without the install sheet. One that can't finish (no connection, iOS
     /// ended the background time) gets the sheet when iPadn is open again.
@@ -1763,7 +1777,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     if UIApplication.shared.applicationState == .active, self.autoInstall {
                         // In front and still failing (e.g. LocalDevVPN
                         // not connected). No install sheet while
-                        // Install When Downloaded is on (item 122);
+                        // 免确认安装 is on (item 122);
                         // the notice says so, manual install remains.
                         self.markWaiting(id, false)
                         self.autoInstallNotice = AppText.text("自动安装未完成，请在下载列表中手动安装 \(name)")
