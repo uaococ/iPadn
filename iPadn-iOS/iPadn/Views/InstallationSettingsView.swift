@@ -157,6 +157,9 @@ struct InstallationSettingsView: View {
             }
             Section {
                 LabeledContent("已装应用", value: "\(store.installedAppsCount) 个")
+                LabeledContent("按 bundle ID 索引", value: "\(store.installedAppsByBundleID.count) 个")
+                LabeledContent("按商店 ID 索引", value: "\(store.installedAppsByStoreItemID.count) 个")
+                LabeledContent("按名称索引", value: "\(store.installedAppsByName.count) 个")
                 LabeledContent("上次成功查询", value: store.installedAppsUpdatedAt.map {
                     $0.formatted(date: .abbreviated, time: .standard)
                 } ?? "从未")
