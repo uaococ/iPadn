@@ -218,30 +218,15 @@ struct StoreDownloadActionButton: View {
             return
         case .update(nil):
             // 更新 without a downloaded package downloads the
-            // store's newer version (item 117); when that download
-            // finishes the install sheet opens by itself (item 122),
-            // no second tap on 更新. Register the job being resumed
-            // now, and the newly enqueued job once it exists.
-            if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID),
-               job.status != .completed {
-                store.presentInstallSheetWhenDownloaded(jobID: job.id)
-            }
-            store.triggerAppStoreAction(
-                for: app,
-                platform: platform,
-                versionID: versionID,
-                marketingVersion: marketingVersion,
-                onEnqueued: { [onEnqueued] in
-                    if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID) {
-                        store.presentInstallSheetWhenDownloaded(jobID: job.id)
-                    }
-                    onEnqueued?()
-                },
-                onRequireVerification: onRequireVerification,
-                onRequireReauthentication: onRequireReauthentication
-            )
+            // store's newer version (item 117).
+            downloadOpeningInstallSheet()
+            return
+        case .get where idleTitle == "获取":
+            downloadOpeningInstallSheet()
             return
         case .get, nil:
+            // 下载 (owned) and every other state download only,
+            // exactly as before (item 122).
             break
         }
         store.triggerAppStoreAction(
@@ -250,6 +235,31 @@ struct StoreDownloadActionButton: View {
             versionID: versionID,
             marketingVersion: marketingVersion,
             onEnqueued: onEnqueued,
+            onRequireVerification: onRequireVerification,
+            onRequireReauthentication: onRequireReauthentication
+        )
+    }
+
+    /// 获取/更新 tap (item 122): download, and when the download
+    /// finishes the install sheet opens by itself, no second tap.
+    /// Register the job being resumed now, and the newly enqueued
+    /// job once it exists.
+    private func downloadOpeningInstallSheet() {
+        if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID),
+           job.status != .completed {
+            store.presentInstallSheetWhenDownloaded(jobID: job.id)
+        }
+        store.triggerAppStoreAction(
+            for: app,
+            platform: platform,
+            versionID: versionID,
+            marketingVersion: marketingVersion,
+            onEnqueued: { [onEnqueued] in
+                if let job = store.matchingDownloadJob(for: app, platform: platform, versionID: versionID) {
+                    store.presentInstallSheetWhenDownloaded(jobID: job.id)
+                }
+                onEnqueued?()
+            },
             onRequireVerification: onRequireVerification,
             onRequireReauthentication: onRequireReauthentication
         )

@@ -509,9 +509,10 @@ final class ToolStore: ObservableObject {
     @Published private(set) var preparingDownloads: Set<DownloadTargetKey> = []
     @Published private(set) var resolvedLatestVersionIDs: [String: String] = [:]
     @Published var installingJob: DownloadJob?
-    /// Downloads started by tapping 更新 (item 122): when one
-    /// finishes, its install sheet opens by itself instead of
-    /// waiting for a second tap on 更新. In tap order.
+    /// Downloads started by tapping 获取/更新 (item 122): when
+    /// one finishes, its install sheet opens by itself instead
+    /// of waiting for a second tap. In tap order. 下载 taps
+    /// never register here.
     private var pendingUpdateInstallJobIDs: [UUID] = []
     @Published var loginPrompt: LoginPrompt?
     /// Apps installed on this device, by bundle ID, from the pairing
@@ -2189,7 +2190,7 @@ final class ToolStore: ObservableObject {
         owned.contains { $0.id == app.id }
     }
 
-    /// Item 122: a 更新 tap that starts (or resumes) a download
+    /// Item 122: a 获取/更新 tap that starts (or resumes) a download
     /// registers the job here; on completion the install sheet
     /// opens automatically. This only presents the sheet, it
     /// does not start installing (unlike Install When Downloaded).
