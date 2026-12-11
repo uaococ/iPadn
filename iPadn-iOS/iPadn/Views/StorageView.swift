@@ -9,8 +9,6 @@ struct StorageView: View {
     @State private var sizes: [String: Int64] = [:]
     @State private var available: Int64?
     @State private var measuring = true
-    @State private var confirmingCleanup = false
-    @State private var pendingDelete: StorageEntry?
     @State private var deleting = false
 
     private enum StorageEntry: Identifiable {
@@ -64,7 +62,7 @@ struct StorageView: View {
             }
             if !older.isEmpty {
                 Section {
-                    Button(role: .destructive) { confirmingCleanup = true } label: {
+                    Button(role: .destructive) { remove(older) } label: {
                         LabeledContent("删除旧版本", value: AppText.text("\(older.count) 个 · \(totalJobs(older).byteLabel)"))
                     }
                     .accessibilityIdentifier("storage.remove-older")
@@ -90,15 +88,6 @@ struct StorageView: View {
         .refreshable {
             await measure(self.entries)
         }
-        .actionConfirmation(isPresented: $confirmingCleanup, title: "删除 \(older.count) 个旧版本？",
-                            message: "将释放 \(totalJobs(older).byteLabel)。每个应用保留最新下载的版本。", confirmTitle: "删除旧版本") {
-            remove(older)
-        }
-        .actionConfirmation(isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            title: "删除这个安装包？", message: "下载任务和文件会一并删除。", confirmTitle: "删除") {
-            if let entry = pendingDelete { removeEntry(entry) }
-            pendingDelete = nil
-        }
     }
 
     @ViewBuilder private func entryRow(_ entry: StorageEntry) -> some View {
@@ -115,7 +104,7 @@ struct StorageView: View {
                 Spacer(minLength: 8)
                 Text(sizes[entry.id].map(\.byteLabel) ?? "…").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
-            .revealDelete(id: "storage." + entry.id, enabled: !deleting) { pendingDelete = entry }
+            .revealDelete(id: "storage." + entry.id, enabled: !deleting) { removeEntry(entry) }
         }
     }
 
@@ -151,14 +140,12 @@ struct StorageView: View {
             store.errorMessage = AppText.text("安装包正在解密，请等待处理结束后再删除。")
             return
         }
-        let freed = totalJobs(jobs)
         guard !deleting else { return }
         deleting = true
         Task {
             defer { deleting = false }
             do {
                 _ = try await manager.removeBatch(Set(jobs.map(\.id)))
-                store.infoMessage = AppText.text("已释放 \(freed.byteLabel)")
             } catch { store.errorMessage = error.localizedDescription }
         }
     }

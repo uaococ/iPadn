@@ -146,7 +146,7 @@ struct PackageInstallationView: View {
                             Text("• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            Text("• 若不想在系统登录该账号，可在「解密」对该包使用「转移 SINF 授权」或「解密」后再安装。")
+                            Text("• 若不想在系统登录该账号，可在「解密」对该包使用「解密」后再安装。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }

@@ -168,12 +168,6 @@ final class InstallationService: ObservableObject {
         return url
     }
 
-    func localURL(file: URL) async throws -> URL {
-        try await files.start()
-        let url = try files.register(file)
-        keepServingInBackground()
-        return url
-    }
 }
 
 enum ManifestBuilder {

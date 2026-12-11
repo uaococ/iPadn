@@ -4,13 +4,15 @@ import SwiftUI
 /// home view being torn down and rebuilt (tab switches, detail pushes):
 /// the chart loads once when the app opens and after that only when the
 /// storefront or platform changes (account switch) or the user
-/// explicitly refreshes by re-tapping 首页 while already on it
+/// explicitly refreshes by re-tapping 搜索 while already on it
 /// (item 88).
 @MainActor
 final class GrossingChartState: ObservableObject {
     @Published private(set) var apps: [StoreApp] = []
     @Published private(set) var loading = true
     @Published private(set) var issue: String?
+    /// The selected chart (item 103); switching loads that chart.
+    @Published private(set) var kind: ChartKind = .grossing
     /// The country/platform the last load (successful or not) was for.
     /// A failed first load is retried only by an explicit refresh, not
     /// by switching back to the home tab.
@@ -18,22 +20,30 @@ final class GrossingChartState: ObservableObject {
     private var task: Task<Void, Never>?
 
     func loadIfNeeded(country: String, platform: AppPlatform) {
-        let key = "\(country)-\(platform.rawValue)"
+        let key = "\(country)-\(platform.rawValue)-\(kind.rawValue)"
         guard attemptedKey != key else { return }
         start(key: key, country: country, platform: platform)
     }
 
     func refresh(country: String, platform: AppPlatform) {
-        start(key: "\(country)-\(platform.rawValue)", country: country, platform: platform)
+        start(key: "\(country)-\(platform.rawValue)-\(kind.rawValue)", country: country, platform: platform)
+    }
+
+    /// Switching chart type loads the newly selected chart at once;
+    /// re-tapping the current one reloads it.
+    func select(_ next: ChartKind, country: String, platform: AppPlatform) {
+        kind = next
+        refresh(country: country, platform: platform)
     }
 
     private func start(key: String, country: String, platform: AppPlatform) {
         attemptedKey = key
         task?.cancel()
         loading = true; issue = nil; apps = []
+        let kind = kind
         task = Task { [weak self] in
             do {
-                let next = try await ChartService.apps(platform: platform, country: country)
+                let next = try await ChartService.apps(kind: kind, platform: platform, country: country)
                 guard let self, !Task.isCancelled else { return }
                 apps = next; loading = false
             } catch is CancellationError {
@@ -45,14 +55,14 @@ final class GrossingChartState: ObservableObject {
     }
 }
 
-/// The grossing chart embedded on the home page, directly under the
-/// search box (item 87). Always the signed-in account's storefront,
-/// this device's platform and all categories, top 100: no chart tabs,
-/// no region/genre pickers. Hidden while searching so results are
-/// never covered. Loads once per app launch; re-tapping 首页 while
-/// already on it refreshes (item 88). All rows share one section,
-/// matching the row spacing of the downloads/decrypt pages (one
-/// section each, inset grouped).
+/// The chart embedded on the home page, directly under the search
+/// box (item 87). Always the signed-in account's storefront, this
+/// device's platform and all categories, top 100; the header's
+/// segmented bar switches 畅销榜/免费榜/付费榜 (item 103). Hidden
+/// while searching so results are never covered. Loads once per app
+/// launch; re-tapping 搜索 while already on it refreshes (item 88).
+/// All rows share one section, matching the row spacing of the
+/// downloads/decrypt pages (one section each, inset grouped).
 struct GrossingChartSection: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var chart: GrossingChartState
@@ -96,13 +106,19 @@ struct GrossingChartSection: View {
                     }
                 }
             } header: {
-                // Which storefront's chart this is; display only, not a
-                // picker. Same header construction as PurchasedView's
-                // "N 个项目" so both render in the identical system
-                // section-header font (item 88).
-                HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))" + AppText.text("畅销榜"))
+                // Storefront on the left, chart switcher on the right
+                // (item 103): the same SegmentedBar as the purchased
+                // filter, so both bars share height/font/padding.
+                HStack(alignment: .center) {
+                    Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
                         .textCase(nil)
+                    Spacer()
+                    SegmentedBar(
+                        options: [(.grossing, "畅销榜"), (.free, "免费榜"), (.paid, "付费榜")],
+                        selection: chart.kind
+                    ) { next in
+                        chart.select(next, country: country, platform: platform)
+                    }
                 }
             }
         }

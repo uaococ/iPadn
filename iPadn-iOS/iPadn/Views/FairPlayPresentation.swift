@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 enum PackageRoute: Hashable {
-    case unlinked(URL), history, help, log(UUID)
+    case unlinked(URL), log(UUID)
 }
 
 struct StandalonePackageMeta: Equatable {

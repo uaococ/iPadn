@@ -53,7 +53,6 @@ struct SettingsView: View {
     @State private var pendingDecryptedPreview: UnifiedBackupPreview?
     @State private var backupConflictPolicy: AccountBackupConflictPolicy = .skipExisting
     @State private var restoreDeviceIdentity = true
-    @State private var clearCache = false
     @State private var backupPresentationTask: Task<Void, Never>?
     var body: some View {
         Form {
@@ -207,10 +206,9 @@ struct SettingsView: View {
             Section("维护") {
                 NavigationLink(value: AccountRoute.storage) { Label("存储空间", systemImage: "internaldrive") }
                     .accessibilityIdentifier("settings.storage")
-                Button("清除历史版本缓存") { clearCache = true }
-                    .actionConfirmation(isPresented: $clearCache, title: "清除历史版本缓存？", confirmTitle: "清除缓存") {
-                        Task { do { try await store.clearVersionCaches(); store.infoMessage = AppText.text("已清除缓存") } catch { store.errorMessage = error.localizedDescription } }
-                    }
+                Button("清除历史版本缓存") {
+                    Task { do { try await store.clearVersionCaches() } catch { store.errorMessage = error.localizedDescription } }
+                }
                 Button("导出诊断信息") {
                     do { activeSheet = .share(SharedFile(url: try store.exportDiagnostics())) } catch { store.errorMessage = error.localizedDescription }
                 }

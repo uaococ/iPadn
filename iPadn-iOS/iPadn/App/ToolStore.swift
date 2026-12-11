@@ -352,7 +352,7 @@ final class ToolStore: ObservableObject {
     /// reloads it (item 88).
     let chart = GrossingChartState()
     /// Whether the home root page itself is on screen — not a pushed
-    /// detail page, not another tab. Re-tapping 首页 refreshes the
+    /// detail page, not another tab. Re-tapping 搜索 refreshes the
     /// chart only then; every way of returning home does not
     /// (item 89). Plain stored value: read only from tap callbacks,
     /// never observed, so toggling it rebuilds nothing.
@@ -363,7 +363,7 @@ final class ToolStore: ObservableObject {
     func selectTab(_ id: TabID) {
         tabs.select(id, in: tabOrder)
     }
-    /// Re-tapping 首页 while on the home root page refreshes the
+    /// Re-tapping 搜索 while on the home root page refreshes the
     /// grossing chart (items 88-89); switching to it, or tapping it
     /// from a detail page to return home, does not.
     func refreshGrossingChart() {
@@ -2291,16 +2291,6 @@ final class ToolStore: ObservableObject {
     }
 
     /// The purchase list as a CSV file for sharing.
-    func exportOwned() throws -> URL {
-        let downloaded = Set(downloads.jobs.filter { $0.status == .completed }.map(\.app.id))
-        let text = PurchaseExport.csv(owned, listed: ownedListed, downloaded: downloaded)
-        let stamp = Date().formatted(.iso8601.year().month().day())
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(AppText.text("iPadn-已购项目-\(stamp)") + ".csv")
-        // A byte-order mark lets spreadsheet apps read the Chinese text.
-        try Data(("\u{FEFF}" + text).utf8).write(to: file, options: .atomic)
-        return file
-    }
-
     func keepsVersion(_ job: DownloadJob) -> Bool { job.updateKey.map { keptVersions[$0] == job.storeVersion } ?? false }
     /// Keeps this download's app at its version (no update reminders), or
     /// lets reminders resume.

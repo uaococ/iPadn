@@ -1,23 +1,35 @@
 import Foundation
 
-/// The grossing chart, from Apple's public RSS feeds. It is the only
-/// chart the home page shows (item 87): the other charts and the
-/// region/genre pickers were removed, so the feed is always the
-/// grossing chart for the signed-in account's storefront, all categories.
+/// Which chart the home page shows (item 103): grossing, free or paid,
+/// switched by the segmented bar in the chart header. Always the
+/// signed-in account's storefront, this device's platform and all
+/// categories, top 100.
+enum ChartKind: String, CaseIterable {
+    case grossing, free, paid
+}
+
+/// The home charts, from Apple's public RSS feeds.
 enum ChartService {
-    /// The feed's name for a platform; Apple TV has no chart feed.
-    static func feed(_ platform: AppPlatform) -> String? {
-        switch platform {
-        case .iOS: return "topgrossingapplications"
-        case .iPadOS: return "topgrossingipadapplications"
-        case .macOS: return "topgrossingmacapps"
-        case .tvOS: return nil
+    /// The feed's name for a chart kind and platform; Apple TV has no
+    /// chart feed.
+    static func feed(_ kind: ChartKind, _ platform: AppPlatform) -> String? {
+        switch (kind, platform) {
+        case (.grossing, .iOS): return "topgrossingapplications"
+        case (.grossing, .iPadOS): return "topgrossingipadapplications"
+        case (.grossing, .macOS): return "topgrossingmacapps"
+        case (.free, .iOS): return "topfreeapplications"
+        case (.free, .iPadOS): return "topfreeipadapplications"
+        case (.free, .macOS): return "topfreemacapps"
+        case (.paid, .iOS): return "toppaidapplications"
+        case (.paid, .iPadOS): return "toppaidipadapplications"
+        case (.paid, .macOS): return "toppaidmacapps"
+        case (_, .tvOS): return nil
         }
     }
 
-    /// The ranked App IDs of the grossing chart, best first (at most 100).
-    static func ids(platform: AppPlatform, country: String) async throws -> [String] {
-        guard let feed = feed(platform) else { return [] }
+    /// The ranked App IDs of the chart, best first (at most 100).
+    static func ids(kind: ChartKind, platform: AppPlatform, country: String) async throws -> [String] {
+        guard let feed = feed(kind, platform) else { return [] }
         guard let url = URL(string: "https://itunes.apple.com/\(country.lowercased())/rss/\(feed)/limit=100/json") else { return [] }
         let (data, _) = try await HTTPClient.shared.request(url, headers: ["Accept": "application/json"])
         return parse(data)
@@ -40,8 +52,8 @@ enum ChartService {
     }
 
     /// The chart's apps with their full store listing, in chart order.
-    static func apps(platform: AppPlatform, country: String) async throws -> [StoreApp] {
-        let ids = try await ids(platform: platform, country: country)
+    static func apps(kind: ChartKind, platform: AppPlatform, country: String) async throws -> [StoreApp] {
+        let ids = try await ids(kind: kind, platform: platform, country: country)
         guard !ids.isEmpty else { return [] }
         let found = try await StoreService.lookup(ids: ids, country: country).apps
         return ids.compactMap { found[$0] }

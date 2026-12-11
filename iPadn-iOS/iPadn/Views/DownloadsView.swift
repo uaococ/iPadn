@@ -12,44 +12,24 @@ struct DownloadsView: View {
     @State private var showingImportPicker = false
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
-    private enum SelectionItem: Hashable {
-        case job(UUID)
-    }
-
-    @State private var pendingDeleteJobs: Set<UUID> = []
     @State private var swipingDelete: Set<UUID> = []
-    @State private var confirmingDelete = false
     @State private var installing: DownloadJob?
     /// The LiveContainer setup tip, once read, stays closed.
     @AppStorage("liveContainerTipDismissed") private var liveContainerTipDismissed = false
-    @State private var inspecting: DownloadJob?
     private struct PackageInspectTarget: Identifiable {
         let id = UUID()
         let file: URL
         let job: DownloadJob?
     }
     @State private var inspectingPackage: PackageInspectTarget?
-    @State private var editing = false
-    @State private var selection = Set<SelectionItem>()
+    @State private var browsingContents: PackageInspectTarget?
     @State private var actionBusy = false
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
 
     private var hasAnyDownloads: Bool { !manager.jobs.isEmpty }
-    private var pendingDeleteCount: Int { pendingDeleteJobs.count }
     private var filteredJobs: [DownloadJob] {
         manager.jobs.filter { !swipingDelete.contains($0.id) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
-    }
-    private var selectableItems: [SelectionItem] {
-        var items: [SelectionItem] = filteredJobs.compactMap { job in
-            let blocked = packages.protects(job.id) || job.status == .processing || job.status == .pausing
-            return blocked ? nil : .job(job.id)
-        }
-        return items
-    }
-    private var selectionPruneKey: [String] {
-        var keys = filteredJobs.map { "\($0.id.uuidString):\($0.status.rawValue)" }
-        return keys
     }
     /// The newest finished download of each app with a newer store version.
     private var updateTargets: [UUID: StoreApp] {
@@ -95,59 +75,6 @@ struct DownloadsView: View {
         }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
-        .toolbar {
-            ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-                Button { showingImportPicker = true } label: { Image(systemName: "plus") }
-                    .disabled(actionBusy || editing).accessibilityLabel("导入 IPA").accessibilityIdentifier("downloads.add")
-                Button(editing ? "完成" : "编辑") {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing.toggle()
-                        if !editing { selection.removeAll() }
-                    }
-                    UX.feedback()
-                }
-                .disabled(!hasAnyDownloads)
-                .accessibilityIdentifier("downloads.edit")
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if editing {
-                HStack(spacing: 16) {
-                    let items = Set(selectableItems)
-                    let all = !items.isEmpty && items.isSubset(of: selection)
-                    Button(all ? "取消全选" : "全选") {
-                        if all { selection.subtract(items) } else { selection.formUnion(items) }
-                        UX.feedback()
-                    }
-                    .disabled(items.isEmpty)
-                    .accessibilityIdentifier("downloads.select-all")
-                    Text("已选 \(selection.count) 项")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("删除所选", systemImage: "trash", role: .destructive) { askDelete(selection) }
-                        .fontWeight(.semibold)
-                        .disabled(selection.isEmpty)
-                        .accessibilityIdentifier("downloads.delete-selected")
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-                .background(.regularMaterial)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .compatibleOnChange(of: term) { _ in
-            guard !selection.isEmpty else { return }
-            selection.formIntersection(Set(selectableItems))
-        }
-        .compatibleOnChange(of: selectionPruneKey) { _ in
-            if !selection.isEmpty {
-                selection.formIntersection(Set(selectableItems))
-            }
-            if editing && !hasAnyDownloads {
-                editing = false
-            }
-        }
         .sheet(isPresented: $showingImportPicker) {
             PackageDocumentPicker { result in
                 showingImportPicker = false
@@ -169,72 +96,17 @@ struct DownloadsView: View {
             ShareSheet(items: [file.url])
                 .onAppear { presentedShareURL = file.url }
         }
-        .sheet(item: $inspecting) { item in
+        .sheet(item: $browsingContents) { target in
             NavigationStack {
-                if let job = manager.jobs.first(where: { $0.id == item.id }) {
-                    Form {
-                        Section { AppRow(app: packageDisplayApp(job)) }
-                        Section("任务信息") {
-                            LabeledContent("客户端") {
-                                HStack(spacing: 6) {
-                                    PlatformGlyph(platform: job.platformLabel, size: 14)
-                                    Text(verbatim: PlatformGlyph.displayName(for: job.platformLabel))
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            LabeledContent("添加时间", value: job.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            TaskSizeRows(job: job, progress: manager.progress(for: job.id))
-                            if let marketing = job.resolvedMarketingVersion {
-                                LabeledContent("商店版本", value: marketing)
-                            }
-                            let packageShort = job.app.version.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !packageShort.isEmpty && packageShort != AppVersion.unknown {
-                                LabeledContent("包内版本", value: packageShort)
-                            }
-                            if let build = job.resolvedBundleVersion {
-                                LabeledContent("构建号", value: build)
-                            }
-                            if let versionID = job.resolvedExternalVersionID {
-                                LabeledContent("商店版本 ID", value: versionID)
-                            }
-                            if let account = job.account { LabeledContent("Apple 账号", value: account) }
+                PackageContentsView(file: target.file)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { browsingContents = nil }
                         }
-                        if let error = job.error { Section("未完成原因") { Text(error).font(.subheadline) } }
-                        if job.status == .completed {
-                            if let file = manager.fileURL(job) {
-                                if job.rawFormat == nil {
-                                    Section {
-                                        PackagePlatformRow(file: file)
-                                        PackageBuildInfoRows(file: file)
-                                        NavigationLink { PackageInfoView(file: file, job: job) } label: {
-                                            Label("安装包信息", systemImage: "info.circle")
-                                        }
-                                        .accessibilityIdentifier("download.package-info")
-                                        NavigationLink { PackageContentsView(file: file) } label: {
-                                            Label("浏览安装包内容", systemImage: "folder")
-                                        }
-                                        .accessibilityIdentifier("download.package-contents")
-                                    }
-                                }
-                                Section { ShareLink(item: file) { Label("导出文件", systemImage: "square.and.arrow.up") } }
-                                decryptSection(job: job, file: file)
-                            }
-                        }
-                    }.toolPage().navigationTitle("详情").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { inspecting = nil } } }
-                }
-            }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-        }
-        .actionConfirmation(isPresented: $confirmingDelete, title: "删除 \(pendingDeleteCount) 项任务？", message: "已下载的安装包也会一并删除。", confirmTitle: "删除任务与文件") {
-            let jobIDs = pendingDeleteJobs.filter { !packages.protects($0) }
-            pendingDeleteJobs.removeAll()
-            withAnimation(UX.motion(reduceMotion)) {
-                selection.removeAll()
-                editing = false
+                    }
             }
-            perform {
-                try await store.removeDownloadsBatchImmediately(jobIDs: jobIDs)
-            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(item: $inspectingPackage) { target in
             NavigationStack {
@@ -281,7 +153,7 @@ struct DownloadsView: View {
             }
         }
     }
-    private func taskContent(_ job: DownloadJob, update: StoreApp?, editing: Bool = false) -> some View {
+    private func taskContent(_ job: DownloadJob, update: StoreApp?) -> some View {
         let hasDecrypted = job.status == .completed
             && job.rawFormat == nil
             && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
@@ -296,7 +168,6 @@ struct DownloadsView: View {
             decrypted: hasDecrypted,
             encryptionState: encryptionState,
             detecting: detecting,
-            editing: editing,
             primary: { primary(job) },
             updating: { downloadUpdate(job) }
         )
@@ -326,47 +197,26 @@ struct DownloadsView: View {
     }
     private func startDecrypt(_ job: DownloadJob) {
         guard job.status == .completed, let url = manager.fileURL(job) else { return }
-        // 详情页已删：关掉详情页（若正开着）后直接开始解密；start 里调
-        // showLibrary，经 navigationRevision 自动切到解密 tab，在“正在处理”卡片看进度。
-        inspecting = nil
+        // start 里调 showLibrary，经 navigationRevision 自动切到解密
+        // tab，在“正在处理”卡片看进度。
         packages.requestStart(url: url, job: job)
     }
-    @ViewBuilder private func decryptSection(job: DownloadJob, file: URL) -> some View {
-        let record = packageRecord(job)
-        // 和列表同一套判断：有 state==.plain 的解密记录就直接判未加密，
-        // 否则用扫描结果（原来只看扫描结果，才会出现列表未加密、这里无法确定）。
-        let unifiedState = packages.listedEncryptionState(for: file, jobID: job.id)
-        Section("解密") {
-            LabeledContent(
-                "原始 IPA",
-                value: packages.detecting.contains(file)
-                    ? AppText.text("正在检查…")
-                    : PackageStage.detection(unifiedState.map { IPADetection(state: $0) } ?? packages.detections[file] ?? record?.detection)
-            )
-            .task(id: file) { await packages.detect(file) }
-            if let record {
-                let style = DecryptOutcomeStyle(record)
-                LabeledContent("最近处理", value: style.title)
-                if style == .success && packages.currentOutput(record) != nil {
-                    Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
-                } else if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
-                    // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留解密动作。
-                    if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
-                        if packages.currentOutput(record) != nil {
-                            Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
-                                .accessibilityIdentifier("download.details.decrypt")
-                        } else {
-                            Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
-                                .accessibilityIdentifier("download.details.decrypt")
-                        }
-                    }
-                }
-            } else if packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
-                Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
-                    .accessibilityIdentifier("download.details.decrypt")
-            }
-
+    /// Import entry (item 101): a light-gray circle with a dark-gray
+    /// plus on the section-header row, matching the search field.
+    /// The nav bar stays empty like the other pages.
+    private var importButton: some View {
+        Button { showingImportPicker = true } label: {
+            Image(systemName: "plus")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.primary.opacity(0.62))
+                .frame(width: 28, height: 28)
+                .background(Color(.systemFill), in: Circle())
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .disabled(actionBusy)
+        .accessibilityLabel("导入 IPA")
+        .accessibilityIdentifier("downloads.add")
     }
     private func shareAction(_ job: DownloadJob) -> [RevealAction] {
         guard job.status == .completed, manager.fileURL(job) != nil else { return [] }
@@ -383,40 +233,6 @@ struct DownloadsView: View {
         UX.feedback()
         perform { try await store.downloadAllUpdates(of: jobs); term = "" }
     }
-    @ViewBuilder private func selectableRow<Content: View, Active: View>(
-        _ item: SelectionItem,
-        disabled: Bool,
-        identifier: String,
-        accessibilityName: String,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder active: () -> Active
-    ) -> some View {
-        if editing {
-            let selected = selection.contains(item)
-            Button {
-                if !selection.insert(item).inserted { selection.remove(item) }
-                UX.feedback()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                        .compatibleSymbolReplacement()
-                    content()
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(disabled)
-            .accessibilityLabel(selected ? AppText.text("取消选择 \(accessibilityName)") : AppText.text("选择 \(accessibilityName)"))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityIdentifier(identifier)
-        } else {
-            active()
-        }
-    }
-
     @ViewBuilder private func downloadList(visible: [DownloadJob], updates: [UUID: StoreApp]) -> some View {
             let entries: [UnifiedDownloadEntry] = {
                 var activeItems: [UnifiedDownloadEntry] = []
@@ -501,22 +317,19 @@ struct DownloadsView: View {
                         } else {
                             EmptyState(title: "没有匹配任务", message: "试试换个关键词，或清除搜索条件。", symbol: "magnifyingglass", actionTitle: "显示全部", action: { term = "" })
                         }
+                    } header: {
+                        HStack(alignment: .center) {
+                            Text(headerSummary(totalCount: 0, updates: updates))
+                            Spacer()
+                            importButton
+                        }
                     }
                 } else {
                     Section {
                         ForEach(entries) { entry in
                             switch entry {
                             case .job(let job):
-                                let displayName = job.app.name.isEmpty ? job.app.bundleID : job.app.name
-                                let blocked = packages.protects(job.id) || job.status == .processing || job.status == .pausing
-                                selectableRow(
-                                    .job(job.id),
-                                    disabled: blocked,
-                                    identifier: "download.select." + job.id.uuidString,
-                                    accessibilityName: displayName,
-                                    content: { taskContent(job, update: updates[job.id], editing: true) }
-                                ) {
-                                    taskContent(job, update: updates[job.id], editing: false)
+                                taskContent(job, update: updates[job.id])
                                     .accessibilityElement(children: .contain)
                                     .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
                                     // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
@@ -538,10 +351,12 @@ struct DownloadsView: View {
                                                 }
                                             }
                                         }
-                                        Button("详情", systemImage: "info.circle") { inspecting = job }
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job) {
                                             Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                                                 inspectingPackage = PackageInspectTarget(file: file, job: job)
+                                            }
+                                            Button("浏览安装包内容", systemImage: "folder") {
+                                                browsingContents = PackageInspectTarget(file: file, job: job)
                                             }
                                         }
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
@@ -564,32 +379,27 @@ struct DownloadsView: View {
                                             if job.canInstallOnCurrentDevice {
                                                 Button("安装", systemImage: "square.and.arrow.down") { installing = job }
                                             }
-                                            Button("复制本机链接", systemImage: "link") {
-                                                perform {
-                                                    let url = try await store.installation.localURL(file: file)
-                                                    UIPasteboard.general.string = url.absoluteString
-                                                    store.infoMessage = AppText.text("已复制链接")
-                                                }
-                                            }
                                         }
                                         if job.status != .processing && job.status != .pausing {
-                                            Button("删除任务及文件", systemImage: "trash", role: .destructive) { askDelete([.job(job.id)]) }
+                                            // Immediate, no confirmation (item 96);
+                                            // record and files go together.
+                                            Button("删除文件", systemImage: "trash", role: .destructive) { deleteJob(job.id) }
                                         }
                                     }
-                                }
                             }
                         }
                     } header: {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .center) {
                             Text(headerSummary(totalCount: entries.count, updates: updates))
                             Spacer()
                             // One update has its own button on the row.
-                            if !editing && updates.count > 1 {
+                            if updates.count > 1 {
                                 Button("全部更新") { downloadAllUpdates() }
                                     .font(.body.weight(.semibold)).textCase(nil).buttonStyle(.borderless)
                                     .disabled(actionBusy)
                                     .accessibilityIdentifier("downloads.update-all")
                             }
+                            importButton
                         }
                     }
                 }
@@ -612,11 +422,6 @@ struct DownloadsView: View {
             if imported > 0 { term = "" }
             if !failures.isEmpty { store.errorMessage = failures.joined(separator: "\n") }
         }
-    }
-    private func packageDisplayApp(_ job: DownloadJob) -> StoreApp {
-        var app = job.displayApp(packageIcon: manager.packageIconURL(job))
-        app.version = job.userFacingVersion
-        return app
     }
     private func primary(_ job: DownloadJob) {
         #if DEBUG
@@ -657,23 +462,17 @@ struct DownloadsView: View {
             }
         }
     }
-    private func askDelete(_ items: Set<SelectionItem>) {
-        var requestedJobIDs = Set<UUID>()
-        for item in items {
-            switch item {
-            case .job(let id): requestedJobIDs.insert(id)
-            }
+    /// Long-press 删除文件 (items 95/96): immediate, no confirmation,
+    /// no success message; the job record and its files go together,
+    /// exactly like swipe delete.
+    private func deleteJob(_ id: UUID) {
+        guard !packages.protects(id) else {
+            store.infoMessage = AppText.text("任务处理完成后才能删除")
+            return
         }
-        pendingDeleteJobs = Set(
-            manager.jobs.filter {
-                requestedJobIDs.contains($0.id)
-                    && !packages.protects($0.id)
-                    && $0.status != .processing
-                    && $0.status != .pausing
-            }.map(\.id)
-        )
-        if pendingDeleteCount == 0 { store.infoMessage = AppText.text("任务处理完成后才能删除") }
-        else { confirmingDelete = true }
+        perform {
+            try await store.removeDownloadsBatchImmediately(jobIDs: [id])
+        }
     }
     private func perform(_ operation: @escaping () async throws -> Void) {
         guard !actionBusy else { return }; actionBusy = true
@@ -699,7 +498,6 @@ struct DownloadTaskRow: View {
     var decrypted = false
     var encryptionState: EncryptionState? = nil
     var detecting = false
-    var editing = false
     var primary: () -> Void
     var updating: () -> Void = {}
     /// The status seen last, so finishing in front of the user can be shown.
@@ -915,7 +713,7 @@ struct DownloadTaskRow: View {
         }
     }
     private var showsTrailingControl: Bool {
-        !editing && trailingPhase != nil
+        trailingPhase != nil
     }
     @ViewBuilder private var trailingControls: some View {
         if showsTrailingControl, let phase = trailingPhase {

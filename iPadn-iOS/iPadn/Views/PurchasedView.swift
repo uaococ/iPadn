@@ -9,10 +9,6 @@ struct PurchasedView: View {
     @State private var query = ""
     @State private var showLogin = false
     @State private var headerAway = false
-    @State private var selecting = false
-    @State private var selection = Set<String>()
-    @State private var batchProgress: (done: Int, total: Int)?
-    @State private var pendingBatchDownload: [StoreApp]?
     private static let pageSize = 80
     @MainActor
     private static let purchaseDateFormatter: DateFormatter = {
@@ -25,7 +21,6 @@ struct PurchasedView: View {
 
     /// Only purchases no longer on sale in the account's storefront.
     @State private var delistedOnly = false
-    @State private var share: SharedFile?
     @State private var cachedFiltered: [OwnedApp] = []
     @State private var hasComputedFilter = false
     @State private var displayLimit = PurchasedView.pageSize
@@ -94,7 +89,6 @@ struct PurchasedView: View {
             hasComputedFilter = true
             lastFilterCriteria = key.criteria
             displayLimit = Self.pageSize
-            pruneSelection()
             return
         }
         let owned = store.owned
@@ -135,7 +129,6 @@ struct PurchasedView: View {
             let clamped = max(Self.pageSize, min(displayLimit, max(Self.pageSize, filtered.count)))
             if displayLimit != clamped { displayLimit = clamped }
         }
-        pruneSelection()
     }
 
     /// Patches newly fetched icon URLs into `cachedFiltered` without re-running text filters.
@@ -176,65 +169,43 @@ struct PurchasedView: View {
         }
         return badges
     }
-    private func toggle(_ id: String) {
-        if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
-        UX.feedback()
-    }
     private func storeApp(_ app: OwnedApp, artworkMap: [String: URL]) -> StoreApp {
         var listing = app.storeApp
         if listing.iconURL == nil { listing.iconURL = artworkMap[app.id] }
         if store.ownedListed[app.id] == false { listing.delisted = true }
         return listing
     }
-    private func findDelisted() {
-        Task {
-            guard let count = await store.checkOwnedListings() else {
-                if !store.checkingListings { store.errorMessage = AppText.text("暂时无法检查商店状态，请稍后重试。") }
-                return
-            }
-            if count == 0 {
-                withAnimation { delistedOnly = false }
-                store.infoMessage = AppText.text("所有已购应用都还在售")
-                return
-            }
+    /// Segmented filter (item 100): 全部 shows everything; tapping
+    /// 已下架 runs the delisted scan (the old 找出已下架的应用) and
+    /// filters to delisted only. Re-tapping 已下架 rescans.
+    private enum PurchasedFilter: Hashable { case all, delisted }
+    private func selectFilter(_ filter: PurchasedFilter) {
+        switch filter {
+        case .all:
+            withAnimation { delistedOnly = false }
+        case .delisted:
             withAnimation { delistedOnly = true; term = ""; query = "" }
+            Task {
+                if await store.checkOwnedListings() == nil, !store.checkingListings {
+                    store.errorMessage = AppText.text("暂时无法检查商店状态，请稍后重试。")
+                }
+            }
         }
     }
-    private func export() {
-        do { share = SharedFile(url: try store.exportOwned()) }
-        catch { store.errorMessage = AppText.text("导出失败：\(error.localizedDescription)") }
-    }
-    /// Adds the selected apps one after another; the list order is kept.
-    private func requestBatchDownload(_ apps: [StoreApp]) {
-        guard !apps.isEmpty, batchProgress == nil else { return }
-        if apps.count > 10 {
-            pendingBatchDownload = apps
-        } else {
-            download(apps)
-        }
-    }
-    private func downloadSelected() {
-        requestBatchDownload(store.owned.filter { selection.contains($0.id) }.map(\.storeApp))
-    }
-    private func pruneSelection() {
-        guard !selection.isEmpty else { return }
-        let visibleIDs = Set(cachedFiltered.map(\.id))
-        selection.formIntersection(visibleIDs)
-    }
-    private func download(_ apps: [StoreApp]) {
-        guard !apps.isEmpty, batchProgress == nil else { return }
-        batchProgress = (0, apps.count)
-        let targetPlatform: AppPlatform = store.settings.store.platform == .iPadOS ? .iPadOS : .iOS
-        Task {
-            let result = await SAPSigner.$userInitiated.withValue(true) {
-                await store.startDownloads(apps, platformOverride: targetPlatform) { done in batchProgress = (done, apps.count) }
-            }
-            batchProgress = nil
-            if result.added > 0 {
-                selection.removeAll(); selecting = false
-                store.infoMessage = AppText.text("已添加 \(result.added) 个下载任务")
-            }
-            if !result.failures.isEmpty { store.errorMessage = result.failures.joined(separator: "\n") }
+    /// Section header: flag + region + count on the left, the
+    /// 已下架/全部 segmented bar on the right (item 100). Shown for
+    /// the empty state too, so the filter can always be switched back.
+    @ViewBuilder private func purchasedHeader(count: Int) -> some View {
+        HStack(alignment: .center) {
+            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))" + AppText.text(" · \(count)个项目"))
+                .textCase(nil)
+            Spacer()
+            if store.checkingListings { ProgressView().controlSize(.small) }
+            SegmentedBar(
+                options: [(.delisted, "已下架"), (.all, "全部")],
+                selection: delistedOnly ? PurchasedFilter.delisted : .all
+            ) { selectFilter($0) }
+            .accessibilityIdentifier("purchased.filter")
         }
     }
     var body: some View {
@@ -275,19 +246,6 @@ struct PurchasedView: View {
                         }
                     }
                 }
-                if delistedOnly {
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "archivebox.fill").foregroundStyle(.orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("已下架的已购项目").font(.subheadline.weight(.semibold))
-                            }
-                            Spacer(minLength: 0)
-                            Button("显示全部已购项目") { withAnimation { delistedOnly = false } }
-                                .font(.subheadline).buttonStyle(.borderless)
-                        }
-                    }
-                }
                 if (store.ownedLoading || store.cacheLoading) && store.owned.isEmpty {
                     Section {
                         HStack { ProgressView(); Text("正在同步购买记录…").font(.subheadline).foregroundStyle(.secondary) }
@@ -303,26 +261,8 @@ struct PurchasedView: View {
                             let subtitle = app.purchaseDate.map {
                                 AppText.text("购于 \(Self.purchaseDateFormatter.string(from: $0))")
                             }
-                            Group {
-                                if selecting {
-                                    Button { toggle(app.id) } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: selection.contains(app.id) ? "checkmark.circle.fill" : "circle")
-                                                .font(.title2)
-                                                .foregroundStyle(selection.contains(app.id) ? Color.accentColor : Color.secondary)
-                                                .compatibleSymbolReplacement()
-                                            AppRow(app: listing, subtitle: subtitle, badge: badges[app.id])
-                                        }
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(selection.contains(app.id) ? AppText.text("取消选择 \(app.name)") : AppText.text("选择 \(app.name)"))
-                                    .accessibilityAddTraits(selection.contains(app.id) ? .isSelected : [])
-                                } else {
-                                    NavigationLink { AppDetailView(app: listing) } label: {
-                                        AppRow(app: listing, subtitle: subtitle, badge: badges[app.id])
-                                    }
-                                }
+                            NavigationLink { AppDetailView(app: listing) } label: {
+                                AppRow(app: listing, subtitle: subtitle, badge: badges[app.id])
                             }
                             .onAppear {
                                 if listing.iconURL == nil {
@@ -355,25 +295,15 @@ struct PurchasedView: View {
                             }
                         }
                     } header: {
-                        HStack(alignment: .firstTextBaseline) {
-                            // Flag + region of the signed-in account, then
-                            // the count: "🇺🇸美国 · 211个项目" (item 90).
-                            // Same construction as the home chart header.
-                            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))" + AppText.text(" · \(visible.count)个项目"))
-                                .textCase(nil)
-                            Spacer()
-                            Button(selecting ? "完成" : "选择") {
-                                withAnimation(.compatibleSnappy) { selecting.toggle(); selection.removeAll() }
-                            }
-                            .font(.body.weight(.semibold))
-                            .textCase(nil)
-                            .buttonStyle(.borderless)
-                            .disabled(batchProgress != nil)
-                            .accessibilityIdentifier("purchased.select")
-                        }
+                        purchasedHeader(count: visible.count)
                     }
                 } else if !store.ownedLoading && !store.cacheLoading && store.ownedError == nil {
                     Section {
+                        // The filter bar stays reachable when the
+                        // filtered list is empty (item 100).
+                        purchasedHeader(count: visible.count)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         if delistedOnly && term.isEmpty {
                             EmptyState(title: "没有已下架的应用", message: "你获取过的应用都还在商店出售。", symbol: "checkmark.seal", actionTitle: "显示全部", action: { delistedOnly = false })
                         } else if term.isEmpty {
@@ -396,32 +326,9 @@ struct PurchasedView: View {
             }
         }
         .navigationDestination(isPresented: $showLogin) { LoginView() }
-        .sheet(item: $share) { file in ShareSheet(items: [file.url]) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
-        .toolbar {
-            ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-                Menu {
-                    Button("同步完整购买历史", systemImage: "clock.arrow.circlepath") {
-                        Task { await store.refreshOwned(fullHistory: true) }
-                    }
-                    .disabled(store.ownedLoading)
-                    Button("找出已下架的应用", systemImage: "archivebox") { findDelisted() }
-                        .disabled(store.owned.isEmpty || store.checkingListings)
-                    Button("导出为表格", systemImage: "tablecells") { export() }
-                        .disabled(store.owned.isEmpty)
-                } label: {
-                    ZStack {
-                        if store.checkingListings { ProgressView().controlSize(.small) }
-                        else { Image(systemName: "ellipsis.circle") }
-                    }
-                }
-                .disabled(apple.active == nil || selecting)
-                .accessibilityLabel("更多操作")
-                .accessibilityIdentifier("purchased.more")
-            }
-        }
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
         .refreshable { if apple.active != nil { await store.refreshOwned() } }
         .task(id: term) {
@@ -431,34 +338,6 @@ struct PurchasedView: View {
             query = term
         }
         .task { await store.checkForUpdates() }
-        .safeAreaInset(edge: .bottom) {
-            if selecting {
-                HStack(spacing: 12) {
-                    let allSelected = !visible.isEmpty
-                        && selection.count >= visible.count
-                        && visible.allSatisfy { selection.contains($0.id) }
-                    Button(allSelected ? "取消全选" : "全选") {
-                        if allSelected { selection.subtract(visible.lazy.map(\.id)) }
-                        else { selection.formUnion(visible.lazy.map(\.id)) }
-                    }
-                    .disabled(visible.isEmpty || batchProgress != nil)
-                    Spacer()
-                    if let batchProgress {
-                        ProgressView()
-                        Text("正在添加 \(batchProgress.done)/\(batchProgress.total)").font(.subheadline.monospacedDigit())
-                    } else {
-                        Button { downloadSelected() } label: {
-                            Text(selection.isEmpty ? "下载所选" : "下载所选（\(selection.count)）").fontWeight(.semibold)
-                        }
-                        .disabled(selection.isEmpty)
-                        .accessibilityIdentifier("purchased.download-selected")
-                    }
-                }
-                .padding(.horizontal, 20).padding(.vertical, 14)
-                .background(.regularMaterial)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
         .task(id: filterTaskKey) {
             await runFilterUpdate(for: filterTaskKey)
         }
@@ -466,19 +345,7 @@ struct PurchasedView: View {
             patchCachedArtwork()
         }
         .compatibleOnChange(of: apple.activeID) { _ in
-            selecting = false; selection.removeAll(); delistedOnly = false
-        }
-        .actionConfirmation(
-            isPresented: Binding(get: { pendingBatchDownload != nil }, set: { if !$0 { pendingBatchDownload = nil } }),
-            title: "批量加入 \(pendingBatchDownload?.count ?? 0) 个下载任务？",
-            message: "将按顺序请求并添加这些应用到下载队列，请确认设备有足够存储空间。",
-            confirmTitle: "开始下载",
-            destructive: false
-        ) {
-            if let apps = pendingBatchDownload {
-                pendingBatchDownload = nil
-                download(apps)
-            }
+            delistedOnly = false
         }
     }
 }

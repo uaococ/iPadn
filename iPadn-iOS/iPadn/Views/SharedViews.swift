@@ -291,13 +291,13 @@ struct RootView: View {
         let kind: RevealAnimationKind
     }
 
-    private let searchDestination = Destination(id: .search, title: "首页", symbol: "magnifyingglass", kind: .tabSearch)
+    private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
     private let packagesDestination = Destination(id: .packages, title: "解密", symbol: "shippingbox.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape.fill", kind: .tabAccount)
 
-    /// 已购 sits between 首页 and 下载; 解密 sits between 下载 and 设置.
+    /// 已购 sits between 搜索 and 下载; 解密 sits between 下载 and 设置.
     private var destinations: [Destination] {
         [searchDestination, purchasedDestination, downloadsDestination, packagesDestination, accountsDestination]
     }
@@ -321,7 +321,7 @@ struct RootView: View {
             get: { tabs.id },
             set: { value in
                 guard let value else { return }
-                // Re-selecting 首页 on the home root page refreshes
+                // Re-selecting 搜索 on the home root page refreshes
                 // the chart, like re-tapping its tab (items 88-89).
                 // From a detail page it only returns home. The
                 // setter runs synchronously on the tap, before any
@@ -377,7 +377,7 @@ struct RootView: View {
                         onVectorFallback: { vectorTabBarUnavailable = true },
                         isSearchAtRoot: { store.searchRootVisible },
                         onReselect: { index, atRoot in
-                            // Re-tapping 首页 on the home root page
+                            // Re-tapping 搜索 on the home root page
                             // refreshes the chart (items 88-89). From
                             // a detail page the tap only returns home:
                             // atRoot was snapshotted at touch-down,
@@ -599,8 +599,6 @@ struct RootView: View {
                         switch route {
 
                         case .unlinked(let url): UnlinkedPackageView(url: url)
-                        case .history: DecryptHistoryView()
-                        case .help: DecryptHelpView()
                         case .log(let id): DecryptLogView(recordID: id)
                         }
                     }
@@ -663,7 +661,7 @@ struct IPadTopTabBarStrip: View {
 
     private var items: [Item] {
         var list: [Item] = [
-            Item(id: .search, title: "首页"),
+            Item(id: .search, title: "搜索"),
             Item(id: .purchased, title: "已购"),
             Item(id: .downloads, title: "下载")
         ]

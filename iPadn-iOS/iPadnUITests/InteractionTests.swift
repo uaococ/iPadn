@@ -186,24 +186,15 @@ final class InteractionTests: XCTestCase {
         attach("22-download-platform-inline", app: app)
     }
 
-    func testDownloadEditModeAllowsSelectingAndDeletingTasks() {
+    func testDownloadsPageHasImportButtonAndNoEditMode() {
+        // Item 101: 编辑/multi-select deleted; the import "+" lives on
+        // the section-header row and the nav bar stays empty.
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads"]
         app.launch()
-        let edit = app.buttons["downloads.edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 10))
-        edit.tap()
-
-        let deleteSelected = app.buttons["downloads.delete-selected"]
-        XCTAssertTrue(deleteSelected.waitForExistence(timeout: 5))
-        XCTAssertFalse(deleteSelected.isEnabled)
-        let task = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "download.select.")).firstMatch
-        XCTAssertTrue(task.waitForExistence(timeout: 5))
-        task.tap()
-        XCTAssertTrue(deleteSelected.isEnabled)
-        XCTAssertTrue(app.staticTexts["已选 1 项"].exists)
-        edit.tap()
-        XCTAssertFalse(deleteSelected.exists)
+        XCTAssertTrue(app.buttons["downloads.add"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["downloads.edit"].exists)
+        XCTAssertFalse(app.buttons["downloads.delete-selected"].exists)
     }
 
     func testCompletedActionsHaveEqualSizeAndOpenInstallationSettings() {
@@ -251,23 +242,15 @@ final class InteractionTests: XCTestCase {
         undo.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["confirmation.confirm"].exists)
+        // Long-press 删除文件 deletes immediately too (item 96): no
+        // confirmation sheet at all.
         row.press(forDuration: 0.7)
-        let longDelete = app.buttons["删除任务及文件"].firstMatch
+        let longDelete = app.buttons["删除文件"].firstMatch
         XCTAssertTrue(longDelete.waitForExistence(timeout: 5))
         longDelete.tap()
-        let cancel = app.buttons["confirmation.cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
-        let confirm = app.buttons["confirmation.confirm"]
-        XCTAssertGreaterThan(confirm.frame.minY, app.frame.height * 0.5)
-        XCTAssertGreaterThanOrEqual(confirm.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
-        XCTAssertLessThanOrEqual(app.staticTexts["confirmation.message"].frame.maxY, confirm.frame.minY)
-        attach("12-delete-confirmation", app: app)
-        cancel.tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 0.7); longDelete.tap()
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
-        XCTAssertFalse(row.exists)
+        XCTAssertFalse(app.buttons["confirmation.confirm"].exists)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
     }
 
     func testWrappedSearchChipsRetainTheirOwnRoundedEdges() throws {
@@ -398,10 +381,8 @@ final class InteractionTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["confirmation.confirm"].exists)
         // Existence alone misses a stale transparent window overlay: prove a
-        // real toolbar tap still reaches the restored list after Undo.
-        app.buttons["downloads.edit"].tap()
-        XCTAssertTrue(app.buttons["downloads.select-all"].waitForExistence(timeout: 5))
-        app.buttons["downloads.edit"].tap()
+        // real tap still reaches the restored list after Undo.
+        XCTAssertTrue(app.buttons["downloads.add"].waitForExistence(timeout: 5))
         XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 
@@ -425,26 +406,18 @@ final class InteractionTests: XCTestCase {
         // while both destructive and cancel controls stay reachable.
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads", "--largest-text", "--dark"]
         app.launch()
-        let edit = app.buttons["downloads.edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 10)); edit.tap()
-        let task = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "download.select.")).firstMatch
-        XCTAssertTrue(task.waitForExistence(timeout: 5)); task.tap()
-        app.buttons["downloads.delete-selected"].tap()
-        let popup = app.scrollViews["confirmation.scroll"]
-        XCTAssertTrue(popup.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(popup.frame.minX, 0)
-        XCTAssertLessThanOrEqual(popup.frame.maxX, app.frame.maxX)
-        XCTAssertEqual(app.staticTexts["confirmation.message"].label, "已下载的安装包也会一并删除。")
-        let confirm = app.buttons["confirmation.confirm"], cancel = app.buttons["confirmation.cancel"]
-        for _ in 0..<4 where !cancel.isHittable { popup.swipeUp() }
-        XCTAssertTrue(confirm.isHittable)
-        XCTAssertTrue(cancel.isHittable)
-        XCTAssertGreaterThanOrEqual(confirm.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
-        XCTAssertLessThanOrEqual(confirm.frame.maxY, cancel.frame.minY)
-        attach("24-accessible-confirmation", app: app)
-        cancel.tap()
-        XCTAssertTrue(app.staticTexts["已选 1 项"].waitForExistence(timeout: 5), "Cancel must preserve the selected task")
+        // Deleting no longer confirms (item 96), even at the largest
+        // text size: long-press 删除文件 removes the row directly.
+        let row = app.descendants(matching: .any)["download.task.preview-2.paused"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.press(forDuration: 0.7)
+        let longDelete = app.buttons["删除文件"].firstMatch
+        XCTAssertTrue(longDelete.waitForExistence(timeout: 5))
+        longDelete.tap()
+        XCTAssertFalse(app.buttons["confirmation.confirm"].exists)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
+        attach("24-accessible-delete", app: app)
     }
 
     // Keep every list size under its own unchanged per-test watchdog.
@@ -457,14 +430,14 @@ final class InteractionTests: XCTestCase {
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads", "--stress-records=\(count)"]
         let started = Date()
         app.launch()
-        XCTAssertTrue(app.buttons["downloads.edit"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["downloads.add"].waitForExistence(timeout: 15))
         print("PERF downloads rows=\(count) launch-to-controls=\(Date().timeIntervalSince(started))s")
         let first = app.descendants(matching: .any)["download.task.stress-0.paused"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         app.swipeUp()
         XCTAssertFalse(first.isHittable, "The list must actually scroll, not just accept the gesture")
         app.swipeDown()
-        XCTAssertTrue(app.buttons["downloads.edit"].exists)
+        XCTAssertTrue(app.buttons["downloads.add"].exists)
         attach("stress-\(count)", app: app)
         app.terminate()
     }

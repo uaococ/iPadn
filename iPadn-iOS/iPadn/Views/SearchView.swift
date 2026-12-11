@@ -9,7 +9,6 @@ import UIKit
 struct SearchView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var confirmClear = false
     @State private var viewingFavorite: StoreApp?
     @State private var headerAway = false
     @State private var searchCardWidth: CGFloat = 0
@@ -34,30 +33,23 @@ struct SearchView: View {
             // (item 87); it hides itself while searching.
             GrossingChartSection()
 
-            // Placeholders where the results will appear, so they replace the
-            // loading rows instead of pushing everything down.
-            if store.searching {
-                Section {
-                    HStack { ProgressView(); Text("正在搜索…").font(.subheadline).foregroundStyle(.secondary); Spacer(); Button("取消") { store.cancelSearch() } }
-                    if store.results.isEmpty { AppSkeleton(); AppSkeleton() }
-                }
-            }
+            // No searching placeholder and no local "更多结果" section
+            // (item 93): only the final results show, so nothing
+            // flashes in and out while the search runs.
             if let error = store.searchError {
                 Section { InlineIssue(message: error) { store.search(store.lastSearchTerm) } }
             }
             if !store.results.isEmpty {
                 Section {
                     ForEach(store.results) { app in resultRow(app, note: app.tvOSCandidate == true ? AppText.text("可能支持 Apple TV") : nil) }
-                } header: { Text("\(store.results.count) 个结果") }
+                } header: {
+                    // Flag + region of the signed-in account, then the
+                    // count, exactly like the purchased header (item 94).
+                    Text(verbatim: "\(StoreRegions.flag(store.settings.store.country.uppercased()))\(StoreRegions.name(store.settings.store.country.uppercased()))" + AppText.text(" · \(store.results.count)个项目"))
+                        .textCase(nil)
+                }
             }
-            if !store.localResults.isEmpty {
-                Section {
-                    ForEach(store.localResults.map(LocalSearchResultRow.init)) { item in
-                        resultRow(item.app, note: nil)
-                    }
-                } header: { Text("更多结果") }
-            }
-            if store.results.isEmpty && store.localResults.isEmpty && store.hasSearched && !store.searching && store.searchError == nil {
+            if store.results.isEmpty && store.hasSearched && !store.searching && store.searchError == nil {
                 Section {
                     EmptyState(title: "无结果", message: "“\(store.lastSearchTerm)”没有匹配的应用。试试 App ID、App Store 链接或其他地区。",
                                symbol: "magnifyingglass", actionTitle: "清除搜索", action: { store.clearSearch() })
@@ -70,7 +62,7 @@ struct SearchView: View {
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
-        .rootTabBar("首页", headerScrolledAway: headerAway)
+        .rootTabBar("搜索", headerScrolledAway: headerAway)
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
@@ -79,13 +71,6 @@ struct SearchView: View {
         // pushing a detail page or switching tabs hides the root.
         .onAppear { store.searchRootVisible = true }
         .onDisappear { store.searchRootVisible = false }
-    }
-
-    /// Distinct section-scoped row identity prevents UICollectionView diffing
-    /// from ghosting duplicate cells when an app moves from local to remote results.
-    private struct LocalSearchResultRow: Identifiable {
-        let app: StoreApp
-        var id: String { "local:" + app.id }
     }
 
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
@@ -139,13 +124,13 @@ struct SearchView: View {
                         Text("最近搜索").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Button("清除") { confirmClear = true }
-                            .font(.body)
-                            .textCase(nil)
-                            .fixedSize()
-                            .actionConfirmation(isPresented: $confirmClear, title: "清除最近搜索？", confirmTitle: "清除") {
-                                withAnimation(UX.motion(reduceMotion)) { store.clearHistory() }
-                            }
+                        // Delete means delete: no confirmation (item 96).
+                        Button("清除") {
+                            withAnimation(UX.motion(reduceMotion)) { store.clearHistory() }
+                        }
+                        .font(.body)
+                        .textCase(nil)
+                        .fixedSize()
                     }
                     .padding(.horizontal, -recentHeaderOutset)
                 }

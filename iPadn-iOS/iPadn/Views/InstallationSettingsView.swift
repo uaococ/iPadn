@@ -39,7 +39,6 @@ struct InstallationSettingsView: View {
     }
     @State private var activeSheet: ActiveSheet?
     @State private var hasPairingFile = NativeInstaller.hasPairingFile
-    @State private var removingPairingFile = false
     @StateObject private var pairing = OnDevicePairing()
     @Environment(\.scenePhase) private var scenePhase
     private var showingPairingGuide: Bool {
@@ -96,7 +95,10 @@ struct InstallationSettingsView: View {
                     Button { checkConnection() } label: { actionLabel("检查连接", systemImage: "point.3.connected.trianglepath.dotted", action: .connection) }
                         .disabled(busy || !hasPairingFile || !NativeInstaller.isSystemVersionSupported).accessibilityIdentifier("installation.native-check")
                     if hasPairingFile {
-                        Button("移除配对文件", systemImage: "trash", role: .destructive) { removingPairingFile = true }
+                        Button("移除配对文件", systemImage: "trash", role: .destructive) {
+                            do { try NativeInstaller.removePairingFile(); hasPairingFile = NativeInstaller.hasPairingFile; store.pairingFileRevision &+= 1 }
+                            catch { issue = error.localizedDescription }
+                        }
                     }
                 } header: { Text("原生安装") } footer: {
                     if OnDevicePairing.isSupported {
@@ -236,10 +238,6 @@ struct InstallationSettingsView: View {
                             }
                     }.presentationDetents([.medium, .large])
                 }
-            }
-            .actionConfirmation(isPresented: $removingPairingFile, title: "移除配对文件？", message: "之后使用原生安装需要重新导入。", confirmTitle: "移除", destructive: true) {
-                do { try NativeInstaller.removePairingFile(); hasPairingFile = NativeInstaller.hasPairingFile; store.pairingFileRevision &+= 1; store.infoMessage = AppText.text("配对文件已移除。") }
-                catch { issue = error.localizedDescription }
             }
             .actionConfirmation(isPresented: $replacingCertificate, title: "重新创建证书？", message: "需要重新安装并信任新的描述文件。", confirmTitle: "重新创建", destructive: false) { createLocalCertificate() }
             .alert("安装设置", isPresented: Binding(get: { issue != nil && !showingCertificatePassword }, set: { if !$0 { issue = nil } })) {

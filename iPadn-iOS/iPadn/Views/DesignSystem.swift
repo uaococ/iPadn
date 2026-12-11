@@ -825,6 +825,49 @@ extension View {
     }
 }
 
+/// The soft segmented bar used in section headers (items 100/103):
+/// light-gray capsule track, white capsule on the selected segment,
+/// selected text medium gray (not bold, not black), unselected text
+/// the header gray. One component so the purchased filter and the
+/// chart switcher keep identical height, font, radius and padding;
+/// only the width adapts to the option count.
+struct SegmentedBar<Option: Hashable>: View {
+    let options: [(value: Option, title: LocalizedStringKey)]
+    let selection: Option
+    var onSelect: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                let selected = option.value == selection
+                Button {
+                    UX.feedback()
+                    onSelect(option.value)
+                } label: {
+                    Text(option.title)
+                        .font(.subheadline)
+                        .foregroundStyle(selected ? Color.primary.opacity(0.62) : Color.secondary)
+                        .textCase(nil)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Color(.secondarySystemGroupedBackground))
+                                    .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color(.systemFill), in: Capsule())
+    }
+}
+
 /// App Store root-tab header: large title with an optional trailing control
 /// on the same line, instead of a separate toolbar row.
 struct PageHeader<Trailing: View>: View {

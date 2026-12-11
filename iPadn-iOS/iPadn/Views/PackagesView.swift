@@ -15,7 +15,6 @@ struct PackagesView: View {
     @State private var importing = false
     @State private var term = ""
     @State private var headerAway = false
-    @State private var sort = 0
     @State private var standalone: [URL] = []
     @State private var orphanedOutputs: [URL] = []
     @State private var importedIDs: Set<UUID> = []
@@ -26,17 +25,6 @@ struct PackagesView: View {
     @State private var pendingImport: [URL] = []
     @State private var importIssue: String?
     @State private var presentation: PackageFilePresentation?
-    @State private var pendingDelete: PendingDelete?
-    @State private var editing = false
-    @State private var selection = Set<SelectionItem>()
-    @State private var confirmingBatchDelete = false
-
-    private enum SelectionItem: Hashable {
-        case job(UUID)
-        case standalone(URL)
-        case output(UUID)
-        case orphan(URL)
-    }
 
     private enum PendingDelete: Identifiable {
         case outputRecord(DecryptRecord, URL)
@@ -66,11 +54,7 @@ struct PackagesView: View {
         allOutputs.filter { record in
             var fields = [record.appName, record.version ?? "", record.bundleID ?? "", record.outputName ?? ""]
             return matches(fields)
-        }.sorted {
-            sort == 1 ? $0.appName.localizedStandardCompare($1.appName) == .orderedAscending
-                : sort == 2 ? ($0.outputBytes ?? 0) > ($1.outputBytes ?? 0)
-                : $0.startedAt > $1.startedAt
-        }
+        }.sorted { $0.startedAt > $1.startedAt }
     }
 
     private var filteredOrphans: [URL] {
@@ -79,19 +63,10 @@ struct PackagesView: View {
 
     private var outputCount: Int { allOutputs.count + orphanedOutputs.count }
     private var allEmpty: Bool { outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
-    private var hasVisibleItems: Bool {
-        return !(outputs.isEmpty && filteredOrphans.isEmpty)
-    }
-    private var selectableItems: [SelectionItem] {
-        return outputs.compactMap { !service.isRunning ? .output($0.id) : nil }
-            + filteredOrphans.compactMap { !service.isRunning ? .orphan($0) : nil }
-    }
-
     var body: some View {
         library
             .toolPage()
             .rootTabBar("解密", headerScrolledAway: headerAway)
-            .toolbar { libraryToolbar }
             .packageFilePresenter($presentation)
             .sheet(isPresented: $picking, onDismiss: {
                 let urls = pendingImport
@@ -106,57 +81,6 @@ struct PackagesView: View {
                     picking = false
                 }.ignoresSafeArea()
             }
-            .actionConfirmation(
-                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                title: deleteTitle,
-                message: deleteMessage,
-                confirmTitle: deleteConfirmTitle
-            ) {
-                if let item = pendingDelete { executeDelete(item) }
-                pendingDelete = nil
-            }
-            .actionConfirmation(
-                isPresented: $confirmingBatchDelete,
-                title: "删除 \(selection.count) 个安装包？",
-                message: "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。",
-                confirmTitle: "删除所选"
-            ) {
-                executeBatchDelete()
-            }
-            .safeAreaInset(edge: .bottom) {
-                if editing {
-                    HStack(spacing: 16) {
-                        let items = Set(selectableItems)
-                        let all = !items.isEmpty && items.isSubset(of: selection)
-                        Button(all ? "取消全选" : "全选") {
-                            if all { selection.subtract(items) } else { selection.formUnion(items) }
-                            UX.feedback()
-                        }
-                        .disabled(items.isEmpty)
-
-                        Text("已选 \(selection.count) 项")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-
-                        Spacer()
-
-                        Button("删除所选", systemImage: "trash", role: .destructive) {
-                            confirmingBatchDelete = true
-                        }
-                        .fontWeight(.semibold)
-                        .disabled(selection.isEmpty)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .background(.regularMaterial)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .compatibleOnChange(of: term) { _ in
-                guard !selection.isEmpty else { return }
-                selection.formIntersection(Set(selectableItems))
-            }
-            .compatibleOnChange(of: sort) { _ in UX.feedback() }
             .task { await refreshFiles() }
             .task(id: completionKey) { await refreshFiles(); finishImports() }
             .task(id: ui.fileRevision) { await refreshFiles() }
@@ -237,76 +161,6 @@ struct PackagesView: View {
         }
     }
 
-    @ToolbarContentBuilder private var libraryToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .compatibleTopBarTrailing) {
-            if editing {
-                Button("完成") {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing = false
-                        selection.removeAll()
-                    }
-                }
-            } else {
-                moreMenu
-            }
-        }
-    }
-
-    private var sortSubtitle: String {
-        switch sort {
-        case 1: return AppText.text("名称")
-        case 2: return AppText.text("大小")
-        default: return AppText.text("添加时间")
-        }
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            Section {
-                Button {
-                    withAnimation(UX.motion(reduceMotion)) {
-                        editing = true
-                        selection.removeAll()
-                    }
-                    UX.feedback()
-                } label: {
-                    Label("选择", systemImage: "checkmark.circle")
-                }
-                .disabled(allEmpty || !hasVisibleItems)
-            }
-
-            Section {
-                Button { ui.push(.history) } label: {
-                    Label(
-                        records.records.isEmpty
-                            ? AppText.text("处理记录")
-                            : AppText.text("处理记录（\(records.records.count)）"),
-                        systemImage: "clock"
-                    )
-                }
-                Button { ui.push(.help) } label: {
-                    Label("使用说明与兼容性", systemImage: "questionmark.circle")
-                }
-            }
-
-            Section {
-                Menu {
-                    Picker("排序", selection: $sort) {
-                        Text("添加时间").tag(0)
-                        Text("名称").tag(1)
-                        Text("大小").tag(2)
-                    }
-                } label: {
-                    Label("排序", systemImage: "arrow.up.arrow.down")
-                    Text(verbatim: sortSubtitle)
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .accessibilityLabel("更多操作")
-    }
-
     private func finishImports() {
         let existingIDs = Set(manager.jobs.map(\.id))
         importedIDs.formIntersection(existingIDs)
@@ -366,35 +220,6 @@ struct PackagesView: View {
         .buttonStyle(RevealRowButtonStyle())
     }
 
-    @ViewBuilder private func selectableRow<Content: View, Active: View>(
-        _ item: SelectionItem,
-        disabled: Bool,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder active: () -> Active
-    ) -> some View {
-        if editing {
-            let selected = selection.contains(item)
-            Button {
-                if !selection.insert(item).inserted { selection.remove(item) }
-                UX.feedback()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                        .compatibleSymbolReplacement()
-                    content()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .disabled(disabled)
-        } else {
-            active()
-        }
-    }
-
     @ViewBuilder private var productSections: some View {
         let currentOutputs = outputs
         let currentOrphans = filteredOrphans
@@ -450,8 +275,7 @@ struct PackagesView: View {
                             status: AppText.text("尚未确认校验结果"),
                             symbol: "questionmark.circle"
                         )
-                        selectableRow(.orphan(url), disabled: service.isRunning, content: { row }) {
-                            packageNavRow(route: .unlinked(url)) { row }
+                        packageNavRow(route: .unlinked(url)) { row }
                                 .revealActions(
                                     id: "pkg.orphan." + PackageOutputPolicy.canonicalPath(url),
                                     enabled: !service.isRunning,
@@ -466,12 +290,11 @@ struct PackagesView: View {
                                 .contextMenu {
                                     Button("保存未验证的 IPA…", systemImage: "folder") { exportFile(url, suggestedName: url.lastPathComponent, kind: .save) }
                                     Button("分享未验证的 IPA…", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: url.lastPathComponent, kind: .share) }
-                                    Button("删除文件", systemImage: "trash", role: .destructive) { pendingDelete = .unlinkedFile(url) }
+                                    Button("删除文件", systemImage: "trash", role: .destructive) { swipeDeleteUnlinkedFile(url) }
                                         .disabled(service.isRunning)
                                 }
-                        }
                     }
-                } header: { Text("未关联文件") } footer: { Text("记录移除后文件仍会保留，不能据此确认过去的解密和校验结果。") }
+                } header: { Text("未关联文件") } footer: { Text("缺少处理记录，不能据此确认过去的解密和校验结果。") }
             }
         }
     }
@@ -513,8 +336,7 @@ struct PackagesView: View {
                 }
             },
         ] : [])
-        return selectableRow(.output(record.id), disabled: service.isRunning, content: { row }) {
-            row
+        return row
                 .revealActions(
                     id: "pkg.out." + record.id.uuidString,
                     enabled: !service.isRunning && outputURL != nil,
@@ -526,40 +348,12 @@ struct PackagesView: View {
                         Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
                         Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
                     }
-                    Button("删除产物文件", systemImage: "trash", role: .destructive) {
-                        if let url = outputURL { pendingDelete = .outputRecord(record, url) }
+                    // 删除文件 (item 97): file and its decrypt record
+                    // go together, immediately, no confirmation.
+                    Button("删除文件", systemImage: "trash", role: .destructive) {
+                        if let url = outputURL { swipeDeleteOutput(record: record, url: url) }
                     }.disabled(service.isRunning || outputURL == nil)
-                    Button("移除处理记录", systemImage: "clock.badge.xmark", role: .destructive) {
-                        records.remove(id: record.id)
-                        ui.markFilesChanged()
-                    }.disabled(service.activeRecordID == record.id && service.isRunning)
                 }
-        }
-    }
-
-    // MARK: - Deletion & Export Helpers
-
-    private var deleteTitle: LocalizedStringKey {
-        switch pendingDelete {
-        case .unlinkedFile: return "删除这个文件？"
-        case .outputRecord: return "删除产物文件？"
-        case nil: return "删除？"
-        }
-    }
-
-    private var deleteMessage: LocalizedStringKey? {
-        switch pendingDelete {
-        case .outputRecord: return "只删除当前产物，原始 IPA 和处理记录保留。"
-        case .unlinkedFile: return "将从设备删除这个未关联文件。"
-        case nil: return nil
-        }
-    }
-
-    private var deleteConfirmTitle: LocalizedStringKey {
-        switch pendingDelete {
-        case .outputRecord: return "删除产物文件"
-        case .unlinkedFile, nil: return "删除文件"
-        }
     }
 
     private func swipeDeleteOutput(record: DecryptRecord, url: URL) {
@@ -568,7 +362,7 @@ struct PackagesView: View {
             return
         }
         // Immediate delete, like the long-press menu: executeDelete removes
-        // the file and marks the record, and reports errors itself.
+        // the file and its record, and reports errors itself.
         executeDelete(.outputRecord(record, url))
     }
 
@@ -593,7 +387,7 @@ struct PackagesView: View {
             }
             do {
                 try FileManager.default.removeItem(at: url)
-                records.update(id: record.id) { $0.outputIdentity = "removed" }
+                records.remove(id: record.id)
                 ui.markFilesChanged()
             } catch { store.errorMessage = error.localizedDescription }
         case .unlinkedFile(let url):
@@ -605,60 +399,6 @@ struct PackagesView: View {
                 try FileManager.default.removeItem(at: url)
                 ui.markFilesChanged()
             } catch { store.errorMessage = error.localizedDescription }
-        }
-    }
-
-    private func executeBatchDelete() {
-        let targets = selection
-        selection.removeAll()
-        editing = false
-        guard !targets.isEmpty else { return }
-
-        var jobIDs: [UUID] = []
-        var fileURLs: [URL] = []
-        var outputRecordIDs: [UUID] = []
-        for item in targets {
-            switch item {
-            case .job(let id):
-                if !ui.protects(id) { jobIDs.append(id) }
-            case .standalone(let url):
-                if !ui.protects(url: url) { fileURLs.append(url) }
-            case .output(let id):
-                if !service.isRunning { outputRecordIDs.append(id) }
-            case .orphan(let url):
-                if !service.isRunning { fileURLs.append(url) }
-            }
-        }
-
-        Task { @MainActor in
-            var removed = 0
-            var firstError: Error?
-            if !jobIDs.isEmpty {
-                do { removed += try await manager.removeBatch(Set(jobIDs)) }
-                catch { firstError = firstError ?? error }
-            }
-            for url in fileURLs {
-                do {
-                    try FileManager.default.removeItem(at: url)
-                    removed += 1
-                } catch { firstError = firstError ?? error }
-            }
-            for id in outputRecordIDs {
-                guard !service.isRunning,
-                      let record = records.records.first(where: { $0.id == id }),
-                      let url = ui.currentOutput(record) else { continue }
-                do {
-                    try FileManager.default.removeItem(at: url)
-                    records.update(id: id) { $0.outputIdentity = "removed" }
-                    removed += 1
-                } catch { firstError = firstError ?? error }
-            }
-            if removed > 0 {
-                ui.markFilesChanged()
-            }
-            if let firstError {
-                store.errorMessage = firstError.localizedDescription
-            }
         }
     }
 
@@ -738,7 +478,6 @@ struct UnlinkedPackageView: View {
     @ObservedObject private var service = FairPlayHub.shared.service
     @ObservedObject private var ui = FairPlayPresentation.shared
     @State private var presentation: PackageFilePresentation?
-    @State private var deleting = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         List {
@@ -752,21 +491,20 @@ struct UnlinkedPackageView: View {
                 Button("分享未验证的 IPA…", systemImage: "square.and.arrow.up") { export(.share) }.disabled(service.isRunning)
             }
             Section {
-                Button("删除文件", systemImage: "trash", role: .destructive) { deleting = true }.disabled(service.isRunning)
+                Button("删除文件", systemImage: "trash", role: .destructive) {
+                    guard !service.isRunning else { return }
+                    do {
+                        try FileManager.default.removeItem(at: url)
+                        ui.markFilesChanged()
+                        dismiss()
+                    } catch { store.errorMessage = error.localizedDescription }
+                }.disabled(service.isRunning)
             }
         }
         .toolPage()
         .navigationTitle("未关联文件")
         .navigationBarTitleDisplayMode(.inline)
         .packageFilePresenter($presentation)
-        .actionConfirmation(isPresented: $deleting, title: "删除这个文件？", message: "将从设备删除这个未关联文件。", confirmTitle: "删除文件") {
-            guard !service.isRunning else { return }
-            do {
-                try FileManager.default.removeItem(at: url)
-                ui.markFilesChanged()
-                dismiss()
-            } catch { store.errorMessage = error.localizedDescription }
-        }
     }
     private func export(_ kind: PackageFilePresentation.Kind) {
         do { presentation = try PackageFileActions.prepare(url, kind: kind) }

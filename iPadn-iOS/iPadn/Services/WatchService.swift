@@ -146,24 +146,3 @@ enum WatchService {
     }
 }
 
-enum PurchaseExport {
-    /// One row per purchase: name, IDs, version, purchase date, store status, downloaded.
-    static func csv(_ apps: [OwnedApp], listed: [String: Bool], downloaded: Set<String>, locale: Locale = AppText.locale) -> String {
-        var rows = [[AppText.text("名称", in: locale), AppText.text("App ID", in: locale), AppText.text("Bundle ID", in: locale),
-                     AppText.text("版本", in: locale), AppText.text("购买日期", in: locale), AppText.text("商店状态", in: locale),
-                     AppText.text("已下载", in: locale)]]
-        let date = Date.FormatStyle().year().month(.twoDigits).day(.twoDigits)
-        for app in apps {
-            let status = listed[app.id].map { $0 ? AppText.text("在售", in: locale) : AppText.text("已下架", in: locale) } ?? AppText.text("未检查", in: locale)
-            rows.append([app.name, app.id, app.bundleID, app.version, app.purchaseDate.map { $0.formatted(date) } ?? "",
-                         status, downloaded.contains(app.id) ? AppText.text("是", in: locale) : AppText.text("否", in: locale)])
-        }
-        return rows.map { $0.map(field).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
-    }
-
-    /// Quoted when it holds a comma, quote or line break; quotes doubled.
-    static func field(_ value: String) -> String {
-        guard value.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) else { return value }
-        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-    }
-}

@@ -63,26 +63,6 @@
         }
       }
     },
-    "%@\n已下载的安装包会保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@\n已下载的安装包会保留。"
-          }
-        }
-      }
-    },
-    "%@\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
-          }
-        }
-      }
-    },
     "%@ %@ 或更高版本": {
       "localizations": {
         "zh-Hans": {
@@ -301,22 +281,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个构建"
-          }
-        }
-      }
-    },
-    "%lld 个结果": {
-      "localizations": {
-        "zh-Hans": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld 个结果"
-                }
-              }
-            }
           }
         }
       }
@@ -612,6 +576,16 @@
         }
       }
     },
+    "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。"
+          }
+        }
+      }
+    },
     "Apple 服务暂时不可用，请稍后再试。": {
       "localizations": {
         "zh-Hans": {
@@ -738,6 +712,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 登录配置中没有可用的登录地址，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。"
           }
         }
       }
@@ -959,16 +943,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "DSID"
-          }
-        }
-      }
-    },
-    "EPERM 只表示系统拒绝了请求，不能单凭它确认具体原因。可以核对下载该应用所用的账号，以及系统 App Store 中的授权。账号不匹配或家庭共享等是可能原因，不代表一定如此，也不保证重新登录就能解决。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EPERM 只表示系统拒绝了请求，不能单凭它确认具体原因。可以核对下载该应用所用的账号，以及系统 App Store 中的授权。账号不匹配或家庭共享等是可能原因，不代表一定如此，也不保证重新登录就能解决。"
           }
         }
       }
@@ -1233,6 +1207,17 @@
         }
       }
     },
+    "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。"
+          }
+        }
+      }
+    },
     "iPadn": {
       "localizations": {
         "zh-Hans": {
@@ -1303,16 +1288,6 @@
         }
       }
     },
-    "iPadn-已购项目-%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPadn-已购项目-%@"
-          }
-        }
-      }
-    },
     "v%@": {
       "localizations": {
         "zh-Hans": {
@@ -1349,6 +1324,37 @@
           "stringUnit": {
             "state": "translated",
             "value": "•"
+          }
+        }
+      }
+    },
+    "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；"
+          }
+        }
+      }
+    },
+    "• 若不想在系统登录该账号，可在「解密」对该包使用「解密」后再安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "• 若不想在系统登录该账号，可在「解密」对该包使用「解密」后再安装。"
+          }
+        }
+      }
+    },
+    "• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；"
           }
         }
       }
@@ -1450,16 +1456,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载中"
-          }
-        }
-      }
-    },
-    "下载任务和文件会一并删除。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载任务和文件会一并删除。"
           }
         }
       }
@@ -1610,26 +1606,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载应用"
-          }
-        }
-      }
-    },
-    "下载所选": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载所选"
-          }
-        }
-      }
-    },
-    "下载所选（%lld）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载所选（%lld）"
           }
         }
       }
@@ -1855,16 +1831,6 @@
         }
       }
     },
-    "之后使用原生安装需要重新导入。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "之后使用原生安装需要重新导入。"
-          }
-        }
-      }
-    },
     "产物未通过校验": {
       "localizations": {
         "zh-Hans": {
@@ -1891,6 +1857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅使用 Wi‑Fi 下载"
+          }
+        }
+      }
+    },
+    "仅侧栏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅侧栏"
           }
         }
       }
@@ -2008,12 +1984,42 @@
         }
       }
     },
+    "从文件选择头像": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从文件选择头像"
+          }
+        }
+      }
+    },
+    "从相册选择头像": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册选择头像"
+          }
+        }
+      }
+    },
     "付费应用请先通过 App Store 正常购买。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "付费应用请先通过 App Store 正常购买。"
+          }
+        }
+      }
+    },
+    "付费榜": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付费榜"
           }
         }
       }
@@ -2074,16 +2080,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "价格走势"
-          }
-        }
-      }
-    },
-    "任务信息": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "任务信息"
           }
         }
       }
@@ -2189,6 +2185,26 @@
         }
       }
     },
+    "余额：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额：%@"
+          }
+        }
+      }
+    },
+    "余额：暂无余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额：暂无余额"
+          }
+        }
+      }
+    },
     "你的账号信息仅保存在这台设备上。": {
       "localizations": {
         "zh-Hans": {
@@ -2205,6 +2221,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "你获取过的应用都还在商店出售。"
+          }
+        }
+      }
+    },
+    "使用": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用"
           }
         }
       }
@@ -2256,26 +2282,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用触控 ID 解锁"
-          }
-        }
-      }
-    },
-    "使用说明": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用说明"
-          }
-        }
-      }
-    },
-    "使用说明与兼容性": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用说明与兼容性"
           }
         }
       }
@@ -2336,16 +2342,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存脱敏日志"
-          }
-        }
-      }
-    },
-    "保留最近 50 次处理。移除记录不会删除 IPA 文件。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保留最近 50 次处理。移除记录不会删除 IPA 文件。"
           }
         }
       }
@@ -2460,12 +2456,12 @@
         }
       }
     },
-    "全选": {
+    "免费榜": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全选"
+            "value": "免费榜"
           }
         }
       }
@@ -2670,16 +2666,6 @@
         }
       }
     },
-    "其他机型与 iPad、其他系统版本、全部 App Store 应用、家庭共享、多账号与跨账号、退出系统账号后的长期授权、恢复设备、换机及升级系统后的行为，均不能依据已有样本作出保证。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "其他机型与 iPad、其他系统版本、全部 App Store 应用、家庭共享、多账号与跨账号、退出系统账号后的长期授权、恢复设备、换机及升级系统后的行为，均不能依据已有样本作出保证。"
-          }
-        }
-      }
-    },
     "兼容下载模式": {
       "localizations": {
         "zh-Hans": {
@@ -2696,16 +2682,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "兼容性"
-          }
-        }
-      }
-    },
-    "兼容性与边界": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "兼容性与边界"
           }
         }
       }
@@ -2851,6 +2827,16 @@
         }
       }
     },
+    "准备验证组件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备验证组件"
+          }
+        }
+      }
+    },
     "分享": {
       "localizations": {
         "zh-Hans": {
@@ -2981,38 +2967,6 @@
         }
       }
     },
-    "删除 %lld 个旧版本？": {
-      "localizations": {
-        "zh-Hans": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "删除 %lld 个旧版本？"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "删除 %lld 项任务？": {
-      "localizations": {
-        "zh-Hans": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "删除 %lld 项任务？"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "删除 TestFlight 安装包？": {
       "extractionState": "manual",
       "localizations": {
@@ -3020,56 +2974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除 TestFlight 安装包？"
-          }
-        }
-      }
-    },
-    "删除产物文件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除产物文件"
-          }
-        }
-      }
-    },
-    "删除产物文件？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除产物文件？"
-          }
-        }
-      }
-    },
-    "删除任务与文件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除任务与文件"
-          }
-        }
-      }
-    },
-    "删除任务及文件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除任务及文件"
-          }
-        }
-      }
-    },
-    "删除所选": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除所选"
           }
         }
       }
@@ -3090,36 +2994,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除旧版本"
-          }
-        }
-      }
-    },
-    "删除这个安装包？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除这个安装包？"
-          }
-        }
-      }
-    },
-    "删除这个文件？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除这个文件？"
-          }
-        }
-      }
-    },
-    "删除？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除？"
           }
         }
       }
@@ -3204,6 +3078,16 @@
         }
       }
     },
+    "加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。"
+          }
+        }
+      }
+    },
     "加密并导出": {
       "extractionState": "manual",
       "localizations": {
@@ -3231,6 +3115,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "加载更多版本"
+          }
+        }
+      }
+    },
+    "加载更多（已显示 %lld / %lld）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载更多（已显示 %lld / %lld）"
           }
         }
       }
@@ -3297,6 +3191,16 @@
         }
       }
     },
+    "历史版本": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史版本"
+          }
+        }
+      }
+    },
     "历史版本来源": {
       "localizations": {
         "zh-Hans": {
@@ -3343,36 +3247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "原始 IPA 已不存在，请重新导入。"
-          }
-        }
-      }
-    },
-    "原始 IPA 是处理来源，可能已加密，也可能本来就未加密。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原始 IPA 是处理来源，可能已加密，也可能本来就未加密。"
-          }
-        }
-      }
-    },
-    "原始 IPA 是处理来源，可能已加密，也可能本来就未加密。解密完成不会改变原始文件的加密状态。只有通过产物校验的结果才标记为解密完成；未加密不等于曾由 iPadn 解密。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原始 IPA 是处理来源，可能已加密，也可能本来就未加密。解密完成不会改变原始文件的加密状态。只有通过产物校验的结果才标记为解密完成；未加密不等于曾由 iPadn 解密。"
-          }
-        }
-      }
-    },
-    "原始包与解密产物有什么区别": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原始包与解密产物有什么区别"
           }
         }
       }
@@ -3477,32 +3351,12 @@
         }
       }
     },
-    "发起解密后，历史记录会保存在这里。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发起解密后，历史记录会保存在这里。"
-          }
-        }
-      }
-    },
     "取消": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "取消"
-          }
-        }
-      }
-    },
-    "取消全选": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消全选"
           }
         }
       }
@@ -3567,32 +3421,12 @@
         }
       }
     },
-    "取消选择 %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消选择 %@"
-          }
-        }
-      }
-    },
     "取消配对": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "取消配对"
-          }
-        }
-      }
-    },
-    "取消需要等待当前操作的安全检查点；打包和校验阶段需要等待完成。退出页面不会取消任务。应用被关闭后任务无法续传，重新打开时会标记为被中断，可从原始 IPA 重新开始。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消需要等待当前操作的安全检查点；打包和校验阶段需要等待完成。退出页面不会取消任务。应用被关闭后任务无法续传，重新打开时会标记为被中断，可从原始 IPA 重新开始。"
           }
         }
       }
@@ -3617,22 +3451,12 @@
         }
       }
     },
-    "只删除当前产物，原始 IPA 和处理记录保留。": {
+    "另一个账号正在验证，请稍后重试": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只删除当前产物，原始 IPA 和处理记录保留。"
-          }
-        }
-      }
-    },
-    "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只删除所选产物和未关联文件，原始 IPA 和处理记录保留。"
+            "value": "另一个账号正在验证，请稍后重试"
           }
         }
       }
@@ -3643,16 +3467,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "只有原生安装能在后台自动完成，其他安装方式需要打开 iPadn 后确认。"
-          }
-        }
-      }
-    },
-    "只移除记录，所有 IPA 文件保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只移除记录，所有 IPA 文件保留。"
           }
         }
       }
@@ -3673,16 +3487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以直接覆盖 App Store 安装的应用，数据保留"
-          }
-        }
-      }
-    },
-    "可以返回列表继续浏览。打包和校验阶段需要等待完成。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可以返回列表继续浏览。打包和校验阶段需要等待完成。"
           }
         }
       }
@@ -3713,16 +3517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用 %@，这次解密大约需要 %@。"
-          }
-        }
-      }
-    },
-    "可能原因": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可能原因"
           }
         }
       }
@@ -3797,12 +3591,12 @@
         }
       }
     },
-    "同步完整购买历史": {
+    "名在前": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "同步完整购买历史"
+            "value": "名在前"
           }
         }
       }
@@ -4010,6 +3804,16 @@
         }
       }
     },
+    "商店地区：%@ · 余额：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "商店地区：%@ · 余额：%@"
+          }
+        }
+      }
+    },
     "商店暂时无法返回结果（%lld），请稍后重试或更换地区。": {
       "localizations": {
         "zh-Hans": {
@@ -4126,6 +3930,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "图标资源过大"
+          }
+        }
+      }
+    },
+    "图片文件过大，请选择 25 MB 以内的图片": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片文件过大，请选择 25 MB 以内的图片"
           }
         }
       }
@@ -4260,22 +4074,22 @@
         }
       }
     },
-    "在结果页选择「保存到文件」指定位置，或使用「分享 IPA」交给其他 App。导出的是副本。重新解密可能替换 iPadn 内的同源产物，请先保存需要保留的版本。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在结果页选择「保存到文件」指定位置，或使用「分享 IPA」交给其他 App。导出的是副本。重新解密可能替换 iPadn 内的同源产物，请先保存需要保留的版本。"
-          }
-        }
-      }
-    },
     "地区": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "地区"
+          }
+        }
+      }
+    },
+    "地区：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地区：%@"
           }
         }
       }
@@ -4306,16 +4120,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "处理记录"
-          }
-        }
-      }
-    },
-    "处理记录（%lld）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "处理记录（%lld）"
           }
         }
       }
@@ -4400,16 +4204,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份设备标识"
-          }
-        }
-      }
-    },
-    "复制本机链接": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制本机链接"
           }
         }
       }
@@ -4554,26 +4348,6 @@
         }
       }
     },
-    "如何保存和分享": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如何保存和分享"
-          }
-        }
-      }
-    },
-    "如何导入和解密 IPA": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如何导入和解密 IPA"
-          }
-        }
-      }
-    },
     "如在企业证书重签或特定环境下遇到“无法创建文件”报错，请开启兼容下载模式（使用应用前台直接下载，下载时请保持应用在前台）。": {
       "localizations": {
         "zh-Hans": {
@@ -4610,6 +4384,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "始终访问位置"
+          }
+        }
+      }
+    },
+    "姓名显示顺序": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "姓名显示顺序"
+          }
+        }
+      }
+    },
+    "姓在前": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "姓在前"
           }
         }
       }
@@ -4790,6 +4584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "安装包信息不完整，无法安装。"
+          }
+        }
+      }
+    },
+    "安装包元数据异常过大": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装包元数据异常过大"
           }
         }
       }
@@ -5050,6 +4854,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "安装包里没有应用"
+          }
+        }
+      }
+    },
+    "安装后打不开或提示登录 App Store？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装后打不开或提示登录 App Store？"
           }
         }
       }
@@ -5482,12 +5296,12 @@
         }
       }
     },
-    "导出为表格": {
+    "导出": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出为表格"
+            "value": "导出"
           }
         }
       }
@@ -5503,22 +5317,22 @@
         }
       }
     },
-    "导出失败：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出失败：%@"
-          }
-        }
-      }
-    },
     "导出安装包": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "导出安装包"
+          }
+        }
+      }
+    },
+    "导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。"
           }
         }
       }
@@ -5573,26 +5387,6 @@
         }
       }
     },
-    "将从设备删除这个 IPA 文件，处理记录保留。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将从设备删除这个 IPA 文件，处理记录保留。"
-          }
-        }
-      }
-    },
-    "将从设备删除这个未关联文件。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将从设备删除这个未关联文件。"
-          }
-        }
-      }
-    },
     "将使用 AES-256-GCM 加密整个备份文件，导入时需要输入此密码解锁。": {
       "extractionState": "manual",
       "localizations": {
@@ -5614,32 +5408,12 @@
         }
       }
     },
-    "将按顺序请求并添加这些应用到下载队列，请确认设备有足够存储空间。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将按顺序请求并添加这些应用到下载队列，请确认设备有足够存储空间。"
-          }
-        }
-      }
-    },
     "将文件导入 iPadn，并打开下载管理。可用于分享菜单中的快捷指令。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "将文件导入 iPadn，并打开下载管理。可用于分享菜单中的快捷指令。"
-          }
-        }
-      }
-    },
-    "将释放 %@。每个应用保留最新下载的版本。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将释放 %@。每个应用保留最新下载的版本。"
           }
         }
       }
@@ -5690,16 +5464,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未确认校验结果"
-          }
-        }
-      }
-    },
-    "尚未验证的场景": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未验证的场景"
           }
         }
       }
@@ -5774,16 +5538,6 @@
         }
       }
     },
-    "已下架的已购项目": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下架的已购项目"
-          }
-        }
-      }
-    },
     "已下载": {
       "localizations": {
         "zh-Hans": {
@@ -5821,16 +5575,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已下载的 TestFlight 安装包会被删除，TestFlight 页对应应用将同步恢复为「获取」。"
-          }
-        }
-      }
-    },
-    "已下载的安装包也会一并删除。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载的安装包也会一并删除。"
           }
         }
       }
@@ -6051,16 +5795,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已复制脱敏日志"
-          }
-        }
-      }
-    },
-    "已复制链接": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已复制链接"
           }
         }
       }
@@ -6292,6 +6026,16 @@
         }
       }
     },
+    "已更新账号头像": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新账号头像"
+          }
+        }
+      }
+    },
     "已有任务在运行": {
       "localizations": {
         "zh-Hans": {
@@ -6358,32 +6102,12 @@
         }
       }
     },
-    "已清空处理记录": {
+    "已移除自定义头像": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已清空处理记录"
-          }
-        }
-      }
-    },
-    "已清除缓存": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已清除缓存"
-          }
-        }
-      }
-    },
-    "已移除账号": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已移除账号"
+            "value": "已移除自定义头像"
           }
         }
       }
@@ -6588,16 +6312,6 @@
         }
       }
     },
-    "已释放 %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已释放 %@"
-          }
-        }
-      }
-    },
     "已重新上架": {
       "localizations": {
         "zh-Hans": {
@@ -6634,6 +6348,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "平台"
+          }
+        }
+      }
+    },
+    "应用": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
           }
         }
       }
@@ -6790,32 +6514,12 @@
         }
       }
     },
-    "开始使用": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始使用"
-          }
-        }
-      }
-    },
     "开始日期": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "开始日期"
-          }
-        }
-      }
-    },
-    "异常与取消": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "异常与取消"
           }
         }
       }
@@ -7062,16 +6766,6 @@
         }
       }
     },
-    "当前运行条件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前运行条件"
-          }
-        }
-      }
-    },
     "待验证": {
       "localizations": {
         "zh-Hans": {
@@ -7099,6 +6793,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复设备标识（GUID）与商店凭证"
+          }
+        }
+      }
+    },
+    "恢复默认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复默认"
           }
         }
       }
@@ -7139,16 +6843,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有加密二进制都被系统拒绝。"
-          }
-        }
-      }
-    },
-    "所有已购应用都还在售": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有已购应用都还在售"
           }
         }
       }
@@ -7264,16 +6958,6 @@
         }
       }
     },
-    "批量加入 %lld 个下载任务？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "批量加入 %lld 个下载任务？"
-          }
-        }
-      }
-    },
     "找不到安装包": {
       "localizations": {
         "zh-Hans": {
@@ -7350,26 +7034,6 @@
         }
       }
     },
-    "技术日志与隐私": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "技术日志与隐私"
-          }
-        }
-      }
-    },
-    "技术日志只保留当前任务最近 400 行，历史记录保留摘要及已有错误详情。显示、复制和导出前会脱敏账号、凭据、令牌及 Cookie。导出的日志可能仍包含应用名称和二进制路径，分享前可以自行查看内容。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "技术日志只保留当前任务最近 400 行，历史记录保留摘要及已有错误详情。显示、复制和导出前会脱敏账号、凭据、令牌及 Cookie。导出的日志可能仍包含应用名称和二进制路径，分享前可以自行查看内容。"
-          }
-        }
-      }
-    },
     "技术详情": {
       "localizations": {
         "zh-Hans": {
@@ -7416,6 +7080,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝设备标识"
+          }
+        }
+      }
+    },
+    "指纹 %@ · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指纹 %@ · %@"
           }
         }
       }
@@ -8214,6 +7888,16 @@
         }
       }
     },
+    "无法读取所选图片，请换一张重试": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选图片，请换一张重试"
+          }
+        }
+      }
+    },
     "无法读取设备上的应用信息，请重试。": {
       "localizations": {
         "zh-Hans": {
@@ -8240,6 +7924,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法读取配对文件，请重新导入。"
+          }
+        }
+      }
+    },
+    "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。"
           }
         }
       }
@@ -8357,16 +8051,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "显示全部已购项目": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示全部已购项目"
           }
         }
       }
@@ -8521,6 +8205,16 @@
         }
       }
     },
+    "暂时无法获取历史版本，可手动输入版本 ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法获取历史版本，可手动输入版本 ID"
+          }
+        }
+      }
+    },
     "暂时无法获取汇率，仅显示当地价格。": {
       "localizations": {
         "zh-Hans": {
@@ -8567,16 +8261,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多"
-          }
-        }
-      }
-    },
-    "更多操作": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更多操作"
           }
         }
       }
@@ -8682,12 +8366,12 @@
         }
       }
     },
-    "最近处理": {
+    "最新": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近处理"
+            "value": "最新"
           }
         }
       }
@@ -8788,16 +8472,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未在该地区上架"
-          }
-        }
-      }
-    },
-    "未完成原因": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未完成原因"
           }
         }
       }
@@ -9172,6 +8846,16 @@
         }
       }
     },
+    "检查状态与余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查状态与余额"
+          }
+        }
+      }
+    },
     "检查证书": {
       "localizations": {
         "zh-Hans": {
@@ -9208,6 +8892,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测全部来源"
+          }
+        }
+      }
+    },
+    "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。"
           }
         }
       }
@@ -9352,6 +9046,16 @@
         }
       }
     },
+    "正在加载图片…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载图片…"
+          }
+        }
+      }
+    },
     "正在取消": {
       "localizations": {
         "zh-Hans": {
@@ -9492,16 +9196,6 @@
         }
       }
     },
-    "正在搜索…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在搜索…"
-          }
-        }
-      }
-    },
     "正在暂停": {
       "localizations": {
         "zh-Hans": {
@@ -9548,16 +9242,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在检测…"
-          }
-        }
-      }
-    },
-    "正在添加 %lld/%lld": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在添加 %lld/%lld"
           }
         }
       }
@@ -9752,6 +9436,17 @@
         }
       }
     },
+    "正在重建安装包（%lld/%lld）…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重建安装包（%lld/%lld）…"
+          }
+        }
+      }
+    },
     "正在验证…": {
       "localizations": {
         "zh-Hans": {
@@ -9873,6 +9568,16 @@
         }
       }
     },
+    "此账号缺少本地密码或凭据已失效，请重新登录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账号缺少本地密码或凭据已失效，请重新登录。"
+          }
+        }
+      }
+    },
     "此账号还没有获取这个应用。先获取一次，之后就能查看完整版本列表。": {
       "localizations": {
         "zh-Hans": {
@@ -9989,16 +9694,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有收到验证码？"
-          }
-        }
-      }
-    },
-    "没有符合条件的记录": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有符合条件的记录"
           }
         }
       }
@@ -10153,26 +9848,6 @@
         }
       }
     },
-    "清空全部处理记录？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清空全部处理记录？"
-          }
-        }
-      }
-    },
-    "清空记录": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清空记录"
-          }
-        }
-      }
-    },
     "清空输入": {
       "localizations": {
         "zh-Hans": {
@@ -10203,16 +9878,6 @@
         }
       }
     },
-    "清除历史版本缓存？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除历史版本缓存？"
-          }
-        }
-      }
-    },
     "清除搜索": {
       "localizations": {
         "zh-Hans": {
@@ -10223,32 +9888,12 @@
         }
       }
     },
-    "清除最近搜索？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除最近搜索？"
-          }
-        }
-      }
-    },
     "清除筛选": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "清除筛选"
-          }
-        }
-      }
-    },
-    "清除缓存": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除缓存"
           }
         }
       }
@@ -10283,12 +9928,32 @@
         }
       }
     },
+    "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」（注意：不是设置首页里的「开发者」）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」（注意：不是设置首页里的「开发者」）"
+          }
+        }
+      }
+    },
     "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@"
+          }
+        }
+      }
+    },
+    "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@（非首页「开发者」）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@（非首页「开发者」）"
           }
         }
       }
@@ -10439,6 +10104,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "状态"
+          }
+        }
+      }
+    },
+    "状态：正常": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态：正常"
           }
         }
       }
@@ -10715,6 +10390,16 @@
         }
       }
     },
+    "移动和缩放": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动和缩放"
+          }
+        }
+      }
+    },
     "移除": {
       "localizations": {
         "zh-Hans": {
@@ -10725,42 +10410,12 @@
         }
       }
     },
-    "移除处理记录": {
+    "移除自定义头像": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除处理记录"
-          }
-        }
-      }
-    },
-    "移除处理记录？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除处理记录？"
-          }
-        }
-      }
-    },
-    "移除所选": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除所选"
-          }
-        }
-      }
-    },
-    "移除所选记录": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除所选记录"
+            "value": "移除自定义头像"
           }
         }
       }
@@ -10775,32 +10430,12 @@
         }
       }
     },
-    "移除账号？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除账号？"
-          }
-        }
-      }
-    },
     "移除配对文件": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "移除配对文件"
-          }
-        }
-      }
-    },
-    "移除配对文件？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除配对文件？"
           }
         }
       }
@@ -10921,16 +10556,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "筛选版本号或版本 ID"
-          }
-        }
-      }
-    },
-    "筛选记录": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "筛选记录"
           }
         }
       }
@@ -11126,6 +10751,16 @@
         }
       }
     },
+    "绑定账号": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绑定账号"
+          }
+        }
+      }
+    },
     "结束日期": {
       "localizations": {
         "zh-Hans": {
@@ -11186,12 +10821,32 @@
         }
       }
     },
+    "缩放比例": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩放比例"
+          }
+        }
+      }
+    },
     "缺少处理记录": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "缺少处理记录"
+          }
+        }
+      }
+    },
+    "缺少处理记录，不能据此确认过去的解密和校验结果。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少处理记录，不能据此确认过去的解密和校验结果。"
           }
         }
       }
@@ -11222,6 +10877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "网络请求失败（%lld），请稍后重试"
+          }
+        }
+      }
+    },
+    "网络连接失败，请稍后重试": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络连接失败，请稍后重试"
           }
         }
       }
@@ -11342,6 +11007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动解密没有开始"
+          }
+        }
+      }
+    },
+    "自定义账号头像与姓名顺序": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义账号头像与姓名顺序"
           }
         }
       }
@@ -11567,16 +11242,6 @@
         }
       }
     },
-    "解密需要完整的 IPA 和匹配的授权文件。请尝试重新下载完整安装包。不要移除或手动替换包内的授权信息。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解密需要完整的 IPA 和匹配的授权文件。请尝试重新下载完整安装包。不要移除或手动替换包内的授权信息。"
-          }
-        }
-      }
-    },
     "解锁": {
       "extractionState": "manual",
       "localizations": {
@@ -11615,16 +11280,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "警告与错误"
-          }
-        }
-      }
-    },
-    "记录移除后文件仍会保留，不能据此确认过去的解密和校验结果。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记录移除后文件仍会保留，不能据此确认过去的解密和校验结果。"
           }
         }
       }
@@ -12105,6 +11760,16 @@
         }
       }
     },
+    "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。"
+          }
+        }
+      }
+    },
     "请先切换至原下载账号：%@": {
       "localizations": {
         "zh-Hans": {
@@ -12322,6 +11987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "请填写有效的服务器地址"
+          }
+        }
+      }
+    },
+    "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。"
           }
         }
       }
@@ -12547,6 +12222,16 @@
         }
       }
     },
+    "账号姓名顺序": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号姓名顺序"
+          }
+        }
+      }
+    },
     "账号已切换，已停止保存本次登录": {
       "localizations": {
         "zh-Hans": {
@@ -12607,6 +12292,16 @@
         }
       }
     },
+    "账号状态": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号状态"
+          }
+        }
+      }
+    },
     "账号验证失效，查询已停止。请重新登录后重试。": {
       "localizations": {
         "zh-Hans": {
@@ -12623,6 +12318,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "账号：%@"
+          }
+        }
+      }
+    },
+    "账户余额：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额：%@"
+          }
+        }
+      }
+    },
+    "账户余额：暂无余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额：暂无余额"
+          }
+        }
+      }
+    },
+    "账户余额：未返回": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额：未返回"
           }
         }
       }
@@ -12789,6 +12514,16 @@
         }
       }
     },
+    "输出大小": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出大小"
+          }
+        }
+      }
+    },
     "运动与健身": {
       "localizations": {
         "zh-Hans": {
@@ -12819,22 +12554,22 @@
         }
       }
     },
+    "还原": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原"
+          }
+        }
+      }
+    },
     "还没有下载的安装包。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "还没有下载的安装包。"
-          }
-        }
-      }
-    },
-    "还没有处理记录": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有处理记录"
           }
         }
       }
@@ -13224,22 +12959,32 @@
         }
       }
     },
+    "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并打开 LocalDevVPN 点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并打开 LocalDevVPN 点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。"
+          }
+        }
+      }
+    },
+    "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并在 LocalDevVPN 中点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并在 LocalDevVPN 中点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。"
+          }
+        }
+      }
+    },
     "通过链接下载": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "通过链接下载"
-          }
-        }
-      }
-    },
-    "遇到问题": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "遇到问题"
           }
         }
       }
@@ -13284,16 +13029,6 @@
         }
       }
     },
-    "部分成功或校验未通过": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "部分成功或校验未通过"
-          }
-        }
-      }
-    },
     "配对完成": {
       "localizations": {
         "zh-Hans": {
@@ -13330,16 +13065,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对文件已导入。请在 LocalDevVPN 中连接后点按「检查连接」。"
-          }
-        }
-      }
-    },
-    "配对文件已移除。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配对文件已移除。"
           }
         }
       }
@@ -13684,16 +13409,6 @@
         }
       }
     },
-    "需要完整的 IPA、匹配的 SINF 授权文件、具备可用 App Group 权限的 iPadn 签名，以及系统认可的应用授权。请仅处理你合法拥有并有权使用的应用。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要完整的 IPA、匹配的 SINF 授权文件、具备可用 App Group 权限的 iPadn 签名，以及系统认可的应用授权。请仅处理你合法拥有并有权使用的应用。"
-          }
-        }
-      }
-    },
     "需要已配置的代理规则。": {
       "localizations": {
         "zh-Hans": {
@@ -13770,6 +13485,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "音乐"
+          }
+        }
+      }
+    },
+    "顶部标签栏与侧栏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顶部标签栏与侧栏"
           }
         }
       }
@@ -13990,1173 +13715,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "，校验失败 %lld 个"
-          }
-        }
-      }
-    },
-    "SINF 授权模型管理": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SINF 授权模型管理"
-          }
-        }
-      }
-    },
-    "转移 SINF 授权": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转移 SINF 授权"
-          }
-        }
-      }
-    },
-    "绑定账号": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "绑定账号"
-          }
-        }
-      }
-    },
-    "安装后打不开或提示登录 App Store？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装后打不开或提示登录 App Store？"
-          }
-        }
-      }
-    },
-    "加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加密原包依赖本机系统 FairPlay 授权；仅在 iPadn 内登录账号不会向系统写入授权密钥。"
-          }
-        }
-      }
-    },
-    "• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 请在系统「App Store」或弹窗提示中用下载该包的 Apple 账号登录授权一次（同一账号本机授权一次后即可切回主号长期使用）；"
-          }
-        }
-      }
-    },
-    "尚未导入任何 SINF 授权模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未导入任何 SINF 授权模型"
-          }
-        }
-      }
-    },
-    "导入源账号与目标账号的 FPSENR2 模型（.bin）后，即可在原始 IPA 详情页一键转移 SINF 授权。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入源账号与目标账号的 FPSENR2 模型（.bin）后，即可在原始 IPA 详情页一键转移 SINF 授权。"
-          }
-        }
-      }
-    },
-    "指纹 %@ · %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "指纹 %@ · %@"
-          }
-        }
-      }
-    },
-    "重命名": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重命名"
-          }
-        }
-      }
-    },
-    "删除模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除模型"
-          }
-        }
-      }
-    },
-    "导入 FPSENR2 模型（.bin）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入 FPSENR2 模型（.bin）"
-          }
-        }
-      }
-    },
-    "已导入的账号模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导入的账号模型"
-          }
-        }
-      }
-    },
-    "模型文件仅加密存放在本机应用受保护目录，不会参与 iCloud 或电脑备份。左滑条目可重命名或删除。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模型文件仅加密存放在本机应用受保护目录，不会参与 iCloud 或电脑备份。左滑条目可重命名或删除。"
-          }
-        }
-      }
-    },
-    "2. 将源账号与目标账号各自的 model.bin 导入本页后，后续转移完全在 iPhone 离线完成，无需再连电脑，也不需要 App Group 权限。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2. 将源账号与目标账号各自的 model.bin 导入本页后，后续转移完全在 iPhone 离线完成，无需再连电脑，也不需要 App Group 权限。"
-          }
-        }
-      }
-    },
-    "3. 转移仅替换 SC_Info 授权并移除源账号 iTunesMetadata.plist，保留 100% 苹果原版代码签名与权限；目标账号需在本机系统 App Store 登录过一次即可直接原生安装运行。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3. 转移仅替换 SC_Info 授权并移除源账号 iTunesMetadata.plist，保留 100% 苹果原版代码签名与权限；目标账号需在本机系统 App Store 登录过一次即可直接原生安装运行。"
-          }
-        }
-      }
-    },
-    "前置条件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前置条件"
-          }
-        }
-      }
-    },
-    "SINF 授权模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SINF 授权模型"
-          }
-        }
-      }
-    },
-    "设置账号备注名": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置账号备注名"
-          }
-        }
-      }
-    },
-    "例如：美区主号 / 国区账号": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：美区主号 / 国区账号"
-          }
-        }
-      }
-    },
-    "备注名仅用于在转移 SINF 时区分不同 Apple 账号模型。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备注名仅用于在转移 SINF 时区分不同 Apple 账号模型。"
-          }
-        }
-      }
-    },
-    "重命名模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重命名模型"
-          }
-        }
-      }
-    },
-    "账号备注名": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号备注名"
-          }
-        }
-      }
-    },
-    "已更新模型备注名": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已更新模型备注名"
-          }
-        }
-      }
-    },
-    "删除此 SINF 模型？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除此 SINF 模型？"
-          }
-        }
-      }
-    },
-    "将从本机受保护目录永久移除该 FPSENR2 模型文件，后续如需使用可重新导入。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将从本机受保护目录永久移除该 FPSENR2 模型文件，后续如需使用可重新导入。"
-          }
-        }
-      }
-    },
-    "已删除 SINF 模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已删除 SINF 模型"
-          }
-        }
-      }
-    },
-    "已导入模型：%@（%@）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导入模型：%@（%@）"
-          }
-        }
-      }
-    },
-    "源安装包": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "源安装包"
-          }
-        }
-      }
-    },
-    "正在读取源 SINF 授权信息…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在读取源 SINF 授权信息…"
-          }
-        }
-      }
-    },
-    "应用": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "应用"
-          }
-        }
-      }
-    },
-    "源 SINF 选择器": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "源 SINF 选择器"
-          }
-        }
-      }
-    },
-    "授权条目": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "授权条目"
-          }
-        }
-      }
-    },
-    "无法读取该 IPA 的 SINF 授权": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取该 IPA 的 SINF 授权"
-          }
-        }
-      }
-    },
-    "尚未导入 FPSENR2 账号模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未导入 FPSENR2 账号模型"
-          }
-        }
-      }
-    },
-    "需要先导入源账号与目标账号的 FPSENR2 模型（.bin）才能执行授权转移。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要先导入源账号与目标账号的 FPSENR2 模型（.bin）才能执行授权转移。"
-          }
-        }
-      }
-    },
-    "源账号模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "源账号模型"
-          }
-        }
-      }
-    },
-    "未找到匹配的源账号模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未找到匹配的源账号模型"
-          }
-        }
-      }
-    },
-    "此安装包需要 %@ 对应的 FPSENR2 模型。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此安装包需要 %@ 对应的 FPSENR2 模型。"
-          }
-        }
-      }
-    },
-    "目标账号模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目标账号模型"
-          }
-        }
-      }
-    },
-    "请再导入至少一个目标账号的 FPSENR2 模型。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请再导入至少一个目标账号的 FPSENR2 模型。"
-          }
-        }
-      }
-    },
-    "管理 / 导入 SINF 模型": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理 / 导入 SINF 模型"
-          }
-        }
-      }
-    },
-    "账号模型匹配": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号模型匹配"
-          }
-        }
-      }
-    },
-    "转移过程不修改任何二进制密文页，完整保留苹果原版签名，并自动移除源账号 iTunesMetadata.plist 与 META-INF。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转移过程不修改任何二进制密文页，完整保留苹果原版签名，并自动移除源账号 iTunesMetadata.plist 与 META-INF。"
-          }
-        }
-      }
-    },
-    "开始转移 SINF 授权": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始转移 SINF 授权"
-          }
-        }
-      }
-    },
-    "SINF 授权已成功转移并通过双向自校验": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SINF 授权已成功转移并通过双向自校验"
-          }
-        }
-      }
-    },
-    "目标选择器": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目标选择器"
-          }
-        }
-      }
-    },
-    "输出大小": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输出大小"
-          }
-        }
-      }
-    },
-    "安装到本机": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装到本机"
-          }
-        }
-      }
-    },
-    "分享转移后的 IPA": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享转移后的 IPA"
-          }
-        }
-      }
-    },
-    "转移结果": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转移结果"
-          }
-        }
-      }
-    },
-    "正在加载账号模型…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在加载账号模型…"
-          }
-        }
-      }
-    },
-    "历史版本": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "历史版本"
-          }
-        }
-      }
-    },
-    "最新": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最新"
-          }
-        }
-      }
-    },
-    "导出": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出"
-          }
-        }
-      }
-    },
-    "正在校验": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在校验"
-          }
-        }
-      }
-    },
-    "正在检查源安装包与 SINF 授权…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在检查源安装包与 SINF 授权…"
-          }
-        }
-      }
-    },
-    "正在提取内容密钥并重签目标 SINF…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在提取内容密钥并重签目标 SINF…"
-          }
-        }
-      }
-    },
-    "正在重建安装包（%lld/%lld）…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在重建安装包（%lld/%lld）…"
-          }
-        }
-      }
-    },
-    "正在校验目标 SINF 与安装包完整性…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在校验目标 SINF 与安装包完整性…"
-          }
-        }
-      }
-    },
-    "SINF 授权转移完成": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SINF 授权转移完成"
-          }
-        }
-      }
-    },
-    "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。"
-          }
-        }
-      }
-    },
-    "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；"
-          }
-        }
-      }
-    },
-    "1. 未越狱 iPhone 沙盒无法直接读取系统 FairPlay 密钥，需先在登录过对应 Apple 账号的 M 系列 Mac（Apple Silicon）或旧版越狱设备上使用开源工具 unfairplay 提取一次 FPSENR2（4184 字节）模型文件：": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1. 未越狱 iPhone 沙盒无法直接读取系统 FairPlay 密钥，需先在登录过对应 Apple 账号的 M 系列 Mac（Apple Silicon）或旧版越狱设备上使用开源工具 unfairplay 提取一次 FPSENR2（4184 字节）模型文件："
-          }
-        }
-      }
-    },
-    "• 仅作用于本地 IPA 副本并移除源账号元数据，不会迁移 Apple 服务器上的已购记录，也不影响源账号继续正常下载或使用该应用。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 仅作用于本地 IPA 副本并移除源账号元数据，不会迁移 Apple 服务器上的已购记录，也不影响源账号继续正常下载或使用该应用。"
-          }
-        }
-      }
-    },
-    "• 免越狱、免证书、免重签，将源账号下载的本地加密 IPA 中的 SC_Info FairPlay 授权离线转移给目标账号，以便目标账号直接原生安装运行。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 免越狱、免证书、免重签，将源账号下载的本地加密 IPA 中的 SC_Info FairPlay 授权离线转移给目标账号，以便目标账号直接原生安装运行。"
-          }
-        }
-      }
-    },
-    "• 需先使用开源工具 unfairplay（M 系列 Mac 或旧版越狱设备）为源账号与目标账号各提取一次 model.bin 并导入，之后即可在 iPhone 离线完成转移。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 需先使用开源工具 unfairplay（M 系列 Mac 或旧版越狱设备）为源账号与目标账号各提取一次 model.bin 并导入，之后即可在 iPhone 离线完成转移。"
-          }
-        }
-      }
-    },
-    "什么是 SINF 授权转移？": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "什么是 SINF 授权转移？"
-          }
-        }
-      }
-    },
-    "从文件选择头像": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从文件选择头像"
-          }
-        }
-      }
-    },
-    "从相册选择头像": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从相册选择头像"
-          }
-        }
-      }
-    },
-    "使用": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用"
-          }
-        }
-      }
-    },
-    "准备验证组件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "准备验证组件"
-          }
-        }
-      }
-    },
-    "加载更多（已显示 %lld / %lld）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加载更多（已显示 %lld / %lld）"
-          }
-        }
-      }
-    },
-    "名在前": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "名在前"
-          }
-        }
-      }
-    },
-    "图片文件过大，请选择 25 MB 以内的图片": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图片文件过大，请选择 25 MB 以内的图片"
-          }
-        }
-      }
-    },
-    "姓名显示顺序": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "姓名显示顺序"
-          }
-        }
-      }
-    },
-    "姓在前": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "姓在前"
-          }
-        }
-      }
-    },
-    "安装包元数据异常过大": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装包元数据异常过大"
-          }
-        }
-      }
-    },
-    "已更新账号头像": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已更新账号头像"
-          }
-        }
-      }
-    },
-    "已移除自定义头像": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已移除自定义头像"
-          }
-        }
-      }
-    },
-    "恢复默认": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "恢复默认"
-          }
-        }
-      }
-    },
-    "无法读取所选图片，请换一张重试": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取所选图片，请换一张重试"
-          }
-        }
-      }
-    },
-    "正在加载图片…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在加载图片…"
-          }
-        }
-      }
-    },
-    "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」（注意：不是设置首页里的「开发者」）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」（注意：不是设置首页里的「开发者」）"
-          }
-        }
-      }
-    },
-    "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@（非首页「开发者」）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点左上角「< 设置」返回 › 隐私与安全性 › 开发者模式 › 选 %@（非首页「开发者」）"
-          }
-        }
-      }
-    },
-    "移动和缩放": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移动和缩放"
-          }
-        }
-      }
-    },
-    "移除自定义头像": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除自定义头像"
-          }
-        }
-      }
-    },
-    "缩放比例": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "缩放比例"
-          }
-        }
-      }
-    },
-    "网络连接失败，请稍后重试": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网络连接失败，请稍后重试"
-          }
-        }
-      }
-    },
-    "自定义账号头像与姓名顺序": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自定义账号头像与姓名顺序"
-          }
-        }
-      }
-    },
-    "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。"
-          }
-        }
-      }
-    },
-    "账号姓名顺序": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号姓名顺序"
-          }
-        }
-      }
-    },
-    "还原": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还原"
-          }
-        }
-      }
-    },
-    "顶部标签栏与侧栏": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顶部标签栏与侧栏"
-          }
-        }
-      }
-    },
-    "仅侧栏": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅侧栏"
-          }
-        }
-      }
-    },
-    "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。"
-          }
-        }
-      }
-    },
-    "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并打开 LocalDevVPN 点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并打开 LocalDevVPN 点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。"
-          }
-        }
-      }
-    },
-    "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并在 LocalDevVPN 中点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并在 LocalDevVPN 中点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。"
-          }
-        }
-      }
-    },
-    "导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。"
-          }
-        }
-      }
-    },
-    "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 服务器或代理节点暂时无响应（%lld），请切换代理节点、关闭 VPN/代理直连，或稍后重试。"
-          }
-        }
-      }
-    },
-    "另一个账号正在验证，请稍后重试": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "另一个账号正在验证，请稍后重试"
-          }
-        }
-      }
-    },
-    "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。"
-          }
-        }
-      }
-    },
-    "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请使用支持正确分配 App Group 权限的证书或签名工具（并关闭多余的 TeamID 改写）重新安装 iPadn 后再试；免费个人账号或未分配 App Group 的 AltStore / SideStore / LiveContainer 签名无法提供这项能力。"
-          }
-        }
-      }
-    },
-    "商店地区：%@ · 余额：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "商店地区：%@ · 余额：%@"
-          }
-        }
-      }
-    },
-    "检查状态与余额": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查状态与余额"
-          }
-        }
-      }
-    },
-    "地区：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "地区：%@"
-          }
-        }
-      }
-    },
-    "余额：暂无余额": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "余额：暂无余额"
-          }
-        }
-      }
-    },
-    "余额：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "余额：%@"
-          }
-        }
-      }
-    },
-    "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。"
-          }
-        }
-      }
-    },
-    "此账号缺少本地密码或凭据已失效，请重新登录。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此账号缺少本地密码或凭据已失效，请重新登录。"
-          }
-        }
-      }
-    },
-    "暂时无法获取历史版本，可手动输入版本 ID": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂时无法获取历史版本，可手动输入版本 ID"
-          }
-        }
-      }
-    },
-    "账号状态": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号状态"
-          }
-        }
-      }
-    },
-    "状态：正常": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "状态：正常"
-          }
-        }
-      }
-    },
-    "账户余额：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户余额：%@"
-          }
-        }
-      }
-    },
-    "账户余额：暂无余额": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户余额：暂无余额"
-          }
-        }
-      }
-    },
-    "账户余额：未返回": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户余额：未返回"
           }
         }
       }

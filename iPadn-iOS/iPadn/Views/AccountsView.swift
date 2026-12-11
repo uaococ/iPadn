@@ -37,7 +37,6 @@ private struct AccountsListContent: View {
     @ObservedObject private var avatarStore = AccountAvatarStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var deleting: AppleAccount?
     @State private var signingOut = false
     @State private var headerAway = false
     @State private var activeSheet: ActiveSheet?
@@ -146,7 +145,7 @@ private struct AccountsListContent: View {
                     )
                     .revealDelete(id: "account." + account.id, enabled: true,
                                   grouping: .first,
-                                  separatorInset: 74, title: "移除") { deleting = account }
+                                  separatorInset: 74, title: "移除") { removeAccount(account) }
                     .contextMenu {
                         accountCustomizationMenu(for: account)
                     } preview: {
@@ -255,14 +254,6 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.page.sources")
-                NavigationLink {
-                    FairPlayModelManagerView()
-                } label: {
-                    Label("SINF 授权模型管理", systemImage: "key.horizontal")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.sinf-models")
                 NavigationLink(value: AccountRoute.credentials) {
                     Label("账号与设备标识", systemImage: "key")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,13 +337,6 @@ private struct AccountsListContent: View {
         }
         .onDisappear { cancelAvatarLoad() }
         .toolPage().rootTabBar("设置", headerScrolledAway: headerAway)
-        .actionConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), title: "移除账号？", message: removalMessage, confirmTitle: "移除账号") {
-            guard let id = deleting?.id else { return }
-            Task {
-                do { try await store.deleteAccount(id); store.infoMessage = AppText.text("已移除账号") } catch { store.errorMessage = error.localizedDescription }
-            }
-            deleting = nil
-        }
         .alert("账号状态", isPresented: Binding(get: { statusCheckAlert != nil }, set: { if !$0 { statusCheckAlert = nil } })) {
             Button("好", role: .cancel) { statusCheckAlert = nil }
         } message: {
@@ -435,7 +419,7 @@ private struct AccountsListContent: View {
         .revealDelete(id: "account." + account.id, enabled: true,
                       grouping: isFirst ? .first : .middle,
                       // Text starts after the 20pt margin, 36pt avatar and 12pt gap.
-                      separatorInset: 68, title: "移除") { deleting = account }
+                      separatorInset: 68, title: "移除") { removeAccount(account) }
         .contextMenu {
             accountCustomizationMenu(for: account)
         } preview: {
@@ -617,12 +601,13 @@ private struct AccountsListContent: View {
         }
     }
 
-    /// The account ID, then what removing it means for this device.
-    private var removalMessage: LocalizedStringKey {
-        let id = deleting?.id ?? ""
-        return deleting?.id == apple.activeID
-            ? "\(id)\n这是当前下载账号，移除后将退出登录。\n已下载的安装包会保留。"
-            : "\(id)\n已下载的安装包会保留。"
+    /// Removing an account is immediate (item 96): no confirmation,
+    /// no success message. Downloaded packages are kept.
+    private func removeAccount(_ account: AppleAccount) {
+        Task {
+            do { try await store.deleteAccount(account.id) }
+            catch { store.errorMessage = error.localizedDescription }
+        }
     }
 }
 
