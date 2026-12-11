@@ -9316,6 +9316,16 @@
         }
       }
     },
+    "正在刷新…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在刷新…"
+          }
+        }
+      }
+    },
     "正在加载…": {
       "localizations": {
         "zh-Hans": {
@@ -9692,16 +9702,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在读取内购项目…"
-          }
-        }
-      }
-    },
-    "正在读取排行榜…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在读取排行榜…"
           }
         }
       }
@@ -10503,6 +10503,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "由此设备上的 iPadn 创建。安装后在设置中为该 CA 启用完全信任，才能使用本机 HTTPS 安装。"
+          }
+        }
+      }
+    },
+    "畅销榜": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畅销榜"
           }
         }
       }

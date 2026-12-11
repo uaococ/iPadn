@@ -321,6 +321,9 @@ struct RootView: View {
             get: { tabs.id },
             set: { value in
                 guard let value else { return }
+                // Re-selecting 首页 refreshes the home chart, like
+                // re-tapping its tab (item 88).
+                if value == .search, tabs.id == .search { store.refreshGrossingChart() }
                 store.selectTab(value)
             }
         )
@@ -366,7 +369,15 @@ struct RootView: View {
                         reduceMotion: reduceMotion,
                         kinds: destinations.map(\.kind),
                         enableVectorIcons: !vectorTabBarUnavailable,
-                        onVectorFallback: { vectorTabBarUnavailable = true }
+                        onVectorFallback: { vectorTabBarUnavailable = true },
+                        onReselect: { index in
+                            // Re-tapping 首页 while already on it
+                            // refreshes the home chart (item 88).
+                            if destinations.indices.contains(index),
+                               destinations[index].id == .search {
+                                store.refreshGrossingChart()
+                            }
+                        }
                     )
                 }
             }
@@ -1017,6 +1028,8 @@ struct TabReselectScroll: UIViewRepresentable {
     let kinds: [RevealAnimationKind]
     let enableVectorIcons: Bool
     let onVectorFallback: () -> Void
+    /// The already-selected tab was tapped again (item 88).
+    let onReselect: (Int) -> Void
     final class Anchor: UIView {
         var moved: (() -> Void)?
         override func didMoveToWindow() { super.didMoveToWindow(); moved?() }
@@ -1037,6 +1050,7 @@ struct TabReselectScroll: UIViewRepresentable {
         var kinds: [RevealAnimationKind] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
+        var onReselect: ((Int) -> Void)?
 
         func install() {
             installTask?.cancel()
@@ -1204,6 +1218,7 @@ struct TabReselectScroll: UIViewRepresentable {
             let kinds = kinds
             DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, bar.items?.firstIndex(where: { $0 === bar.selectedItem }) == before else { return }
+                self.onReselect?(before)
                 let scrolled = Self.scrollToTop(in: bar.window)
                 #if DEBUG
                 if CommandLine.arguments.contains("--reveal-metrics") {
@@ -1482,6 +1497,7 @@ struct TabReselectScroll: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: Anchor, context: Context) {
+        context.coordinator.onReselect = onReselect
         context.coordinator.updateSelection(selected, selectedID: selectedID, reduceMotion: reduceMotion, kinds: kinds,
                                             enableVectorIcons: enableVectorIcons, onVectorFallback: onVectorFallback)
     }

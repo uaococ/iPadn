@@ -109,6 +109,7 @@ struct iPadnApp: App {
                 .modifier(FairPlayAccessibilityProbe())
                 .environmentObject(store)
                 .environmentObject(store.tabs)
+                .environmentObject(store.chart)
                 .environmentObject(store.apple)
                 .environmentObject(store.downloads)
                 .environmentObject(store.signer)

@@ -347,11 +347,20 @@ final class ToolStore: ObservableObject {
     /// rebuild (issue #41).
     let tabs = TabState()
     let accountNav = AccountNavigation()
+    /// Home grossing-chart state lives here, not in the view, so
+    /// switching tabs or returning from a detail page never
+    /// reloads it (item 88).
+    let chart = GrossingChartState()
     var tabOrder: [TabID] {
         [.search, .downloads, .packages, .purchased, .accounts]
     }
     func selectTab(_ id: TabID) {
         tabs.select(id, in: tabOrder)
+    }
+    /// Re-tapping 首页 while already on it refreshes the home
+    /// grossing chart (item 88); switching to it does not.
+    func refreshGrossingChart() {
+        chart.refresh(country: settings.store.country, platform: settings.store.platform)
     }
     var tab: Int {
         get { tabs.selection }
