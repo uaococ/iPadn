@@ -280,6 +280,7 @@ struct PackagesView: View {
                                     id: "pkg.orphan." + PackageOutputPolicy.canonicalPath(url),
                                     enabled: !service.isRunning,
                                     restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
+                                    contentVerticalPadding: 6,
                                     [
                                         .delete(fills: true) { swipeDeleteUnlinkedFile(url) },
                                         RevealAction(title: "分享", systemImage: "square.and.arrow.up", tint: .blue, role: nil) {
@@ -341,6 +342,7 @@ struct PackagesView: View {
                     id: "pkg.out." + record.id.uuidString,
                     enabled: !service.isRunning && outputURL != nil,
                     restored: packageRemovals.recentlyRestoredRecordIDs.contains(record.id),
+                    contentVerticalPadding: 6,
                     actions
                 )
                 .contextMenu {

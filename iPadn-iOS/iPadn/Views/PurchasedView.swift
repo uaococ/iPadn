@@ -269,6 +269,7 @@ struct PurchasedView: View {
                                     store.noteVisibleMissingOwnedArtwork(app.id)
                                 }
                             }
+                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
                         }
                         if hasMore {
                             let currentLimit = displayLimit
@@ -304,8 +305,20 @@ struct PurchasedView: View {
                         purchasedHeader(count: visible.count)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
-                        if delistedOnly && term.isEmpty {
-                            EmptyState(title: "没有已下架的应用", message: "你获取过的应用都还在商店出售。", symbol: "checkmark.seal", actionTitle: "显示全部", action: { delistedOnly = false })
+                        if delistedOnly && term.isEmpty && store.checkingListings {
+                            // Scan still running (item 107): never claim
+                            // "none delisted" before it finishes. A
+                            // previous result list, if any, stays in
+                            // the list branch above during a rescan.
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("正在查找已下架的应用…").foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                            .accessibilityIdentifier("purchased.delisted-scanning")
+                        } else if delistedOnly && term.isEmpty {
+                            EmptyState(title: "没有已下架的应用", message: "你获取过的应用都还在商店出售。", symbol: "checkmark.seal")
                         } else if term.isEmpty {
                             EmptyState(title: "暂无已购记录", message: "同步后可在这里查找并下载你获取过的应用。", symbol: "clock.arrow.circlepath", actionTitle: "立即同步", action: { Task { await store.refreshOwned() } })
                         } else {

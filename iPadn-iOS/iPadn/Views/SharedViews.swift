@@ -117,7 +117,7 @@ struct AppRow<Accessory: View>: View {
             Spacer(minLength: 8)
             accessory()
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 }
 extension AppRow where Accessory == EmptyView {
@@ -599,7 +599,6 @@ struct RootView: View {
                         switch route {
 
                         case .unlinked(let url): UnlinkedPackageView(url: url)
-                        case .log(let id): DecryptLogView(recordID: id)
                         }
                     }
                     .onAppear { packages.notePresented(route) }

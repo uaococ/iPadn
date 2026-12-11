@@ -172,18 +172,18 @@ final class InteractionTests: XCTestCase {
         attach("version-history-large-text", app: app)
     }
 
-    func testDownloadPlatformBadgeAlignsWithFileSize() {
+    func testDownloadKeptPinAlignsWithFileSize() {
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview", "--downloads"]
         app.launch()
         let size = app.descendants(matching: .any)["download.size.preview-1"].firstMatch
-        let icon = app.descendants(matching: .any)["download.platform.IPA"].firstMatch
+        let icon = app.descendants(matching: .any)["download.kept.preview-1"].firstMatch
         XCTAssertTrue(size.waitForExistence(timeout: 10))
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
-        // The platform glyph leads the version and size line.
+        // The kept-version pin leads the version and size line (item 108).
         XCTAssertLessThan(icon.frame.maxX, size.frame.minX)
         XCTAssertEqual(icon.frame.midY, size.frame.midY, accuracy: 12)
-        attach("22-download-platform-inline", app: app)
+        attach("22-download-kept-pin-inline", app: app)
     }
 
     func testDownloadsPageHasImportButtonAndNoEditMode() {

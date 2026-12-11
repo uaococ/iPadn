@@ -336,6 +336,7 @@ struct DownloadsView: View {
                                     .revealActions(id: "download." + job.id.uuidString,
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
                                                    restored: manager.recentlyRestoredIDs.contains(job.id),
+                                                   contentVerticalPadding: 6,
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
                                     .contextMenu {
                                         if let latest = updates[job.id] {
@@ -509,22 +510,17 @@ struct DownloadTaskRow: View {
     private var displayedApp: StoreApp {
         job.displayApp(packageIcon: manager.packageIconURL(job))
     }
-    private var platformSymbol: String {
-        switch job.platformLabel {
-        case "tvOS": return "appletv"
-        case "iPad": return "ipad"
-        case "Mac": return "macbook"
-        case "iOS": return "iphone"
-        default: return "shippingbox"
-        }
-    }
-    /// Platform shown as its device glyph, like the App Store's compatibility icons.
-    private var platformIcon: some View {
-        Image(systemName: platformSymbol)
-            .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+    /// Kept-version pin leading the version line (item 108): always
+    /// shown so rows align, gray normally, green once the version
+    /// is kept. Replaces the old platform glyph and the separate
+    /// "已保留此版本" line under the card.
+    private var keptPinIcon: some View {
+        Image(systemName: "pin.fill")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(kept ? Color.green : Color.secondary)
             .frame(minWidth: 16)
-            .accessibilityLabel(job.platformLabel)
-            .accessibilityIdentifier("download.platform." + job.platformLabel)
+            .accessibilityLabel(kept ? "已保留此版本，不再提醒更新" : "未保留此版本")
+            .accessibilityIdentifier("download.kept." + job.app.id)
     }
     private var appHeading: some View {
         let displayedApp = self.displayedApp
@@ -535,7 +531,7 @@ struct DownloadTaskRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(displayedApp.name).font(.body.weight(.medium)).lineLimit(2)
                 HStack(spacing: 6) {
-                    platformIcon
+                    keptPinIcon
                     if !versionText.isEmpty || !sizeText.isEmpty {
                         // Keep file size visible when version labels are long or screens are narrow.
                         HStack(spacing: 4) {
@@ -757,11 +753,7 @@ struct DownloadTaskRow: View {
                     .transition(.opacity)
                     .accessibilityLabel("下载进度").accessibilityValue("\(Int(job.progress * 100))%")
             }
-            if job.status == .completed && kept {
-                Label("已保留此版本，不提醒更新", systemImage: "pin.fill")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .accessibilityIdentifier("download.kept." + job.app.id)
-            } else if job.status == .completed, let update {
+            if job.status == .completed, let update {
                 // Its own button: the heading above is already one.
                 Button(action: updating) {
                     Label("有新版本 \(update.version)，点按下载", systemImage: "arrow.down.circle.fill")
@@ -782,7 +774,7 @@ struct DownloadTaskRow: View {
                 .transition(.opacity)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: controlKey)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: celebrating)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: job.error)

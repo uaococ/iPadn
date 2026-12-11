@@ -2336,16 +2336,6 @@
         }
       }
     },
-    "保存脱敏日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存脱敏日志"
-          }
-        }
-      }
-    },
     "保留此版本": {
       "localizations": {
         "zh-Hans": {
@@ -2893,16 +2883,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享未验证的 IPA…"
-          }
-        }
-      }
-    },
-    "分享脱敏日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享脱敏日志"
           }
         }
       }
@@ -3884,16 +3864,6 @@
         }
       }
     },
-    "回到最新": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回到最新"
-          }
-        }
-      }
-    },
     "图书": {
       "localizations": {
         "zh-Hans": {
@@ -4224,16 +4194,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制版本号"
-          }
-        }
-      }
-    },
-    "复制脱敏日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制脱敏日志"
           }
         }
       }
@@ -5357,16 +5317,6 @@
         }
       }
     },
-    "导出脱敏日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出脱敏日志"
-          }
-        }
-      }
-    },
     "导出诊断信息": {
       "localizations": {
         "zh-Hans": {
@@ -5639,16 +5589,6 @@
         }
       }
     },
-    "已保留此版本，不提醒更新": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已保留此版本，不提醒更新"
-          }
-        }
-      }
-    },
     "已修改设备标识": {
       "localizations": {
         "zh-Hans": {
@@ -5785,16 +5725,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已复制到剪贴板"
-          }
-        }
-      }
-    },
-    "已复制脱敏日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已复制脱敏日志"
           }
         }
       }
@@ -6564,16 +6494,6 @@
         }
       }
     },
-    "当前任务没有警告或错误记录。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前任务没有警告或错误记录。"
-          }
-        }
-      }
-    },
     "当前只有蜂窝数据，下载会在连上 Wi‑Fi 后继续。": {
       "localizations": {
         "zh-Hans": {
@@ -7020,16 +6940,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "技术日志与详情": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "技术日志与详情"
           }
         }
       }
@@ -7989,16 +7899,6 @@
         }
       }
     },
-    "日志筛选": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日志筛选"
-          }
-        }
-      }
-    },
     "日期": {
       "localizations": {
         "zh-Hans": {
@@ -8061,16 +7961,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示原文"
-          }
-        }
-      }
-    },
-    "显示和导出前会脱敏账号、凭据、令牌和 Cookie。仅保留当前任务最近 400 行。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示和导出前会脱敏账号、凭据、令牌和 Cookie。仅保留当前任务最近 400 行。"
           }
         }
       }
@@ -8426,12 +8316,12 @@
         }
       }
     },
-    "未保留这次处理的完整日志。以下仅显示已有的技术详情。": {
+    "未保留此版本": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未保留这次处理的完整日志。以下仅显示已有的技术详情。"
+            "value": "未保留此版本"
           }
         }
       }
@@ -8782,16 +8672,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "校验产物"
-          }
-        }
-      }
-    },
-    "校验详情": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校验详情"
           }
         }
       }
@@ -9212,6 +9092,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在更换图标…"
+          }
+        }
+      }
+    },
+    "正在查找已下架的应用…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找已下架的应用…"
           }
         }
       }
@@ -11274,16 +11164,6 @@
         }
       }
     },
-    "警告与错误": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "警告与错误"
-          }
-        }
-      }
-    },
     "设备上已安装更新的版本，系统不允许降级覆盖。": {
       "localizations": {
         "zh-Hans": {
@@ -12398,16 +12278,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "贴纸"
-          }
-        }
-      }
-    },
-    "跟随最新日志": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跟随最新日志"
           }
         }
       }

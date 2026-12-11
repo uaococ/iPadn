@@ -761,6 +761,9 @@ private struct RevealDeleteModifier: ViewModifier {
     let separatorInset: CGFloat?
     let style: RevealActionStyle
     let restored: Bool
+    /// Card content top/bottom padding; list pages pass 6 (item 108,
+    /// B档), other pages keep the roomier default.
+    var contentVerticalPadding: CGFloat = 12
     let actions: [RevealAction]
     private var primary: RevealAction { actions[0] }
     private var title: LocalizedStringKey { primary.title }
@@ -796,8 +799,8 @@ private struct RevealDeleteModifier: ViewModifier {
             // Disabling the original control cancels an in-flight SwiftUI
             // press; hit-testing alone still submits that press on touch-up.
             .disabled(driver.blocksPress || driver.isFilling || abs(driver.offset) > 1)
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: style == .compact ? compactHeight * (60.0 / 36) : actionSize * (76.0 / 52), alignment: .leading)
+            .padding(.horizontal, 20).padding(.vertical, contentVerticalPadding)
+            .frame(maxWidth: .infinity, minHeight: style == .compact ? compactHeight * (60.0 / 36) : actionSize * ((52 + contentVerticalPadding * 2) / 52), alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground), in: cardShape(rounding: cardRounding))
             .overlay {
                 // Keep undo restoration clean like Telegram: a feather-light surface pulse with
@@ -978,12 +981,12 @@ extension View {
                 RevealCoordinator.shared.clear(immediately: true)
             }
     }
-    func revealDelete(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, title: LocalizedStringKey = "删除", fills: Bool = false, restored: Bool = false, action: @escaping () -> Void) -> some View {
-        revealActions(id: id, enabled: enabled, grouping: grouping, separatorInset: separatorInset, style: style, restored: restored, [.delete(title, fills: fills, action: action)])
+    func revealDelete(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, title: LocalizedStringKey = "删除", fills: Bool = false, restored: Bool = false, contentVerticalPadding: CGFloat = 12, action: @escaping () -> Void) -> some View {
+        revealActions(id: id, enabled: enabled, grouping: grouping, separatorInset: separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, [.delete(title, fills: fills, action: action)])
     }
     /// Swipe to reveal several buttons; the first is the primary (full swipe).
-    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, _ actions: [RevealAction]) -> some View {
-        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, actions: actions))
+    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, contentVerticalPadding: CGFloat = 12, _ actions: [RevealAction]) -> some View {
+        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, actions: actions))
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

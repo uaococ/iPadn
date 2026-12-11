@@ -29,8 +29,11 @@ struct SearchView: View {
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
 
-            // The grossing chart lives directly under the search box
-            // (item 87); it hides itself while searching.
+            // Recent searches sit directly under the search box,
+            // above the chart (item 105); favorites stay below it.
+            if !store.hasSearched && !store.searching {
+                recentSection
+            }
             GrossingChartSection()
 
             // No searching placeholder and no local "更多结果" section
@@ -56,7 +59,7 @@ struct SearchView: View {
                 }.listRowBackground(Color.clear)
             }
             if !store.hasSearched && !store.searching {
-                suggestions
+                favoritesSection
             }
         }
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
@@ -82,6 +85,7 @@ struct SearchView: View {
                 store.toggleFavorite(app); UX.feedback()
             }
         }
+        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
     }
 
     private var recentHeaderOutset: CGFloat {
@@ -94,7 +98,7 @@ struct SearchView: View {
         return (searchCardWidth - recentFooterWidth) / 2
     }
 
-    @ViewBuilder private var suggestions: some View {
+    @ViewBuilder private var recentSection: some View {
         if !store.searchHistory.isEmpty {
             // Short terms as chips that wrap, rather than one wide row each.
             Section {
@@ -147,6 +151,9 @@ struct SearchView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var favoritesSection: some View {
         if !store.favorites.isEmpty {
             Section {
                 ForEach(store.favorites) { app in
@@ -158,7 +165,7 @@ struct SearchView: View {
                     }
                         .buttonStyle(RevealRowButtonStyle())
                         .accessibilityIdentifier("favorite." + app.id)
-                        .revealDelete(id: "favorite." + app.id, title: "取消关注", fills: true) { withAnimation { store.toggleFavorite(app) } }
+                        .revealDelete(id: "favorite." + app.id, title: "取消关注", fills: true, contentVerticalPadding: 6) { withAnimation { store.toggleFavorite(app) } }
                 }
             } header: {
                 HStack {

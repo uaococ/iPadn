@@ -55,10 +55,11 @@ final class GrossingChartState: ObservableObject {
     }
 }
 
-/// The chart embedded on the home page, directly under the search
-/// box (item 87). Always the signed-in account's storefront, this
-/// device's platform and all categories, top 100; the header's
-/// segmented bar switches 畅销榜/免费榜/付费榜 (item 103). Hidden
+/// The chart embedded on the home page, under the search box
+    /// and recent searches (items 87/105). Always the signed-in
+    /// account's storefront, this device's platform and all
+    /// categories, top 100; the header's segmented bar switches
+    /// 免费榜/付费榜/畅销榜 (items 103/106), default 畅销榜. Hidden
 /// while searching so results are never covered. Loads once per app
 /// launch; re-tapping 搜索 while already on it refreshes (item 88).
 /// All rows share one section, matching the row spacing of the
@@ -104,6 +105,7 @@ struct GrossingChartSection: View {
                             store.toggleFavorite(app); UX.feedback()
                         }
                     }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
                 }
             } header: {
                 // Storefront on the left, chart switcher on the right
@@ -114,7 +116,7 @@ struct GrossingChartSection: View {
                         .textCase(nil)
                     Spacer()
                     SegmentedBar(
-                        options: [(.grossing, "畅销榜"), (.free, "免费榜"), (.paid, "付费榜")],
+                        options: [(.free, "免费榜"), (.paid, "付费榜"), (.grossing, "畅销榜")],
                         selection: chart.kind
                     ) { next in
                         chart.select(next, country: country, platform: platform)
