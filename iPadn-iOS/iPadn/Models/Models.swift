@@ -742,7 +742,22 @@ enum VersionOrder {
         return false
     }
     private static func parts(_ version: String) -> [Int] {
-        let trimmed = version.trimmingCharacters(in: .whitespaces)
+        // Item 121: a leading "v"/"V" (and surrounding quotes,
+        // punctuation or whitespace) is not part of the version:
+        // "v3.20.2" compares as 3.20.2 on both sides.
+        var trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        let junk = CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "\"'‘’“”.,;:!?()[]{}<>"))
+        while let first = trimmed.unicodeScalars.first, junk.contains(first) {
+            trimmed.removeFirst()
+        }
+        while let last = trimmed.unicodeScalars.last, junk.contains(last) {
+            trimmed.removeLast()
+        }
+        if trimmed.first == "v" || trimmed.first == "V" {
+            trimmed.removeFirst()
+            trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard !trimmed.isEmpty else { return [] }
         var result: [Int] = []
         for part in trimmed.split(separator: ".", omittingEmptySubsequences: false) {

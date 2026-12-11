@@ -162,8 +162,14 @@ struct StoreDownloadActionButton: View {
         // retry, installing). Version rows keep item-117 behaviour.
         let jobActive = job != nil && job?.status != .completed
         let installedState: ToolStore.InstalledButtonState? = {
+            // Item 121: only an auto-install of THIS job takes over
+            // the capsule. The previous `autoInstalling?.id != job?.id`
+            // was false when both were nil, so with no download record
+            // the installed judgment never ran at all.
+            let autoInstallingThisJob = downloads.autoInstalling != nil
+                && downloads.autoInstalling?.id == job?.id
             guard showsInstalledState, !preparing,
-                  downloads.autoInstalling?.id != job?.id else { return nil }
+                  !autoInstallingThisJob else { return nil }
             if isVersionRow {
                 guard job == nil || job?.status == .completed else { return nil }
                 return versionRowInstalledState(job: job)

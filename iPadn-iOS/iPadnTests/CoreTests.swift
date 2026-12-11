@@ -1959,97 +1959,59 @@ final class CoreTests: XCTestCase {
     }
 
     func testInstalledButtonStateMatching() throws {
-        // Item 114: matching by bundle ID (case-insensitive) and by
-        // store item ID (purchased rows carry no bundle ID), never
-        // depending on the app having been downloaded here.
+        // Item 121: bundle ID only, in Tina's order — bundle ID
+        // match, then version compare, then downloaded check.
         var chat = NativeInstaller.InstalledApp(installed: true)
         chat.bundleID = "com.openai.chat"; chat.version = "1.0"; chat.storeItemID = "6448311069"
         var picsew = NativeInstaller.InstalledApp(installed: true)
         picsew.bundleID = "com.example.Picsew"; picsew.version = "2.0"; picsew.storeItemID = "123"
         let byBundle = ["com.openai.chat": chat, "com.example.picsew": picsew]
-        let byItem = ["6448311069": chat, "123": picsew]
-        XCTAssertEqual(ToolStore.installedApp(bundleID: "Com.OpenAI.Chat", storeItemID: "",
-                                              byBundleID: byBundle, byStoreItemID: byItem)?.version, "1.0")
-        XCTAssertEqual(ToolStore.installedApp(bundleID: "", storeItemID: "123",
-                                              byBundleID: byBundle, byStoreItemID: byItem)?.version, "2.0")
-        XCTAssertNil(ToolStore.installedApp(bundleID: "com.example.none", storeItemID: "999",
-                                            byBundleID: byBundle, byStoreItemID: byItem))
-        // The Rust list reply as it actually arrives (item 116):
-        // snake_case keys, nulls for missing metadata on a
-        // sideloaded copy.
+        XCTAssertEqual(ToolStore.installedApp(bundleID: "Com.OpenAI.Chat",
+                                              byBundleID: byBundle)?.version, "1.0")
+        // Stray quotes / trailing punctuation / whitespace on either
+        // side never break the bundle ID match.
+        XCTAssertEqual(ToolStore.installedApp(bundleID: " \"com.openai.chat.\" ",
+                                              byBundleID: byBundle)?.version, "1.0")
+        XCTAssertEqual(ToolStore.installedKey("'com.example.Picsew,'"), "com.example.picsew")
+        // No store-ID / name matching: empty or wrong bundle ID
+        // never matches, whatever the store ID or name.
+        XCTAssertNil(ToolStore.installedApp(bundleID: "", byBundleID: byBundle))
+        XCTAssertNil(ToolStore.installedApp(bundleID: "com.example.none", byBundleID: byBundle))
+        // The Rust list reply as it actually arrives: snake_case
+        // keys, nulls for missing metadata.
         let payload = Data(#"{"ok":true,"apps":[{"installed":true,"bundle_id":"com.openai.chat.ABCDE12345","name":"ChatGPT","version":"0.9","build":"1","signer":null,"placeholder":false,"store_item_id":null,"store_version_id":null,"has_purchase_record":false,"manifest_install":false}]}"#.utf8)
         let decoded = try NativeInstaller.listResult(from: payload)
         XCTAssertEqual(decoded.count, 1)
         XCTAssertEqual(decoded.first?.bundleID, "com.openai.chat.ABCDE12345")
         XCTAssertNil(decoded.first?.storeItemID)
         let jobID = UUID()
-        // Installed, never downloaded here, store not newer -> 已安装.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
-                                                      storeVersion: "1.0",
+        // Matched, store not newer -> 已安装, downloaded or not.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "v3.20.1",
                                                       downloadedVersion: nil, downloadedJobID: nil), .installed)
-        // Installed older, store newer, never downloaded -> 更新
-        // (item 117: tapping downloads the newer version).
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
-                                                      storeVersion: "1.1",
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.2", isInstalled: true,
+                                                      storeVersion: "3.20.2",
+                                                      downloadedVersion: "3.20.1", downloadedJobID: jobID), .installed)
+        // Matched, store newer (v prefix stripped) -> 更新; with a
+        // newer package downloaded it installs that package.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "v3.20.2",
                                                       downloadedVersion: nil, downloadedJobID: nil), .update(jobID: nil))
-        // Sideloaded copy (item 116): bundle ID rewritten with a
-        // suffix, no purchase record — prefix and name fallbacks.
-        var sideloaded = NativeInstaller.InstalledApp(installed: true)
-        sideloaded.bundleID = "com.openai.chat.ABCDE12345"; sideloaded.version = "0.9"; sideloaded.name = "ChatGPT"
-        let prefixIndex = ToolStore.unambiguousIndex([sideloaded]) { app in
-            let key = ToolStore.installedKey(app.bundleID)
-            guard let dot = key.lastIndex(of: ".") else { return "" }
-            return String(key[..<dot])
-        }
-        let nameIndex = ToolStore.unambiguousIndex([sideloaded]) { ToolStore.installedKey($0.name) }
-        XCTAssertEqual(ToolStore.installedApp(bundleID: "com.openai.chat", storeItemID: "6448311069",
-                                              name: "ChatGPT", byBundleID: [:], byStoreItemID: [:],
-                                              byBundlePrefix: prefixIndex, byName: nameIndex)?.version, "0.9")
-        XCTAssertEqual(ToolStore.installedApp(bundleID: "", storeItemID: "",
-                                              name: "chatgpt", byBundleID: [:], byStoreItemID: [:],
-                                              byBundlePrefix: [:], byName: nameIndex)?.version, "0.9")
-        // Ambiguous names never match.
-        var clone = NativeInstaller.InstalledApp(installed: true)
-        clone.bundleID = "com.example.clone"; clone.name = "ChatGPT"
-        XCTAssertTrue(ToolStore.unambiguousIndex([sideloaded, clone]) {
-            ToolStore.installedKey($0.name)
-        }.isEmpty)
-        // Installed older, newer package downloaded -> 更新.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
-                                                      downloadedVersion: "1.1", downloadedJobID: jobID), .update(jobID: jobID))
-        // Installed same/newer, package downloaded -> 已安装.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.1", isInstalled: true,
-                                                      downloadedVersion: "1.1", downloadedJobID: jobID), .installed)
-        // Not installed, not downloaded -> 获取; downloaded -> 安装.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
-                                                      downloadedVersion: nil, downloadedJobID: nil), .get)
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "V3.20.2",
+                                                      downloadedVersion: "v3.20.2", downloadedJobID: jobID), .update(jobID: jobID))
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "3.20.2",
+                                                      downloadedVersion: "3.20.0", downloadedJobID: jobID), .update(jobID: nil))
+        // Not matched -> downloaded 安装, otherwise 获取.
         XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
                                                       downloadedVersion: "1.1", downloadedJobID: jobID), .install(jobID: jobID))
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
+                                                      downloadedVersion: nil, downloadedJobID: nil), .get)
         // Empty result never overwrites a non-empty list (item 120).
         XCTAssertFalse(ToolStore.shouldApplyInstalledResult(newCount: 0, currentCount: 42))
         XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 0, currentCount: 0))
         XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 0))
-        XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 41))
-        // Installed-first (item 120): an old-version download never
-        // masks the installed state. Detail primary with the latest
-        // externalVersionID set and only an old job downloaded, the
-        // installed copy already latest -> 已安装, not 下载.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.2", isInstalled: true,
-                                                      storeVersion: "3.20.2",
-                                                      downloadedVersion: "3.20.1", downloadedJobID: jobID), .installed)
-        // No download at all, installed older than the store -> 更新.
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
-                                                      storeVersion: "3.20.2",
-                                                      downloadedVersion: nil, downloadedJobID: nil), .update(jobID: nil))
-        // Old package downloaded, installed older, store newer ->
-        // 更新 that downloads the newer version (old package is not
-        // installed over the installed copy).
-        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
-                                                      storeVersion: "3.20.2",
-                                                      downloadedVersion: "3.20.0", downloadedJobID: jobID), .update(jobID: nil))
-        // Long store name shortens to the device display name.
-        XCTAssertEqual(ToolStore.shortInstalledName("Picsew - 滚动截图 & 长图拼接"), "Picsew")
-        XCTAssertEqual(ToolStore.shortInstalledName("ChatGPT"), "ChatGPT")
     }
 
     func testVersionOrderComparesDottedParts() {
@@ -2060,6 +2022,9 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(VersionOrder.isNewer("3.0b2", than: "2.9"))
         XCTAssertFalse(VersionOrder.isNewer("", than: "1.0"))
         XCTAssertFalse(VersionOrder.isNewer("beta", than: "1.0"))
+        XCTAssertTrue(VersionOrder.isNewer("v3.20.2", than: "3.20.1"))
+        XCTAssertTrue(VersionOrder.isNewer("3.20.2", than: "V3.20.1"))
+        XCTAssertFalse(VersionOrder.isNewer("v3.20.1", than: "3.20.1"))
     }
 
     func testDownloadsKnowWhereTheirUpdatesComeFrom() {

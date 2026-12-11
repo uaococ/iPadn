@@ -514,15 +514,6 @@ final class ToolStore: ObservableObject {
     /// channel (item 109). Cached on disk with its timestamp; a failed
     /// query (VPN off, no pairing file) silently keeps the cache.
     @Published private(set) var installedAppsByBundleID: [String: NativeInstaller.InstalledApp] = [:]
-    @Published private(set) var installedAppsByStoreItemID: [String: NativeInstaller.InstalledApp] = [:]
-    /// Fallbacks for copies whose bundle ID was rewritten when they
-    /// were sideloaded (SideStore/AltStore append a team suffix and
-    /// the purchase record is gone, so neither the bundle ID nor the
-    /// store item ID matches the store listing — item 116). Keyed by
-    /// the bundle ID with its last component dropped, and by the
-    /// display name; each only when unambiguous.
-    @Published private(set) var installedAppsByBundlePrefix: [String: NativeInstaller.InstalledApp] = [:]
-    @Published private(set) var installedAppsByName: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsUpdatedAt: Date?
     private var installedRefreshTask: Task<Void, Never>?
     private var installedRefreshToken: UUID?
@@ -650,11 +641,22 @@ final class ToolStore: ObservableObject {
         newCount > 0 || currentCount == 0
     }
 
-    /// Bundle IDs compare case-insensitively and trimmed: the store
-    /// listing, purchase history and the device inventory do not
-    /// always spell them identically (item 114).
+    /// Bundle ID comparison key (item 121): case-insensitive, with
+    /// surrounding whitespace, quotes and punctuation stripped from
+    /// both ends, so a stray trailing period or quote in either the
+    /// listing or the device inventory never breaks the match.
+    /// Interior dots are part of the bundle ID and stay.
     nonisolated static func installedKey(_ value: String?) -> String {
-        (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var key = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let junk = CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "\"'‘’“”.,;:!?()[]{}<>"))
+        while let first = key.unicodeScalars.first, junk.contains(first) {
+            key.removeFirst()
+        }
+        while let last = key.unicodeScalars.last, junk.contains(last) {
+            key.removeLast()
+        }
+        return key.lowercased()
     }
 
     private func indexInstalledApps(_ apps: [NativeInstaller.InstalledApp]) {
@@ -665,121 +667,24 @@ final class ToolStore: ObservableObject {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        installedAppsByStoreItemID = Dictionary(
-            apps.compactMap { app in
-                let key = Self.installedKey(app.storeItemID)
-                return key.isEmpty ? nil : (key, app)
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-        installedAppsByBundlePrefix = Self.unambiguousIndex(apps) { app in
-            let key = Self.installedKey(app.bundleID)
-            guard let dot = key.lastIndex(of: ".") else { return "" }
-            return String(key[..<dot])
-        }
-        installedAppsByName = Self.unambiguousIndex(apps) { Self.installedKey($0.name) }
     }
 
-    /// Index by a derived key, dropping keys two different installed
-    /// apps share so a fallback never guesses between copies.
-    nonisolated static func unambiguousIndex(
-        _ apps: [NativeInstaller.InstalledApp],
-        key: (NativeInstaller.InstalledApp) -> String
-    ) -> [String: NativeInstaller.InstalledApp] {
-        var index: [String: NativeInstaller.InstalledApp] = [:]
-        var ambiguous = Set<String>()
-        for app in apps {
-            let k = key(app)
-            guard !k.isEmpty, !ambiguous.contains(k) else { continue }
-            if let existing = index[k], existing.bundleID != app.bundleID {
-                index[k] = nil
-                ambiguous.insert(k)
-            } else {
-                index[k] = app
-            }
-        }
-        return index
-    }
-
-    /// The installed copy of a store app, matched by bundle ID and
-    /// by store item ID, whichever the row carries. Chart and search
-    /// rows carry both; purchased rows often carry only the item ID
-    /// (purchase history has no bundle ID). Matching never depends
-    /// on the app having been downloaded here (item 114).
+    /// Step 1 of the button judgment (item 121): the installed copy
+    /// of a store app, matched by bundle ID only — row bundleID
+    /// against the device inventory, both cleaned by installedKey.
+    /// No store-ID, prefix, name or download-record matching.
+    /// Purchased rows with an empty bundle ID cannot match here and
+    /// fall through to the downloaded check.
     func installedApp(for app: StoreApp) -> NativeInstaller.InstalledApp? {
-        if let found = matchInstalled(bundleID: app.bundleID, storeItemID: app.id, name: app.name) {
-            return found
-        }
-        // Purchased rows can carry no bundle ID and a long store name
-        // ("Picsew - 滚动截图 & 长图拼接") while the device inventory
-        // holds the short display name (item 120): try the short name,
-        // then keys enriched from download records and the local
-        // catalog for the same store item.
-        for candidate in enrichedListings(for: app) {
-            if let found = matchInstalled(bundleID: candidate.bundleID,
-                                          storeItemID: candidate.id, name: candidate.name) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    private func matchInstalled(bundleID: String, storeItemID: String,
-                                name: String) -> NativeInstaller.InstalledApp? {
-        if let found = Self.installedApp(bundleID: bundleID, storeItemID: storeItemID, name: name,
-                                         byBundleID: installedAppsByBundleID,
-                                         byStoreItemID: installedAppsByStoreItemID,
-                                         byBundlePrefix: installedAppsByBundlePrefix,
-                                         byName: installedAppsByName) {
-            return found
-        }
-        let short = Self.shortInstalledName(name)
-        guard short != name else { return nil }
-        return installedAppsByName[Self.installedKey(short)]
-    }
-
-    /// Same store item as known from download records and the local
-    /// catalog, whose listings carry the bundle ID and short name a
-    /// purchased row may lack (item 120).
-    private func enrichedListings(for app: StoreApp) -> [StoreApp] {
-        var listings = downloads.jobs.map(\.app).filter { $0.id == app.id }
-        if let catalogued = appCatalog.values.lazy.flatMap({ $0 }).first(where: { $0.id == app.id }) {
-            listings.append(catalogued)
-        }
-        return listings
-    }
-
-    /// "Picsew - 滚动截图 & 长图拼接" -> "Picsew": the store long name
-    /// up to its first separator, matching the device display name.
-    nonisolated static func shortInstalledName(_ name: String) -> String {
-        for separator in [" - ", " – ", " — ", " | ", ": ", "："] {
-            if let range = name.range(of: separator) {
-                let head = name[..<range.lowerBound]
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !head.isEmpty { return head }
-            }
-        }
-        return name
+        Self.installedApp(bundleID: app.bundleID, byBundleID: installedAppsByBundleID)
     }
 
     nonisolated static func installedApp(
-        bundleID: String, storeItemID: String, name: String = "",
-        byBundleID: [String: NativeInstaller.InstalledApp],
-        byStoreItemID: [String: NativeInstaller.InstalledApp],
-        byBundlePrefix: [String: NativeInstaller.InstalledApp] = [:],
-        byName: [String: NativeInstaller.InstalledApp] = [:]
+        bundleID: String,
+        byBundleID: [String: NativeInstaller.InstalledApp]
     ) -> NativeInstaller.InstalledApp? {
-        let bundleKey = installedKey(bundleID)
-        if !bundleKey.isEmpty, let found = byBundleID[bundleKey] { return found }
-        let itemKey = installedKey(storeItemID)
-        if !itemKey.isEmpty, let found = byStoreItemID[itemKey] { return found }
-        // Sideloaded copies: bundle ID rewritten with a suffix and no
-        // purchase record, so only the prefix or the name still
-        // matches the store listing (item 116).
-        if !bundleKey.isEmpty, let found = byBundlePrefix[bundleKey] { return found }
-        let nameKey = installedKey(name)
-        if !nameKey.isEmpty, let found = byName[nameKey] { return found }
-        return nil
+        let key = installedKey(bundleID)
+        return key.isEmpty ? nil : byBundleID[key]
     }
 
     /// Re-query when a list page appears and the last successful
@@ -797,7 +702,8 @@ final class ToolStore: ObservableObject {
                 job.status == .completed && job.canInstallOnCurrentDevice
                     && jobMatchesPlatform(job, platform: platform)
                     && (job.app.id == app.id
-                        || (!app.bundleID.isEmpty && job.app.bundleID == app.bundleID))
+                        || (!Self.installedKey(app.bundleID).isEmpty
+                        && Self.installedKey(job.app.bundleID) == Self.installedKey(app.bundleID)))
             }
             .max { lhs, rhs in
                 if VersionOrder.isNewer(lhs.storeVersion, than: rhs.storeVersion) { return false }
@@ -823,17 +729,14 @@ final class ToolStore: ObservableObject {
     }
 
     func installedButtonState(for app: StoreApp, platform: AppPlatform) -> InstalledButtonState {
-        let downloaded = newestCompletedJob(for: app, platform: platform)
+        // Item 121 order: bundle ID match, then version compare,
+        // then whether this version is downloaded.
         let installed = installedApp(for: app)
-        // Purchased rows may carry no store version (item 120): take
-        // it from the catalogued listing so 更新 still compares.
-        let storeVersion = app.version.isEmpty
-            ? enrichedListings(for: app).first(where: { !$0.version.isEmpty })?.version
-            : app.version
+        let downloaded = newestCompletedJob(for: app, platform: platform)
         return Self.installedButtonState(
             installedVersion: installed?.version,
             isInstalled: installed != nil,
-            storeVersion: storeVersion,
+            storeVersion: app.version,
             downloadedVersion: downloaded?.storeVersion,
             downloadedJobID: downloaded?.id)
     }
@@ -843,20 +746,23 @@ final class ToolStore: ObservableObject {
         storeVersion: String? = nil,
         downloadedVersion: String?, downloadedJobID: UUID?
     ) -> InstalledButtonState {
-        guard isInstalled else {
-            return downloadedJobID.map { .install(jobID: $0) } ?? .get
-        }
-        if let downloadedVersion, let downloadedJobID,
-           VersionOrder.isNewer(downloadedVersion, than: installedVersion ?? "") {
-            return .update(jobID: downloadedJobID)
-        }
-        // Installed older than the store's latest -> 更新 even when
-        // nothing was downloaded here yet (item 117).
-        if let storeVersion, !storeVersion.isEmpty,
-           VersionOrder.isNewer(storeVersion, than: installedVersion ?? "") {
+        // Step 2: matched installed -> compare versions. Store
+        // latest newer than installed -> 更新; otherwise 已安装.
+        // The downloaded package only decides the tap action: if a
+        // package newer than the installed copy is already here,
+        // tapping installs it; otherwise tapping downloads.
+        if isInstalled {
+            guard let storeVersion, !storeVersion.isEmpty,
+                  VersionOrder.isNewer(storeVersion, than: installedVersion ?? "")
+            else { return .installed }
+            if let downloadedVersion, let downloadedJobID,
+               VersionOrder.isNewer(downloadedVersion, than: installedVersion ?? "") {
+                return .update(jobID: downloadedJobID)
+            }
             return .update(jobID: nil)
         }
-        return .installed
+        // Step 3: not installed -> downloaded shows 安装, else 获取.
+        return downloadedJobID.map { .install(jobID: $0) } ?? .get
     }
 
     /// Download-page row state for one finished package.
