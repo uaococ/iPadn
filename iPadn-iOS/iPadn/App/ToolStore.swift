@@ -515,6 +515,14 @@ final class ToolStore: ObservableObject {
     /// query (VPN off, no pairing file) silently keeps the cache.
     @Published private(set) var installedAppsByBundleID: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsByStoreItemID: [String: NativeInstaller.InstalledApp] = [:]
+    /// Fallbacks for copies whose bundle ID was rewritten when they
+    /// were sideloaded (SideStore/AltStore append a team suffix and
+    /// the purchase record is gone, so neither the bundle ID nor the
+    /// store item ID matches the store listing — item 116). Keyed by
+    /// the bundle ID with its last component dropped, and by the
+    /// display name; each only when unambiguous.
+    @Published private(set) var installedAppsByBundlePrefix: [String: NativeInstaller.InstalledApp] = [:]
+    @Published private(set) var installedAppsByName: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsUpdatedAt: Date?
     private var installedRefreshTask: Task<Void, Never>?
     private var installedRefreshToken: UUID?
@@ -654,6 +662,33 @@ final class ToolStore: ObservableObject {
             },
             uniquingKeysWith: { first, _ in first }
         )
+        installedAppsByBundlePrefix = Self.unambiguousIndex(apps) { app in
+            let key = Self.installedKey(app.bundleID)
+            guard let dot = key.lastIndex(of: ".") else { return "" }
+            return String(key[..<dot])
+        }
+        installedAppsByName = Self.unambiguousIndex(apps) { Self.installedKey($0.name) }
+    }
+
+    /// Index by a derived key, dropping keys two different installed
+    /// apps share so a fallback never guesses between copies.
+    nonisolated static func unambiguousIndex(
+        _ apps: [NativeInstaller.InstalledApp],
+        key: (NativeInstaller.InstalledApp) -> String
+    ) -> [String: NativeInstaller.InstalledApp] {
+        var index: [String: NativeInstaller.InstalledApp] = [:]
+        var ambiguous = Set<String>()
+        for app in apps {
+            let k = key(app)
+            guard !k.isEmpty, !ambiguous.contains(k) else { continue }
+            if let existing = index[k], existing.bundleID != app.bundleID {
+                index[k] = nil
+                ambiguous.insert(k)
+            } else {
+                index[k] = app
+            }
+        }
+        return index
     }
 
     /// The installed copy of a store app, matched by bundle ID and
@@ -662,20 +697,30 @@ final class ToolStore: ObservableObject {
     /// (purchase history has no bundle ID). Matching never depends
     /// on the app having been downloaded here (item 114).
     func installedApp(for app: StoreApp) -> NativeInstaller.InstalledApp? {
-        Self.installedApp(bundleID: app.bundleID, storeItemID: app.id,
+        Self.installedApp(bundleID: app.bundleID, storeItemID: app.id, name: app.name,
                           byBundleID: installedAppsByBundleID,
-                          byStoreItemID: installedAppsByStoreItemID)
+                          byStoreItemID: installedAppsByStoreItemID,
+                          byBundlePrefix: installedAppsByBundlePrefix,
+                          byName: installedAppsByName)
     }
 
     nonisolated static func installedApp(
-        bundleID: String, storeItemID: String,
+        bundleID: String, storeItemID: String, name: String = "",
         byBundleID: [String: NativeInstaller.InstalledApp],
-        byStoreItemID: [String: NativeInstaller.InstalledApp]
+        byStoreItemID: [String: NativeInstaller.InstalledApp],
+        byBundlePrefix: [String: NativeInstaller.InstalledApp] = [:],
+        byName: [String: NativeInstaller.InstalledApp] = [:]
     ) -> NativeInstaller.InstalledApp? {
         let bundleKey = installedKey(bundleID)
         if !bundleKey.isEmpty, let found = byBundleID[bundleKey] { return found }
         let itemKey = installedKey(storeItemID)
         if !itemKey.isEmpty, let found = byStoreItemID[itemKey] { return found }
+        // Sideloaded copies: bundle ID rewritten with a suffix and no
+        // purchase record, so only the prefix or the name still
+        // matches the store listing (item 116).
+        if !bundleKey.isEmpty, let found = byBundlePrefix[bundleKey] { return found }
+        let nameKey = installedKey(name)
+        if !nameKey.isEmpty, let found = byName[nameKey] { return found }
         return nil
     }
 
@@ -712,21 +757,27 @@ final class ToolStore: ObservableObject {
     enum InstalledButtonState: Equatable {
         case get
         case install(jobID: UUID)
-        case update(jobID: UUID)
+        /// A newer version exists. With a job ID the newer package is
+        /// already downloaded and installs directly; without one,
+        /// tapping downloads the store's newer version first.
+        case update(jobID: UUID?)
         case installed
     }
 
     func installedButtonState(for app: StoreApp, platform: AppPlatform) -> InstalledButtonState {
         let downloaded = newestCompletedJob(for: app, platform: platform)
+        let installed = installedApp(for: app)
         return Self.installedButtonState(
-            installedVersion: installedApp(for: app)?.version,
-            isInstalled: installedApp(for: app) != nil,
+            installedVersion: installed?.version,
+            isInstalled: installed != nil,
+            storeVersion: app.version,
             downloadedVersion: downloaded?.storeVersion,
             downloadedJobID: downloaded?.id)
     }
 
     nonisolated static func installedButtonState(
         installedVersion: String?, isInstalled: Bool,
+        storeVersion: String? = nil,
         downloadedVersion: String?, downloadedJobID: UUID?
     ) -> InstalledButtonState {
         guard isInstalled else {
@@ -735,6 +786,12 @@ final class ToolStore: ObservableObject {
         if let downloadedVersion, let downloadedJobID,
            VersionOrder.isNewer(downloadedVersion, than: installedVersion ?? "") {
             return .update(jobID: downloadedJobID)
+        }
+        // Installed older than the store's latest -> 更新 even when
+        // nothing was downloaded here yet (item 117).
+        if let storeVersion, !storeVersion.isEmpty,
+           VersionOrder.isNewer(storeVersion, than: installedVersion ?? "") {
+            return .update(jobID: nil)
         }
         return .installed
     }

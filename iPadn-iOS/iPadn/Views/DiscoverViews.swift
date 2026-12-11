@@ -96,13 +96,13 @@ struct GrossingChartSection: View {
                 } else if chart.apps.isEmpty {
                     Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary)
                 }
-                ForEach(Array(chart.apps.enumerated()), id: \.element.id) { index, app in
+                ForEach(chart.apps) { app in
                     // Separated cards like downloads/decrypt (item 111),
-                    // with the four-state button (item 109). The rank
-                    // leads the category line, so the name keeps the
-                    // full width.
+                    // with the four-state button (item 109). Same row
+                    // as search results: name, version · size, no
+                    // rank number and no category (item 118).
                     Button { viewingApp = app } label: {
-                        AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                        AppRow(app: app) {
                             StoreDownloadActionButton(app: app, showsInstalledState: true,
                                                       insideNavigationLink: true)
                         }

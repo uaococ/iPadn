@@ -1958,7 +1958,7 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(AppleLoginResponse.phoneNumberStorefront("12345"))
     }
 
-    func testInstalledButtonStateMatching() {
+    func testInstalledButtonStateMatching() throws {
         // Item 114: matching by bundle ID (case-insensitive) and by
         // store item ID (purchased rows carry no bundle ID), never
         // depending on the app having been downloaded here.
@@ -1974,10 +1974,46 @@ final class CoreTests: XCTestCase {
                                               byBundleID: byBundle, byStoreItemID: byItem)?.version, "2.0")
         XCTAssertNil(ToolStore.installedApp(bundleID: "com.example.none", storeItemID: "999",
                                             byBundleID: byBundle, byStoreItemID: byItem))
+        // The Rust list reply as it actually arrives (item 116):
+        // snake_case keys, nulls for missing metadata on a
+        // sideloaded copy.
+        let payload = Data(#"{"ok":true,"apps":[{"installed":true,"bundle_id":"com.openai.chat.ABCDE12345","name":"ChatGPT","version":"0.9","build":"1","signer":null,"placeholder":false,"store_item_id":null,"store_version_id":null,"has_purchase_record":false,"manifest_install":false}]}"#.utf8)
+        let decoded = try NativeInstaller.listResult(from: payload)
+        XCTAssertEqual(decoded.count, 1)
+        XCTAssertEqual(decoded.first?.bundleID, "com.openai.chat.ABCDE12345")
+        XCTAssertNil(decoded.first?.storeItemID)
         let jobID = UUID()
-        // Installed, never downloaded here -> 已安装.
+        // Installed, never downloaded here, store not newer -> 已安装.
         XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
+                                                      storeVersion: "1.0",
                                                       downloadedVersion: nil, downloadedJobID: nil), .installed)
+        // Installed older, store newer, never downloaded -> 更新
+        // (item 117: tapping downloads the newer version).
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
+                                                      storeVersion: "1.1",
+                                                      downloadedVersion: nil, downloadedJobID: nil), .update(jobID: nil))
+        // Sideloaded copy (item 116): bundle ID rewritten with a
+        // suffix, no purchase record — prefix and name fallbacks.
+        var sideloaded = NativeInstaller.InstalledApp(installed: true)
+        sideloaded.bundleID = "com.openai.chat.ABCDE12345"; sideloaded.version = "0.9"; sideloaded.name = "ChatGPT"
+        let prefixIndex = ToolStore.unambiguousIndex([sideloaded]) { app in
+            let key = ToolStore.installedKey(app.bundleID)
+            guard let dot = key.lastIndex(of: ".") else { return "" }
+            return String(key[..<dot])
+        }
+        let nameIndex = ToolStore.unambiguousIndex([sideloaded]) { ToolStore.installedKey($0.name) }
+        XCTAssertEqual(ToolStore.installedApp(bundleID: "com.openai.chat", storeItemID: "6448311069",
+                                              name: "ChatGPT", byBundleID: [:], byStoreItemID: [:],
+                                              byBundlePrefix: prefixIndex, byName: nameIndex)?.version, "0.9")
+        XCTAssertEqual(ToolStore.installedApp(bundleID: "", storeItemID: "",
+                                              name: "chatgpt", byBundleID: [:], byStoreItemID: [:],
+                                              byBundlePrefix: [:], byName: nameIndex)?.version, "0.9")
+        // Ambiguous names never match.
+        var clone = NativeInstaller.InstalledApp(installed: true)
+        clone.bundleID = "com.example.clone"; clone.name = "ChatGPT"
+        XCTAssertTrue(ToolStore.unambiguousIndex([sideloaded, clone]) {
+            ToolStore.installedKey($0.name)
+        }.isEmpty)
         // Installed older, newer package downloaded -> 更新.
         XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
                                                       downloadedVersion: "1.1", downloadedJobID: jobID), .update(jobID: jobID))

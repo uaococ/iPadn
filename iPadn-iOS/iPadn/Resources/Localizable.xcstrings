@@ -8896,6 +8896,16 @@
         }
       }
     },
+    "正在搜索": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索"
+          }
+        }
+      }
+    },
     "正在刷新": {
       "localizations": {
         "zh-Hans": {

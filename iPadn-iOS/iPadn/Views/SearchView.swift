@@ -37,9 +37,20 @@ struct SearchView: View {
             }
             GrossingChartSection()
 
-            // No searching placeholder and no local "更多结果" section
-            // (item 93): only the final results show, so nothing
-            // flashes in and out while the search runs.
+            // While a search runs with nothing to show yet, a
+            // centred spinner + 正在搜索 instead of a blank page
+            // (item 119). No local "更多结果" section (item 93).
+            if store.searching && store.results.isEmpty {
+                Section {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在搜索").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 420)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
             if let error = store.searchError {
                 Section { InlineIssue(message: error) { store.search(store.lastSearchTerm) } }
             }
@@ -91,7 +102,7 @@ struct SearchView: View {
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
         // Separated card + four-state button (items 109/111).
         return Button { viewingResult = app } label: {
-            AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
+            AppRow(app: app, subtitle: note) {
                 StoreDownloadActionButton(app: app, showsInstalledState: true,
                                           insideNavigationLink: true)
             }

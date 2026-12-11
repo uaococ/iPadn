@@ -99,9 +99,9 @@ struct AppRow<Accessory: View>: View {
             AppIcon(url: app.iconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name.isEmpty ? app.bundleID : app.name).font(.body.weight(.medium)).lineLimit(2)
-                // The category gets its own line so a long name in another
-                // language doesn't push the version out of view.
-                let detail = subtitle ?? app.displayCategory
+                // No category line (item 118): rows read name, then
+                // version · size, unless a caller passes a subtitle.
+                let detail = subtitle ?? ""
                 if !detail.isEmpty {
                     // Scrolls once in place when the row is too narrow, like download cards.
                     MarqueeText(text: detail).foregroundStyle(.secondary)
@@ -178,14 +178,16 @@ struct StoreDownloadActionButton: View {
         // 安装/更新 install the already-downloaded package directly;
         // 已安装 is disabled and never reaches here.
         switch installedState {
-        case .install(let jobID), .update(let jobID):
+        case .install(let jobID), .update(let jobID?):
             if let job = downloads.jobs.first(where: { $0.id == jobID }) {
                 store.installingJob = job
                 return
             }
         case .installed:
             return
-        case .get, nil:
+        case .get, .update(nil), nil:
+            // 更新 without a downloaded package downloads the
+            // store's newer version (item 117).
             break
         }
         store.triggerAppStoreAction(
