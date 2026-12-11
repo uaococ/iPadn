@@ -524,6 +524,11 @@ final class ToolStore: ObservableObject {
     @Published private(set) var installedAppsByBundlePrefix: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsByName: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsUpdatedAt: Date?
+    /// Diagnostic (item 120): outcome of the most recent installed-list
+    /// query attempt, shown in 安装设置 so a silent failure is visible.
+    @Published private(set) var installedQueryOutcome: String?
+    @Published private(set) var installedQueryOutcomeAt: Date?
+    var installedAppsCount: Int { installedAppsByBundleID.count }
     private var installedRefreshTask: Task<Void, Never>?
     private var installedRefreshToken: UUID?
     private var prepareTasks: [DownloadTargetKey: Task<Void, Never>] = [:]
@@ -620,24 +625,62 @@ final class ToolStore: ObservableObject {
             await existing.value
             if installedRefreshTask == nil { break }
         }
-        guard !LocalResources.isPreview, NativeInstaller.listingIsAvailable,
-              NativeInstaller.isSystemVersionSupported, NativeInstaller.hasPairingFile else { return }
+        guard !LocalResources.isPreview else { return }
+        guard NativeInstaller.listingIsAvailable else {
+            recordInstalledQueryOutcome("未查询：列表功能不可用"); return
+        }
+        guard NativeInstaller.isSystemVersionSupported else {
+            recordInstalledQueryOutcome("未查询：系统版本不支持"); return
+        }
+        guard NativeInstaller.hasPairingFile else {
+            recordInstalledQueryOutcome("未查询：没有配对文件"); return
+        }
         let token = UUID()
         installedRefreshToken = token
         let task = Task { @MainActor [weak self] in
             defer {
                 if self?.installedRefreshToken == token { self?.installedRefreshTask = nil }
             }
-            guard let apps = try? await NativeInstaller.installedApps() else { return }
+            let apps: [NativeInstaller.InstalledApp]
+            do {
+                apps = try await NativeInstaller.installedApps()
+            } catch {
+                guard let self else { return }
+                if let failure = error as? NativeInstaller.Failure {
+                    recordInstalledQueryOutcome("查询失败（\(failure.stage)）：\(failure.detail)")
+                } else {
+                    recordInstalledQueryOutcome("查询失败：\(error.localizedDescription)")
+                }
+                return
+            }
             guard let self else { return }
             let installed = apps.filter { $0.installed && $0.placeholder != true }
+            // An empty result over a non-empty index is a broken
+            // tunnel reply, not an empty device (item 120): keep the
+            // previous list and cache instead of overwriting both.
+            guard Self.shouldApplyInstalledResult(newCount: installed.count,
+                                                  currentCount: installedAppsByBundleID.count) else {
+                recordInstalledQueryOutcome("查询返回空列表，已保留原有 \(installedAppsByBundleID.count) 个")
+                return
+            }
             indexInstalledApps(installed)
             installedAppsUpdatedAt = Date()
+            recordInstalledQueryOutcome("查询成功：\(installed.count) 个应用")
             let cache = InstalledAppsCache(date: installedAppsUpdatedAt ?? Date(), apps: installed)
             cacheWrites.async { try? LocalResources.save(cache, filename: Self.installedAppsCacheFilename) }
         }
         installedRefreshTask = task
         await task.value
+    }
+
+    private func recordInstalledQueryOutcome(_ outcome: String) {
+        installedQueryOutcome = outcome
+        installedQueryOutcomeAt = Date()
+    }
+
+    /// Empty-over-nonempty guard (item 120), pure for tests.
+    nonisolated static func shouldApplyInstalledResult(newCount: Int, currentCount: Int) -> Bool {
+        newCount > 0 || currentCount == 0
     }
 
     /// Bundle IDs compare case-insensitively and trimmed: the store

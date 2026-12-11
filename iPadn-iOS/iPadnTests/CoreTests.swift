@@ -2025,6 +2025,11 @@ final class CoreTests: XCTestCase {
                                                       downloadedVersion: nil, downloadedJobID: nil), .get)
         XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
                                                       downloadedVersion: "1.1", downloadedJobID: jobID), .install(jobID: jobID))
+        // Empty result never overwrites a non-empty list (item 120).
+        XCTAssertFalse(ToolStore.shouldApplyInstalledResult(newCount: 0, currentCount: 42))
+        XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 0, currentCount: 0))
+        XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 0))
+        XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 41))
     }
 
     func testVersionOrderComparesDottedParts() {
