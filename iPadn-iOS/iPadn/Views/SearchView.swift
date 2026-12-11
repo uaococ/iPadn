@@ -30,6 +30,10 @@ struct SearchView: View {
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
 
+            // The grossing chart lives directly under the search box
+            // (item 87); it hides itself while searching.
+            GrossingChartSection()
+
             // Placeholders where the results will appear, so they replace the
             // loading rows instead of pushing everything down.
             if store.searching {
@@ -67,13 +71,6 @@ struct SearchView: View {
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()
         .rootTabBar("首页", headerScrolledAway: headerAway)
-        .toolbar {
-            ToolbarItem(placement: .compatibleTopBarTrailing) {
-                NavigationLink { ChartView(chart: .free) } label: {
-                    Text("榜单")
-                }
-            }
-        }
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }

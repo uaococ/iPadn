@@ -1020,8 +1020,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(ChartService.parse(list), ["111", "222"])
         XCTAssertEqual(ChartService.parse(Data(#"{"feed":{"entry":\#(entry("333"))}}"#.utf8)), ["333"])
         XCTAssertTrue(ChartService.parse(Data(#"{"feed":{}}"#.utf8)).isEmpty)
-        XCTAssertEqual(AppChart.paid.feed(.iPadOS), "toppaidipadapplications")
-        XCTAssertNil(AppChart.free.feed(.tvOS))
+        XCTAssertEqual(ChartService.feed(.iPadOS), "topgrossingipadapplications")
+        XCTAssertNil(ChartService.feed(.tvOS))
     }
 
     func testMacListingOfUniversalAppHidesIPhoneVersion() {

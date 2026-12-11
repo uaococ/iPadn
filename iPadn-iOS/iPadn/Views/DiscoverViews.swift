@@ -1,48 +1,42 @@
 import SwiftUI
 
-/// One top chart in the current storefront and platform.
-struct ChartView: View {
+/// The grossing chart embedded on the home page, directly under the
+/// search box (item 87). Always the signed-in account's storefront and
+/// all categories: no chart tabs, no region/genre pickers. Hidden while
+/// searching so results are never covered; the view stays in the list
+/// hierarchy, so its state survives search/clear without reloading.
+/// All rows share one section, matching the row spacing of the
+/// downloads/decrypt pages (one section each, inset grouped).
+struct GrossingChartSection: View {
     @EnvironmentObject private var store: ToolStore
-    @State var chart: AppChart
-    @State private var genre = ChartGenre.all
     @State private var apps: [StoreApp] = []
     @State private var loading = true
     @State private var issue: String?
 
     private var platform: AppPlatform { store.settings.store.platform }
-    /// Another storefront picked on this page; nil follows the search page.
-    @State private var region: String?
-    private var country: String { region ?? store.settings.store.country }
-    private var regions: [String] {
-        var list = [store.settings.store.country.uppercased()]
-        for code in store.settings.priceRegions.map({ $0.uppercased() }) where !list.contains(code) { list.append(code) }
-        return list
-    }
+    /// settings.store.country already follows the signed-in account's
+    /// storefront (auto-detected, no manual selection; see ToolStore)
+    /// and keeps the last region when signed out, so the chart follows
+    /// account switches and never goes blank.
+    private var country: String { store.settings.store.country }
 
     var body: some View {
-        List {
+        content
+            .task(id: "\(country)-\(platform.rawValue)") { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if !store.hasSearched && !store.searching {
             Section {
-                Picker("排行榜", selection: $chart) {
-                    ForEach(AppChart.allCases) { Text(verbatim: $0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            } footer: {
-                Text(verbatim: "\(StoreRegions.flag(country.uppercased())) \(StoreRegions.name(country.uppercased())) · \(platform.title) · \(genre.title)")
-            }
-            if let issue, apps.isEmpty {
-                Section { InlineIssue(message: issue) { Task { await load() } } }
-            } else if loading && apps.isEmpty {
-                Section {
+                if let issue, apps.isEmpty {
+                    InlineIssue(message: issue) { Task { await load() } }
+                } else if loading && apps.isEmpty {
                     HStack(spacing: 10) { ProgressView(); Text("正在读取排行榜…").foregroundStyle(.secondary) }
                     AppSkeleton(); AppSkeleton(); AppSkeleton()
+                } else if apps.isEmpty {
+                    Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary)
                 }
-            } else if apps.isEmpty {
-                Section { Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary) }
-            }
-            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
-                Section {
+                ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                     NavigationLink { AppDetailView(app: app) } label: {
                         // The rank leads the category line, so the name keeps the full width.
                         // No download/get button on chart rows (item 32): the button
@@ -55,46 +49,19 @@ struct ChartView: View {
                         }
                     }
                 }
+            } header: {
+                // Which storefront's chart this is; display only, not a picker.
+                Text(verbatim: "\(StoreRegions.flag(country.uppercased())) \(StoreRegions.name(country.uppercased())) · \(platform.title) · 全部")
+                    .textCase(nil)
             }
         }
-        .toolPage().navigationTitle(chart.title).navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .compatibleTopBarTrailing) {
-                HStack(spacing: 4) {
-                    Menu {
-                        ForEach(regions, id: \.self) { code in
-                            Button { region = code == store.settings.store.country.uppercased() ? nil : code } label: {
-                                if code == country.uppercased() { Label(StoreRegions.flag(code) + " " + StoreRegions.name(code), systemImage: "checkmark") }
-                                else { Text(StoreRegions.flag(code) + " " + StoreRegions.name(code)) }
-                            }
-                        }
-                    } label: {
-                        Text(verbatim: StoreRegions.flag(country.uppercased())).font(.title3).frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel(AppText.text("榜单地区：\(StoreRegions.name(country.uppercased()))"))
-                    .accessibilityIdentifier("chart.region")
-                    if platform != .macOS {
-                        Menu {
-                            Picker("分类", selection: $genre) {
-                                ForEach(ChartGenre.allCases) { Text(verbatim: $0.title).tag($0) }
-                            }
-                        } label: {
-                            Image(systemName: genre == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel(AppText.text("分类：\(genre.title)"))
-                    }
-                }
-            }
-        }
-        .task(id: "\(chart.rawValue)-\(genre.rawValue)-\(country)-\(platform.rawValue)") { await load() }
     }
 
     private func load() async {
         loading = true; issue = nil; apps = []
         defer { loading = false }
         do {
-            let next = try await ChartService.apps(chart, platform: platform, country: country, genre: genre)
+            let next = try await ChartService.apps(platform: platform, country: country)
             guard !Task.isCancelled else { return }
             apps = next
         } catch is CancellationError {

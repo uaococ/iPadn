@@ -2002,16 +2002,6 @@
         }
       }
     },
-    "付费榜": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "付费榜"
-          }
-        }
-      }
-    },
     "代理服务": {
       "localizations": {
         "zh-Hans": {
@@ -2450,16 +2440,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "免费"
-          }
-        }
-      }
-    },
-    "免费榜": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "免费榜"
           }
         }
       }
@@ -2921,26 +2901,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享脱敏日志"
-          }
-        }
-      }
-    },
-    "分类": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分类"
-          }
-        }
-      }
-    },
-    "分类：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分类：%@"
           }
         }
       }
@@ -7524,16 +7484,6 @@
         }
       }
     },
-    "排行榜": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "排行榜"
-          }
-        }
-      }
-    },
     "排队等待处理": {
       "localizations": {
         "zh-Hans": {
@@ -9256,16 +9206,6 @@
         }
       }
     },
-    "榜单地区：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "榜单地区：%@"
-          }
-        }
-      }
-    },
     "正在下载…": {
       "localizations": {
         "zh-Hans": {
@@ -10563,16 +10503,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "由此设备上的 iPadn 创建。安装后在设置中为该 CA 启用完全信任，才能使用本机 HTTPS 安装。"
-          }
-        }
-      }
-    },
-    "畅销榜": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "畅销榜"
           }
         }
       }
