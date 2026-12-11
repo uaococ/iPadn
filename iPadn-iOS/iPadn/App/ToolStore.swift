@@ -514,6 +514,7 @@ final class ToolStore: ObservableObject {
     /// channel (item 109). Cached on disk with its timestamp; a failed
     /// query (VPN off, no pairing file) silently keeps the cache.
     @Published private(set) var installedAppsByBundleID: [String: NativeInstaller.InstalledApp] = [:]
+    @Published private(set) var installedAppsByStoreItemID: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsUpdatedAt: Date?
     private var installedRefreshTask: Task<Void, Never>?
     private var installedRefreshToken: UUID?
@@ -582,10 +583,7 @@ final class ToolStore: ObservableObject {
         settings.store.platform = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
         cacheLoadTask = Task { await loadCachedState() }
         if let cache = LocalResources.load(InstalledAppsCache.self, filename: Self.installedAppsCacheFilename) {
-            installedAppsByBundleID = Dictionary(
-                cache.apps.compactMap { app in app.bundleID.map { ($0, app) } },
-                uniquingKeysWith: { first, _ in first }
-            )
+            indexInstalledApps(cache.apps)
             installedAppsUpdatedAt = cache.date
         }
         NotificationCenter.default.publisher(for: .iPadnInstallCompleted)
@@ -625,10 +623,7 @@ final class ToolStore: ObservableObject {
             guard let apps = try? await NativeInstaller.installedApps() else { return }
             guard let self else { return }
             let installed = apps.filter { $0.installed && $0.placeholder != true }
-            installedAppsByBundleID = Dictionary(
-                installed.compactMap { app in app.bundleID.map { ($0, app) } },
-                uniquingKeysWith: { first, _ in first }
-            )
+            indexInstalledApps(installed)
             installedAppsUpdatedAt = Date()
             let cache = InstalledAppsCache(date: installedAppsUpdatedAt ?? Date(), apps: installed)
             cacheWrites.async { try? LocalResources.save(cache, filename: Self.installedAppsCacheFilename) }
@@ -637,13 +632,59 @@ final class ToolStore: ObservableObject {
         await task.value
     }
 
-    /// The installed copy of a store app, matched by bundle ID first,
-    /// then by store item ID when the listing carries no bundle ID.
+    /// Bundle IDs compare case-insensitively and trimmed: the store
+    /// listing, purchase history and the device inventory do not
+    /// always spell them identically (item 114).
+    nonisolated static func installedKey(_ value: String?) -> String {
+        (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func indexInstalledApps(_ apps: [NativeInstaller.InstalledApp]) {
+        installedAppsByBundleID = Dictionary(
+            apps.compactMap { app in
+                let key = Self.installedKey(app.bundleID)
+                return key.isEmpty ? nil : (key, app)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        installedAppsByStoreItemID = Dictionary(
+            apps.compactMap { app in
+                let key = Self.installedKey(app.storeItemID)
+                return key.isEmpty ? nil : (key, app)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// The installed copy of a store app, matched by bundle ID and
+    /// by store item ID, whichever the row carries. Chart and search
+    /// rows carry both; purchased rows often carry only the item ID
+    /// (purchase history has no bundle ID). Matching never depends
+    /// on the app having been downloaded here (item 114).
     func installedApp(for app: StoreApp) -> NativeInstaller.InstalledApp? {
-        if !app.bundleID.isEmpty, let found = installedAppsByBundleID[app.bundleID] {
-            return found
-        }
-        return installedAppsByBundleID.values.first { $0.storeItemID == app.id }
+        Self.installedApp(bundleID: app.bundleID, storeItemID: app.id,
+                          byBundleID: installedAppsByBundleID,
+                          byStoreItemID: installedAppsByStoreItemID)
+    }
+
+    nonisolated static func installedApp(
+        bundleID: String, storeItemID: String,
+        byBundleID: [String: NativeInstaller.InstalledApp],
+        byStoreItemID: [String: NativeInstaller.InstalledApp]
+    ) -> NativeInstaller.InstalledApp? {
+        let bundleKey = installedKey(bundleID)
+        if !bundleKey.isEmpty, let found = byBundleID[bundleKey] { return found }
+        let itemKey = installedKey(storeItemID)
+        if !itemKey.isEmpty, let found = byStoreItemID[itemKey] { return found }
+        return nil
+    }
+
+    /// Re-query when a list page appears and the last successful
+    /// query is stale, so connecting the VPN after launch still
+    /// fills the states in without a pull-to-refresh (item 114).
+    func refreshInstalledAppsIfStale() {
+        if let updated = installedAppsUpdatedAt, Date().timeIntervalSince(updated) < 60 { return }
+        Task { await refreshInstalledApps() }
     }
 
     /// The newest finished download of this app that can install here.
@@ -677,11 +718,23 @@ final class ToolStore: ObservableObject {
 
     func installedButtonState(for app: StoreApp, platform: AppPlatform) -> InstalledButtonState {
         let downloaded = newestCompletedJob(for: app, platform: platform)
-        guard let installed = installedApp(for: app) else {
-            return downloaded.map { .install(jobID: $0.id) } ?? .get
+        return Self.installedButtonState(
+            installedVersion: installedApp(for: app)?.version,
+            isInstalled: installedApp(for: app) != nil,
+            downloadedVersion: downloaded?.storeVersion,
+            downloadedJobID: downloaded?.id)
+    }
+
+    nonisolated static func installedButtonState(
+        installedVersion: String?, isInstalled: Bool,
+        downloadedVersion: String?, downloadedJobID: UUID?
+    ) -> InstalledButtonState {
+        guard isInstalled else {
+            return downloadedJobID.map { .install(jobID: $0) } ?? .get
         }
-        if let downloaded, VersionOrder.isNewer(downloaded.storeVersion, than: installed.version ?? "") {
-            return .update(jobID: downloaded.id)
+        if let downloadedVersion, let downloadedJobID,
+           VersionOrder.isNewer(downloadedVersion, than: installedVersion ?? "") {
+            return .update(jobID: downloadedJobID)
         }
         return .installed
     }

@@ -62,8 +62,8 @@ final class GrossingChartState: ObservableObject {
     /// 免费榜/付费榜/畅销榜 (items 103/106), default 畅销榜. Hidden
 /// while searching so results are never covered. Loads once per app
 /// launch; re-tapping 搜索 while already on it refreshes (item 88).
-/// All rows share one section, matching the row spacing of the
-/// downloads/decrypt pages (one section each, inset grouped).
+/// Each row is its own standalone card, like the purchased list
+/// (item 111); the header sits outside any card (item 113).
 struct GrossingChartSection: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var chart: GrossingChartState
@@ -77,11 +77,12 @@ struct GrossingChartSection: View {
     private var country: String { store.settings.store.country }
 
     var body: some View {
+        // No modifiers on the Section itself: wrapping it turns the
+        // whole section into one grouped list row (header inside the
+        // card, rows joined), and an empty section still renders one
+        // empty card while searching (items 113/115). The load task
+        // and navigation destination hang off the header instead.
         content
-            .task(id: "\(country)-\(platform.rawValue)") {
-                chart.loadIfNeeded(country: country, platform: platform)
-            }
-            .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
     }
 
     @ViewBuilder private var content: some View {
@@ -130,6 +131,10 @@ struct GrossingChartSection: View {
                         chart.select(next, country: country, platform: platform)
                     }
                 }
+                .task(id: "\(country)-\(platform.rawValue)") {
+                    chart.loadIfNeeded(country: country, platform: platform)
+                }
+                .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
             }
         }
     }

@@ -84,7 +84,7 @@ struct SearchView: View {
         .task { await store.ensureOwnedLoaded() }
         // Home-root visibility for the re-tap refresh gate (item 89):
         // pushing a detail page or switching tabs hides the root.
-        .onAppear { store.searchRootVisible = true }
+        .onAppear { store.searchRootVisible = true; store.refreshInstalledAppsIfStale() }
         .onDisappear { store.searchRootVisible = false }
     }
 

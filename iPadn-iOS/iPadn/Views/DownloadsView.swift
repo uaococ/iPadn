@@ -75,6 +75,7 @@ struct DownloadsView: View {
             Task { await store.refreshInstalledApps() }
             await store.checkForUpdates(force: true)
         }
+        .onAppear { store.refreshInstalledAppsIfStale() }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .sheet(isPresented: $showingImportPicker) {

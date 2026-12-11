@@ -352,6 +352,7 @@ struct PurchasedView: View {
         .toolPage()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
+        .onAppear { store.refreshInstalledAppsIfStale() }
         .refreshable {
             // Background installed-list re-query (item 110).
             Task { await store.refreshInstalledApps() }

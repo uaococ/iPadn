@@ -1958,6 +1958,39 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(AppleLoginResponse.phoneNumberStorefront("12345"))
     }
 
+    func testInstalledButtonStateMatching() {
+        // Item 114: matching by bundle ID (case-insensitive) and by
+        // store item ID (purchased rows carry no bundle ID), never
+        // depending on the app having been downloaded here.
+        var chat = NativeInstaller.InstalledApp(installed: true)
+        chat.bundleID = "com.openai.chat"; chat.version = "1.0"; chat.storeItemID = "6448311069"
+        var picsew = NativeInstaller.InstalledApp(installed: true)
+        picsew.bundleID = "com.example.Picsew"; picsew.version = "2.0"; picsew.storeItemID = "123"
+        let byBundle = ["com.openai.chat": chat, "com.example.picsew": picsew]
+        let byItem = ["6448311069": chat, "123": picsew]
+        XCTAssertEqual(ToolStore.installedApp(bundleID: "Com.OpenAI.Chat", storeItemID: "",
+                                              byBundleID: byBundle, byStoreItemID: byItem)?.version, "1.0")
+        XCTAssertEqual(ToolStore.installedApp(bundleID: "", storeItemID: "123",
+                                              byBundleID: byBundle, byStoreItemID: byItem)?.version, "2.0")
+        XCTAssertNil(ToolStore.installedApp(bundleID: "com.example.none", storeItemID: "999",
+                                            byBundleID: byBundle, byStoreItemID: byItem))
+        let jobID = UUID()
+        // Installed, never downloaded here -> 已安装.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
+                                                      downloadedVersion: nil, downloadedJobID: nil), .installed)
+        // Installed older, newer package downloaded -> 更新.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.0", isInstalled: true,
+                                                      downloadedVersion: "1.1", downloadedJobID: jobID), .update(jobID: jobID))
+        // Installed same/newer, package downloaded -> 已安装.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "1.1", isInstalled: true,
+                                                      downloadedVersion: "1.1", downloadedJobID: jobID), .installed)
+        // Not installed, not downloaded -> 获取; downloaded -> 安装.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
+                                                      downloadedVersion: nil, downloadedJobID: nil), .get)
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: nil, isInstalled: false,
+                                                      downloadedVersion: "1.1", downloadedJobID: jobID), .install(jobID: jobID))
+    }
+
     func testVersionOrderComparesDottedParts() {
         XCTAssertTrue(VersionOrder.isNewer("1.10", than: "1.9"))
         XCTAssertTrue(VersionOrder.isNewer("2.0.1", than: "2.0"))
