@@ -266,7 +266,7 @@ struct PurchasedView: View {
                             // (items 109/111).
                             Button { viewingApp = listing } label: {
                                 AppRow(app: listing, subtitle: subtitle, badge: badges[app.id]) {
-                                    StoreDownloadActionButton(app: listing, showsInstalledState: true,
+                                    StoreDownloadActionButton(app: listing, idleTitle: store.isOwned(listing) ? "下载" : "获取", showsInstalledState: true,
                                                               insideNavigationLink: true)
                                 }
                                 .contentShape(Rectangle())

@@ -103,7 +103,7 @@ struct GrossingChartSection: View {
                     // rank number and no category (item 118).
                     Button { viewingApp = app } label: {
                         AppRow(app: app) {
-                            StoreDownloadActionButton(app: app, showsInstalledState: true,
+                            StoreDownloadActionButton(app: app, idleTitle: store.isOwned(app) ? "下载" : "获取", showsInstalledState: true,
                                                       insideNavigationLink: true)
                         }
                         .contentShape(Rectangle())

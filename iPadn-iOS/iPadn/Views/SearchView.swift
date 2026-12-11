@@ -103,7 +103,7 @@ struct SearchView: View {
         // Separated card + four-state button (items 109/111).
         return Button { viewingResult = app } label: {
             AppRow(app: app, subtitle: note) {
-                StoreDownloadActionButton(app: app, showsInstalledState: true,
+                StoreDownloadActionButton(app: app, idleTitle: store.isOwned(app) ? "下载" : "获取", showsInstalledState: true,
                                           insideNavigationLink: true)
             }
             .contentShape(Rectangle())
