@@ -510,6 +510,13 @@ final class ToolStore: ObservableObject {
     @Published private(set) var resolvedLatestVersionIDs: [String: String] = [:]
     @Published var installingJob: DownloadJob?
     @Published var loginPrompt: LoginPrompt?
+    /// Apps installed on this device, by bundle ID, from the pairing
+    /// channel (item 109). Cached on disk with its timestamp; a failed
+    /// query (VPN off, no pairing file) silently keeps the cache.
+    @Published private(set) var installedAppsByBundleID: [String: NativeInstaller.InstalledApp] = [:]
+    @Published private(set) var installedAppsUpdatedAt: Date?
+    private var installedRefreshTask: Task<Void, Never>?
+    private var installedRefreshToken: UUID?
     private var prepareTasks: [DownloadTargetKey: Task<Void, Never>] = [:]
     private var prepareTokens: [DownloadTargetKey: UUID] = [:]
     private var ownedRefreshTask: Task<Void, Never>?
@@ -574,6 +581,120 @@ final class ToolStore: ObservableObject {
         }
         settings.store.platform = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
         cacheLoadTask = Task { await loadCachedState() }
+        if let cache = LocalResources.load(InstalledAppsCache.self, filename: Self.installedAppsCacheFilename) {
+            installedAppsByBundleID = Dictionary(
+                cache.apps.compactMap { app in app.bundleID.map { ($0, app) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+            installedAppsUpdatedAt = cache.date
+        }
+        NotificationCenter.default.publisher(for: .iPadnInstallCompleted)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in await self?.refreshInstalledApps() }
+            }
+            .store(in: &subscriptions)
+    }
+
+    private struct InstalledAppsCache: Codable {
+        let date: Date
+        let apps: [NativeInstaller.InstalledApp]
+    }
+    private static let installedAppsCacheFilename = "installed-apps.json"
+
+    /// Re-queries the full installed list through the pairing channel.
+    /// Silent on failure: the previous cache (if any) stays in effect,
+    /// and with no cache every app simply reads as not installed.
+    /// Concurrent calls share one query.
+    func refreshInstalledApps() async {
+        // Wait out a query already running, then run a fresh one: a
+        // caller after an install must not settle for the pre-install
+        // result. The token keeps an older task's cleanup from
+        // clearing a newer task's slot.
+        while let existing = installedRefreshTask {
+            await existing.value
+            if installedRefreshTask == nil { break }
+        }
+        guard !LocalResources.isPreview, NativeInstaller.listingIsAvailable,
+              NativeInstaller.isSystemVersionSupported, NativeInstaller.hasPairingFile else { return }
+        let token = UUID()
+        installedRefreshToken = token
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.installedRefreshToken == token { self?.installedRefreshTask = nil }
+            }
+            guard let apps = try? await NativeInstaller.installedApps() else { return }
+            guard let self else { return }
+            let installed = apps.filter { $0.installed && $0.placeholder != true }
+            installedAppsByBundleID = Dictionary(
+                installed.compactMap { app in app.bundleID.map { ($0, app) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+            installedAppsUpdatedAt = Date()
+            let cache = InstalledAppsCache(date: installedAppsUpdatedAt ?? Date(), apps: installed)
+            cacheWrites.async { try? LocalResources.save(cache, filename: Self.installedAppsCacheFilename) }
+        }
+        installedRefreshTask = task
+        await task.value
+    }
+
+    /// The installed copy of a store app, matched by bundle ID first,
+    /// then by store item ID when the listing carries no bundle ID.
+    func installedApp(for app: StoreApp) -> NativeInstaller.InstalledApp? {
+        if !app.bundleID.isEmpty, let found = installedAppsByBundleID[app.bundleID] {
+            return found
+        }
+        return installedAppsByBundleID.values.first { $0.storeItemID == app.id }
+    }
+
+    /// The newest finished download of this app that can install here.
+    func newestCompletedJob(for app: StoreApp, platform: AppPlatform) -> DownloadJob? {
+        downloads.jobs
+            .filter { job in
+                job.status == .completed && job.canInstallOnCurrentDevice
+                    && jobMatchesPlatform(job, platform: platform)
+                    && (job.app.id == app.id
+                        || (!app.bundleID.isEmpty && job.app.bundleID == app.bundleID))
+            }
+            .max { lhs, rhs in
+                if VersionOrder.isNewer(lhs.storeVersion, than: rhs.storeVersion) { return false }
+                if VersionOrder.isNewer(rhs.storeVersion, than: lhs.storeVersion) { return true }
+                return lhs.createdAt < rhs.createdAt
+            }
+    }
+
+    /// The four button states (item 109): 获取 when neither installed
+    /// nor downloaded, 安装 with the downloaded package, 更新 when a
+    /// newer package than the installed copy is downloaded, and a
+    /// greyed 已安装 otherwise (including installed-but-never-downloaded
+    /// here and installed-newer-than-the-store). Incomparable versions
+    /// fall back to 已安装.
+    enum InstalledButtonState: Equatable {
+        case get
+        case install(jobID: UUID)
+        case update(jobID: UUID)
+        case installed
+    }
+
+    func installedButtonState(for app: StoreApp, platform: AppPlatform) -> InstalledButtonState {
+        let downloaded = newestCompletedJob(for: app, platform: platform)
+        guard let installed = installedApp(for: app) else {
+            return downloaded.map { .install(jobID: $0.id) } ?? .get
+        }
+        if let downloaded, VersionOrder.isNewer(downloaded.storeVersion, than: installed.version ?? "") {
+            return .update(jobID: downloaded.id)
+        }
+        return .installed
+    }
+
+    /// Download-page row state for one finished package.
+    func installedButtonState(for job: DownloadJob) -> InstalledButtonState {
+        guard let installed = installedApp(for: job.app) else {
+            return .install(jobID: job.id)
+        }
+        if VersionOrder.isNewer(job.storeVersion, than: installed.version ?? "") {
+            return .update(jobID: job.id)
+        }
+        return .installed
     }
 
     private func loadCachedState() async {

@@ -8,6 +8,7 @@ struct PurchasedView: View {
     /// `term` after typing pauses: large purchase lists filter once, not per key.
     @State private var query = ""
     @State private var showLogin = false
+    @State private var viewingApp: StoreApp?
     @State private var headerAway = false
     private static let pageSize = 80
     @MainActor
@@ -261,15 +262,22 @@ struct PurchasedView: View {
                             let subtitle = app.purchaseDate.map {
                                 AppText.text("购于 \(Self.purchaseDateFormatter.string(from: $0))")
                             }
-                            NavigationLink { AppDetailView(app: listing) } label: {
-                                AppRow(app: listing, subtitle: subtitle, badge: badges[app.id])
+                            // Separated card + four-state button
+                            // (items 109/111).
+                            Button { viewingApp = listing } label: {
+                                AppRow(app: listing, subtitle: subtitle, badge: badges[app.id]) {
+                                    StoreDownloadActionButton(app: listing, showsInstalledState: true,
+                                                              insideNavigationLink: true)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(RevealRowButtonStyle())
                             .onAppear {
                                 if listing.iconURL == nil {
                                     store.noteVisibleMissingOwnedArtwork(app.id)
                                 }
                             }
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                            .standaloneCard()
                         }
                         if hasMore {
                             let currentLimit = displayLimit
@@ -339,11 +347,16 @@ struct PurchasedView: View {
             }
         }
         .navigationDestination(isPresented: $showLogin) { LoginView() }
+        .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
-        .refreshable { if apple.active != nil { await store.refreshOwned() } }
+        .refreshable {
+            // Background installed-list re-query (item 110).
+            Task { await store.refreshInstalledApps() }
+            if apple.active != nil { await store.refreshOwned() }
+        }
         .task(id: term) {
             // Clearing is instant; typing waits for a short pause.
             if !term.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }

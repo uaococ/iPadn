@@ -267,6 +267,7 @@ struct PackageInstallationView: View {
                 }
                 guard attempt == current else { return }
                 UX.feedback()
+                NotificationCenter.default.post(name: .iPadnInstallCompleted, object: nil)
                 onInstalled?()
                 message = (outcome.after?.recognisedByAppStore == false)
                     ? AppText.text("安装完成，但系统没有保留这个安装包的购买记录，App Store 可能无法识别它。")

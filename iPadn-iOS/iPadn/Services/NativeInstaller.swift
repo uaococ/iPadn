@@ -11,7 +11,7 @@ import ZIPFoundation
 // scripts/build_native_install.sh report the feature unavailable.
 enum NativeInstaller {
     /// What the system has installed for one bundle ID.
-    struct InstalledApp: Decodable, Equatable {
+    struct InstalledApp: Codable, Equatable {
         var installed = false
         var bundleID: String?
         var name: String?
@@ -99,6 +99,10 @@ enum NativeInstaller {
     private static let freeFunction = symbol("iPadnNativeFree", as: FreeFunction.self)
     private static let pairFunction = symbol("iPadnNativePair", as: PairFunction.self)
     private static let pairCancelFunction = symbol("iPadnNativePairCancel", as: CancelFunction.self)
+    private static let listFunction = symbol("iPadnNativeList", as: LookupFunction.self)
+
+    /// This build can list the apps installed on the device.
+    static var listingIsAvailable: Bool { isAvailable && listFunction != nil }
 
     /// This build can create a pairing file on the device.
     static var pairingIsAvailable: Bool { isAvailable && pairFunction != nil && pairCancelFunction != nil }
@@ -306,6 +310,7 @@ enum NativeInstaller {
         let upgraded: Bool?
         let app: InstalledApp?
         let after: InstalledApp?
+        let apps: [InstalledApp]?
     }
     private static func decode(_ pointer: UnsafeMutablePointer<CChar>?) throws -> Reply {
         guard let pointer else { throw Failure(stage: "reply", detail: "no reply") }
@@ -371,6 +376,45 @@ enum NativeInstaller {
             }
             throw error
         }
+    }
+
+    /// Every app the user installed on this device, read through the
+    /// pairing channel (pairing file + loopback VPN). Reads only;
+    /// nothing changes. Restored from the original 2.4.2 listing
+    /// (item 109): the 本机应用 page stays deleted, this only feeds
+    /// the installed-state button labels.
+    static func installedApps() async throws -> [InstalledApp] {
+        guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        let token = try await acquireGate(waitForCancelled: true)
+        defer { end(token: token) }
+        do {
+            return try await runWithPortRetry { port in
+                try Task.checkCancellation()
+                let body = try request(bundleID: "*", package: nil, port: port)
+                InstallLog.shared.add("native list (port \(port))")
+                return try await withTaskCancellationHandler {
+                    try await runBlocking {
+                        guard let listFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
+                        let reply = try decode(body.withCString { listFunction($0) })
+                        guard let apps = reply.apps else { throw Failure(stage: "reply", detail: "missing apps") }
+                        return apps
+                    }
+                } onCancel: {
+                    cancelIfActive(token)
+                }
+            }
+        } catch {
+            if let failure = error as? Failure {
+                InstallLog.shared.add("native list failed at \(failure.stage): \(failure.detail.prefix(200))")
+            }
+            throw error
+        }
+    }
+    /// The parsed result of a list reply. Internal so tests can cover it.
+    static func listResult(from data: Data) throws -> [InstalledApp] {
+        guard let apps = try parse(data).apps else { throw Failure(stage: "reply", detail: "missing apps") }
+        return apps
     }
 
     private final class ProgressBox: @unchecked Sendable {
@@ -877,4 +921,10 @@ enum RemotePairingPort {
     static func resolve(timeout: TimeInterval = 2.5, forceRefresh: Bool = false) async -> UInt16 {
         await resolveWithStatus(timeout: timeout, forceRefresh: forceRefresh).port
     }
+}
+
+extension Notification.Name {
+    /// Posted after a native installation completes, so the installed
+    /// list (item 109) can be re-queried in the background.
+    static let iPadnInstallCompleted = Notification.Name("iPadnInstallCompleted")
 }

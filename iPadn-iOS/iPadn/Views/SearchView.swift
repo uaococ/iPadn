@@ -10,6 +10,7 @@ struct SearchView: View {
     @EnvironmentObject private var store: ToolStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewingFavorite: StoreApp?
+    @State private var viewingResult: StoreApp?
     @State private var headerAway = false
     @State private var searchCardWidth: CGFloat = 0
     @State private var recentHeaderWidth: CGFloat = 0
@@ -67,6 +68,17 @@ struct SearchView: View {
         .toolPage()
         .rootTabBar("搜索", headerScrolledAway: headerAway)
         .compatibleNavigationDestination(item: $viewingFavorite) { app in AppDetailView(app: app) }
+        .compatibleNavigationDestination(item: $viewingResult) { app in AppDetailView(app: app) }
+        // Pull to refresh (item 110): the current chart (and the
+        // current search, when results are showing), plus a
+        // background re-query of the installed list.
+        .refreshable {
+            store.refreshGrossingChart()
+            if store.hasSearched, !store.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                store.search()
+            }
+            Task { await store.refreshInstalledApps() }
+        }
         .task { await store.loadNameCatalog() }
         .task { await store.checkWatched() }
         .task { await store.ensureOwnedLoaded() }
@@ -77,15 +89,21 @@ struct SearchView: View {
     }
 
     private func resultRow(_ app: StoreApp, note: String?) -> some View {
-        return NavigationLink { AppDetailView(app: app) } label: {
-            AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") })
+        // Separated card + four-state button (items 109/111).
+        return Button { viewingResult = app } label: {
+            AppRow(app: app, subtitle: note.map { [app.displayCategory, $0].filter { !$0.isEmpty }.joined(separator: " · ") }) {
+                StoreDownloadActionButton(app: app, showsInstalledState: true,
+                                          insideNavigationLink: true)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(RevealRowButtonStyle())
         .contextMenu {
             Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
                 store.toggleFavorite(app); UX.feedback()
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+        .standaloneCard()
     }
 
     private var recentHeaderOutset: CGFloat {

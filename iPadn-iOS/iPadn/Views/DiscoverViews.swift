@@ -67,6 +67,7 @@ final class GrossingChartState: ObservableObject {
 struct GrossingChartSection: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var chart: GrossingChartState
+    @State private var viewingApp: StoreApp?
 
     private var platform: AppPlatform { store.settings.store.platform }
     /// settings.store.country already follows the signed-in account's
@@ -80,6 +81,7 @@ struct GrossingChartSection: View {
             .task(id: "\(country)-\(platform.rawValue)") {
                 chart.loadIfNeeded(country: country, platform: platform)
             }
+            .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
     }
 
     @ViewBuilder private var content: some View {
@@ -94,18 +96,24 @@ struct GrossingChartSection: View {
                     Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary)
                 }
                 ForEach(Array(chart.apps.enumerated()), id: \.element.id) { index, app in
-                    NavigationLink { AppDetailView(app: app) } label: {
-                        // The rank leads the category line, so the name keeps the full width.
-                        // No download/get button on chart rows (item 32): the button
-                        // lives only on the app detail page.
-                        AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · "))
+                    // Separated cards like downloads/decrypt (item 111),
+                    // with the four-state button (item 109). The rank
+                    // leads the category line, so the name keeps the
+                    // full width.
+                    Button { viewingApp = app } label: {
+                        AppRow(app: app, subtitle: ["\(index + 1)", app.displayCategory].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                            StoreDownloadActionButton(app: app, showsInstalledState: true,
+                                                      insideNavigationLink: true)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(RevealRowButtonStyle())
                     .contextMenu {
                         Button(store.isFavorite(app) ? "取消关注" : "关注", systemImage: store.isFavorite(app) ? "bell.slash" : "bell") {
                             store.toggleFavorite(app); UX.feedback()
                         }
                     }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                    .standaloneCard()
                 }
             } header: {
                 // Storefront on the left, chart switcher on the right

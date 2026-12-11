@@ -1740,6 +1740,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     self.markWaiting(id, false)
                     self.silentCancelledIDs.remove(id)
                     externalTarget?.onInstalled?()
+                    NotificationCenter.default.post(name: .iPadnInstallCompleted, object: nil)
                     self.autoInstalled = name
                     self.autoInstallNotice = AppText.text("已自动安装 \(name)")
                     self.notify(title: AppText.text("已自动安装"), body: name)

@@ -164,6 +164,19 @@ final class NativeInstallerTests: XCTestCase {
         XCTAssertFalse(RemotePairingPort.isLocalAddress("", localAddresses: local))
     }
 
+    func testInstalledListReplyIsParsed() throws {
+        // Item 109: the restored full-list reply carries bundle ID,
+        // version and store item ID per installed app.
+        let reply = Data(#"{"ok":true,"apps":[{"installed":true,"bundle_id":"com.example.a","name":"A","version":"1.2.3","build":"45","store_item_id":"123"},{"installed":true,"bundle_id":"com.example.b","version":"2.0","placeholder":true}]}"#.utf8)
+        let apps = try NativeInstaller.listResult(from: reply)
+        XCTAssertEqual(apps.count, 2)
+        XCTAssertEqual(apps[0].bundleID, "com.example.a")
+        XCTAssertEqual(apps[0].version, "1.2.3")
+        XCTAssertEqual(apps[0].storeItemID, "123")
+        XCTAssertEqual(apps[1].placeholder, true)
+        XCTAssertThrowsError(try NativeInstaller.listResult(from: Data(#"{"ok":true}"#.utf8)))
+    }
+
     func testNativeInstallerIdleCancelAndUnavailableBlockingRunnerDoesNotDeadlock() async {
         // Calling cancel() when no native install is active must be an idempotent no-op.
         NativeInstaller.cancel()

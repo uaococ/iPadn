@@ -437,6 +437,7 @@ struct AppStoreActionButton: View {
             }
             .frame(width: targetWidth, height: targetHeight)
             .clipShape(Capsule())
+            .opacity(phase.isEnabled ? 1 : 0.45)
             .animation(morphAnimation, value: circular)
 
             if circular {
@@ -1464,6 +1465,31 @@ struct ToolPageStyle: ViewModifier {
     }
 }
 extension View { func toolPage() -> some View { modifier(ToolPageStyle()) } }
+
+/// One separated card row, matching the downloads/decrypt reveal
+/// cards (item 111): same surface, radius, horizontal padding and
+/// B-tier vertical padding, without the swipe actions. Search,
+/// chart and purchased rows use it instead of one grouped card.
+private struct StandaloneCardModifier: ViewModifier {
+    var contentVerticalPadding: CGFloat = 6
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 20).padding(.vertical, contentVerticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.vertical, 2)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+extension View {
+    func standaloneCard(contentVerticalPadding: CGFloat = 6) -> some View {
+        modifier(StandaloneCardModifier(contentVerticalPadding: contentVerticalPadding))
+    }
+}
 
 /// One line of text that, when it does not fit, scrolls once in place to
 /// reveal the rest and returns, instead of being cut off with an ellipsis.

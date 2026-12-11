@@ -121,6 +121,9 @@ struct iPadnApp: App {
                 }
                 .task {
                     store.importPendingInboxFiles()
+                    // Installed-state buttons (item 109): one full query
+                    // at launch; failure keeps the disk cache silently.
+                    await store.refreshInstalledApps()
                 }
                 // @Published sends before the value changes: look once it has.
                 .onReceive(store.downloads.$pendingAutoInstalls) { _ in AutoInstall.presentSoon(store) }

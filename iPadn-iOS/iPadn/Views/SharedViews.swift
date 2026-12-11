@@ -135,6 +135,9 @@ struct StoreDownloadActionButton: View {
     var versionID: String? = nil
     var marketingVersion: String? = nil
     var idleTitle: String = "获取"
+    /// List rows show the four installed states (item 109); detail
+    /// and version rows keep the plain download/get behaviour.
+    var showsInstalledState = false
     var filled = false
     var enabled = true
     var insideNavigationLink = false
@@ -149,6 +152,13 @@ struct StoreDownloadActionButton: View {
     var body: some View {
         let preparing = store.isPreparingDownload(appID: app.id, platform: platform, versionID: versionID)
         let job = preparing ? nil : store.matchingDownloadJob(for: app, platform: platform, versionID: versionID)
+        // An active download keeps its ring/pause states; the four
+        // installed states only replace the idle/completed capsule.
+        let installedState: ToolStore.InstalledButtonState? =
+            showsInstalledState && !preparing && (job == nil || job?.status == .completed)
+                && downloads.autoInstalling?.id != job?.id
+                ? store.installedButtonState(for: app, platform: platform)
+                : nil
         StoreActionPhaseHost(
             preparing: preparing,
             job: job,
@@ -159,11 +169,25 @@ struct StoreDownloadActionButton: View {
             filled: filled,
             insideNavigationLink: insideNavigationLink,
             alignment: alignment,
-            action: triggerAction
+            installedState: installedState,
+            action: { triggerAction(installedState: installedState) }
         )
     }
 
-    private func triggerAction() {
+    private func triggerAction(installedState: ToolStore.InstalledButtonState?) {
+        // 安装/更新 install the already-downloaded package directly;
+        // 已安装 is disabled and never reaches here.
+        switch installedState {
+        case .install(let jobID), .update(let jobID):
+            if let job = downloads.jobs.first(where: { $0.id == jobID }) {
+                store.installingJob = job
+                return
+            }
+        case .installed:
+            return
+        case .get, nil:
+            break
+        }
         store.triggerAppStoreAction(
             for: app,
             platform: platform,
@@ -191,10 +215,23 @@ private struct StoreActionPhaseHost: View {
     let filled: Bool
     let insideNavigationLink: Bool
     let alignment: Alignment
+    var installedState: ToolStore.InstalledButtonState? = nil
     let action: () -> Void
 
     private var phase: AppStoreActionPhase {
         if preparing { return .loading }
+        if let installedState {
+            switch installedState {
+            case .get:
+                return idlePhase
+            case .install:
+                return .capsule(title: "安装", filled: filled, enabled: true)
+            case .update:
+                return .capsule(title: "更新", filled: filled, enabled: true)
+            case .installed:
+                return .capsule(title: "已安装", filled: false, enabled: false)
+            }
+        }
         guard let job else { return idlePhase }
         let liveJob = progressState.applying(to: job)
         if let autoInstalling {
@@ -221,6 +258,14 @@ private struct StoreActionPhaseHost: View {
 
     private var accessibilityLabelText: String? {
         if preparing { return AppText.text("取消准备下载") }
+        if let installedState {
+            switch installedState {
+            case .get: return idleAccessibilityLabel
+            case .install: return AppText.text("安装")
+            case .update: return AppText.text("更新")
+            case .installed: return AppText.text("已安装")
+            }
+        }
         guard let job else { return idleAccessibilityLabel }
         if let autoInstalling {
             return AppText.text("正在安装") + " " + autoInstalling.name

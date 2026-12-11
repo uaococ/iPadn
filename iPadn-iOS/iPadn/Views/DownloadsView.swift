@@ -71,6 +71,8 @@ struct DownloadsView: View {
             // this tab is not visible. Existing products are never replaced.
         }
         .refreshable {
+            // Background installed-list re-query (item 110).
+            Task { await store.refreshInstalledApps() }
             await store.checkForUpdates(force: true)
         }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
@@ -164,6 +166,7 @@ struct DownloadsView: View {
             snapshot: job,
             progress: manager.progress(for: job.id),
             update: update,
+            installedState: job.status == .completed ? store.installedButtonState(for: job) : nil,
             kept: store.keepsVersion(job),
             decrypted: hasDecrypted,
             encryptionState: encryptionState,
@@ -201,16 +204,18 @@ struct DownloadsView: View {
         // tab，在“正在处理”卡片看进度。
         packages.requestStart(url: url, job: job)
     }
-    /// Import entry (item 101): a light-gray circle with a dark-gray
-    /// plus on the section-header row, matching the search field.
-    /// The nav bar stays empty like the other pages.
+    /// Import entry (item 101): on the section-header row, the nav
+    /// bar stays empty like the other pages. White circle with a
+    /// medium-gray plus (item 112), matching the segmented bar's
+    /// selected capsule.
     private var importButton: some View {
         Button { showingImportPicker = true } label: {
             Image(systemName: "plus")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.primary.opacity(0.62))
                 .frame(width: 28, height: 28)
-                .background(Color(.systemFill), in: Circle())
+                .background(Color(.secondarySystemGroupedBackground), in: Circle())
+                .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -494,6 +499,8 @@ struct DownloadTaskRow: View {
     private var job: DownloadJob { progress.applying(to: snapshot) }
     /// The store's newer version of this app, when there is one.
     var update: StoreApp? = nil
+    /// Installed-state button for a finished package (item 109).
+    var installedState: ToolStore.InstalledButtonState? = nil
     /// Kept at this version: no update reminders.
     var kept = false
     var decrypted = false
@@ -674,7 +681,15 @@ struct DownloadTaskRow: View {
         case .completed where celebrating:
             return .completedCheck
         case .completed:
-            return job.canInstallOnCurrentDevice ? .capsule(title: "安装", filled: true, enabled: true) : nil
+            guard job.canInstallOnCurrentDevice else { return nil }
+            switch installedState {
+            case .update:
+                return .capsule(title: "更新", filled: true, enabled: true)
+            case .installed:
+                return .capsule(title: "已安装", filled: false, enabled: false)
+            case .install, .get, nil:
+                return .capsule(title: "安装", filled: true, enabled: true)
+            }
         }
     }
     private var trailingAccessibilityLabel: String {
@@ -688,7 +703,12 @@ struct DownloadTaskRow: View {
         case .paused: return AppText.text("继续")
         case .failed: return AppText.text("重试")
         case .completed where celebrating: return AppText.text("下载完成")
-        case .completed: return AppText.text("安装")
+        case .completed:
+            switch installedState {
+            case .update: return AppText.text("更新")
+            case .installed: return AppText.text("已安装")
+            case .install, .get, nil: return AppText.text("安装")
+            }
         }
     }
     private var trailingAccessibilityValue: String? {

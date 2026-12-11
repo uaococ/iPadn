@@ -87,7 +87,11 @@ struct PackagesView: View {
             .compatibleOnChange(of: service.phase) { _ in Task { await refreshFiles() } }
             .compatibleOnChange(of: outputRevision) { _ in Task { await refreshFiles() } }
             .compatibleOnChange(of: scenePhase) { phase in if phase == .active { Task { await refreshFiles() } } }
-            .refreshable { await refreshFiles() }
+            .refreshable {
+                // Background installed-list re-query (item 110).
+                Task { await store.refreshInstalledApps() }
+                await refreshFiles()
+            }
     }
 
     private var completionKey: [String] { manager.jobs.map { "\($0.id):\($0.status.rawValue)" } }
