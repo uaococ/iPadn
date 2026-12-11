@@ -1453,6 +1453,7 @@ private struct VersionRowView: View {
             marketingVersion: known ? name : nil,
             idleTitle: "下载",
             showsInstalledState: true,
+            isVersionRow: true,
             filled: false,
             alignment: .center,
             idleAccessibilityLabel: known ? AppText.text("下载版本 \(name)") : AppText.text("下载版本 ID \(version.id)"),

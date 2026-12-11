@@ -524,11 +524,6 @@ final class ToolStore: ObservableObject {
     @Published private(set) var installedAppsByBundlePrefix: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsByName: [String: NativeInstaller.InstalledApp] = [:]
     @Published private(set) var installedAppsUpdatedAt: Date?
-    /// Diagnostic (item 120): outcome of the most recent installed-list
-    /// query attempt, shown in 安装设置 so a silent failure is visible.
-    @Published private(set) var installedQueryOutcome: String?
-    @Published private(set) var installedQueryOutcomeAt: Date?
-    var installedAppsCount: Int { installedAppsByBundleID.count }
     private var installedRefreshTask: Task<Void, Never>?
     private var installedRefreshToken: UUID?
     private var prepareTasks: [DownloadTargetKey: Task<Void, Never>] = [:]
@@ -625,57 +620,29 @@ final class ToolStore: ObservableObject {
             await existing.value
             if installedRefreshTask == nil { break }
         }
-        guard !LocalResources.isPreview else { return }
-        guard NativeInstaller.listingIsAvailable else {
-            recordInstalledQueryOutcome("未查询：列表功能不可用"); return
-        }
-        guard NativeInstaller.isSystemVersionSupported else {
-            recordInstalledQueryOutcome("未查询：系统版本不支持"); return
-        }
-        guard NativeInstaller.hasPairingFile else {
-            recordInstalledQueryOutcome("未查询：没有配对文件"); return
-        }
+        guard !LocalResources.isPreview, NativeInstaller.listingIsAvailable,
+              NativeInstaller.isSystemVersionSupported, NativeInstaller.hasPairingFile else { return }
         let token = UUID()
         installedRefreshToken = token
         let task = Task { @MainActor [weak self] in
             defer {
                 if self?.installedRefreshToken == token { self?.installedRefreshTask = nil }
             }
-            let apps: [NativeInstaller.InstalledApp]
-            do {
-                apps = try await NativeInstaller.installedApps()
-            } catch {
-                guard let self else { return }
-                if let failure = error as? NativeInstaller.Failure {
-                    recordInstalledQueryOutcome("查询失败（\(failure.stage)）：\(failure.detail)")
-                } else {
-                    recordInstalledQueryOutcome("查询失败：\(error.localizedDescription)")
-                }
-                return
-            }
+            guard let apps = try? await NativeInstaller.installedApps() else { return }
             guard let self else { return }
             let installed = apps.filter { $0.installed && $0.placeholder != true }
             // An empty result over a non-empty index is a broken
             // tunnel reply, not an empty device (item 120): keep the
             // previous list and cache instead of overwriting both.
             guard Self.shouldApplyInstalledResult(newCount: installed.count,
-                                                  currentCount: installedAppsByBundleID.count) else {
-                recordInstalledQueryOutcome("查询返回空列表，已保留原有 \(installedAppsByBundleID.count) 个")
-                return
-            }
+                                                  currentCount: installedAppsByBundleID.count) else { return }
             indexInstalledApps(installed)
             installedAppsUpdatedAt = Date()
-            recordInstalledQueryOutcome("查询成功：\(installed.count) 个应用")
             let cache = InstalledAppsCache(date: installedAppsUpdatedAt ?? Date(), apps: installed)
             cacheWrites.async { try? LocalResources.save(cache, filename: Self.installedAppsCacheFilename) }
         }
         installedRefreshTask = task
         await task.value
-    }
-
-    private func recordInstalledQueryOutcome(_ outcome: String) {
-        installedQueryOutcome = outcome
-        installedQueryOutcomeAt = Date()
     }
 
     /// Empty-over-nonempty guard (item 120), pure for tests.
@@ -740,11 +707,59 @@ final class ToolStore: ObservableObject {
     /// (purchase history has no bundle ID). Matching never depends
     /// on the app having been downloaded here (item 114).
     func installedApp(for app: StoreApp) -> NativeInstaller.InstalledApp? {
-        Self.installedApp(bundleID: app.bundleID, storeItemID: app.id, name: app.name,
-                          byBundleID: installedAppsByBundleID,
-                          byStoreItemID: installedAppsByStoreItemID,
-                          byBundlePrefix: installedAppsByBundlePrefix,
-                          byName: installedAppsByName)
+        if let found = matchInstalled(bundleID: app.bundleID, storeItemID: app.id, name: app.name) {
+            return found
+        }
+        // Purchased rows can carry no bundle ID and a long store name
+        // ("Picsew - 滚动截图 & 长图拼接") while the device inventory
+        // holds the short display name (item 120): try the short name,
+        // then keys enriched from download records and the local
+        // catalog for the same store item.
+        for candidate in enrichedListings(for: app) {
+            if let found = matchInstalled(bundleID: candidate.bundleID,
+                                          storeItemID: candidate.id, name: candidate.name) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func matchInstalled(bundleID: String, storeItemID: String,
+                                name: String) -> NativeInstaller.InstalledApp? {
+        if let found = Self.installedApp(bundleID: bundleID, storeItemID: storeItemID, name: name,
+                                         byBundleID: installedAppsByBundleID,
+                                         byStoreItemID: installedAppsByStoreItemID,
+                                         byBundlePrefix: installedAppsByBundlePrefix,
+                                         byName: installedAppsByName) {
+            return found
+        }
+        let short = Self.shortInstalledName(name)
+        guard short != name else { return nil }
+        return installedAppsByName[Self.installedKey(short)]
+    }
+
+    /// Same store item as known from download records and the local
+    /// catalog, whose listings carry the bundle ID and short name a
+    /// purchased row may lack (item 120).
+    private func enrichedListings(for app: StoreApp) -> [StoreApp] {
+        var listings = downloads.jobs.map(\.app).filter { $0.id == app.id }
+        if let catalogued = appCatalog.values.lazy.flatMap({ $0 }).first(where: { $0.id == app.id }) {
+            listings.append(catalogued)
+        }
+        return listings
+    }
+
+    /// "Picsew - 滚动截图 & 长图拼接" -> "Picsew": the store long name
+    /// up to its first separator, matching the device display name.
+    nonisolated static func shortInstalledName(_ name: String) -> String {
+        for separator in [" - ", " – ", " — ", " | ", ": ", "："] {
+            if let range = name.range(of: separator) {
+                let head = name[..<range.lowerBound]
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !head.isEmpty { return head }
+            }
+        }
+        return name
     }
 
     nonisolated static func installedApp(
@@ -810,10 +825,15 @@ final class ToolStore: ObservableObject {
     func installedButtonState(for app: StoreApp, platform: AppPlatform) -> InstalledButtonState {
         let downloaded = newestCompletedJob(for: app, platform: platform)
         let installed = installedApp(for: app)
+        // Purchased rows may carry no store version (item 120): take
+        // it from the catalogued listing so 更新 still compares.
+        let storeVersion = app.version.isEmpty
+            ? enrichedListings(for: app).first(where: { !$0.version.isEmpty })?.version
+            : app.version
         return Self.installedButtonState(
             installedVersion: installed?.version,
             isInstalled: installed != nil,
-            storeVersion: app.version,
+            storeVersion: storeVersion,
             downloadedVersion: downloaded?.storeVersion,
             downloadedJobID: downloaded?.id)
     }

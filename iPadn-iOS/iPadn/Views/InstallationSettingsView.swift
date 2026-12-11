@@ -155,26 +155,6 @@ struct InstallationSettingsView: View {
                     Text("适用于已配置 Surge、Loon 等代理规则的用户。")
                 }
             }
-            Section {
-                LabeledContent("已装应用", value: "\(store.installedAppsCount) 个")
-                LabeledContent("按 bundle ID 索引", value: "\(store.installedAppsByBundleID.count) 个")
-                LabeledContent("按商店 ID 索引", value: "\(store.installedAppsByStoreItemID.count) 个")
-                LabeledContent("按名称索引", value: "\(store.installedAppsByName.count) 个")
-                LabeledContent("上次成功查询", value: store.installedAppsUpdatedAt.map {
-                    $0.formatted(date: .abbreviated, time: .standard)
-                } ?? "从未")
-                LabeledContent("最近一次查询", value: store.installedQueryOutcome ?? "尚未查询")
-                if let at = store.installedQueryOutcomeAt {
-                    LabeledContent("查询时间", value: at.formatted(date: .abbreviated, time: .standard))
-                }
-                LabeledContent("配对文件", value: NativeInstaller.hasPairingFile ? "已导入" : "未导入")
-                LabeledContent("列表功能", value: NativeInstaller.listingIsAvailable ? "可用" : "不可用")
-                Button("立即重新查询已装应用") {
-                    Task { await store.refreshInstalledApps() }
-                }
-            } header: { Text("已装状态诊断") } footer: {
-                Text("榜单、搜索、已购的获取/安装/更新/已安装按钮按这份已装列表判断。数量为 0 或最近一次查询失败时，未下载过的应用会一律显示获取。")
-            }
             if let helpURL = Self.helpURL {
                 Section {
                     Link("安装帮助", destination: helpURL)

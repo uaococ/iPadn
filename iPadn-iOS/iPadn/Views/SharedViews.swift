@@ -135,9 +135,12 @@ struct StoreDownloadActionButton: View {
     var versionID: String? = nil
     var marketingVersion: String? = nil
     var idleTitle: String = "获取"
-    /// List rows show the four installed states (item 109); detail
-    /// and version rows keep the plain download/get behaviour.
+    /// List rows and the detail primary button show the four
+    /// installed states, judged installed-first (item 120).
     var showsInstalledState = false
+    /// Version-history rows only: keep the item-117 behaviour where
+    /// only the downloaded newer row reads 更新.
+    var isVersionRow = false
     var filled = false
     var enabled = true
     var insideNavigationLink = false
@@ -152,13 +155,22 @@ struct StoreDownloadActionButton: View {
     var body: some View {
         let preparing = store.isPreparingDownload(appID: app.id, platform: platform, versionID: versionID)
         let job = preparing ? nil : store.matchingDownloadJob(for: app, platform: platform, versionID: versionID)
-        // An active download keeps its ring/pause states; the four
-        // installed states only replace the idle/completed capsule.
-        let installedState: ToolStore.InstalledButtonState? =
-            showsInstalledState && !preparing && (job == nil || job?.status == .completed)
-                && downloads.autoInstalling?.id != job?.id
-                ? versionRowInstalledState(job: job) ?? store.installedButtonState(for: app, platform: platform)
-                : nil
+        // Installed-first (item 120): the four states are judged from
+        // the installed list and the store version alone, never gated
+        // by a download record or its version. A download job only
+        // takes over the capsule while it is active (progress, pause,
+        // retry, installing). Version rows keep item-117 behaviour.
+        let jobActive = job != nil && job?.status != .completed
+        let installedState: ToolStore.InstalledButtonState? = {
+            guard showsInstalledState, !preparing,
+                  downloads.autoInstalling?.id != job?.id else { return nil }
+            if isVersionRow {
+                guard job == nil || job?.status == .completed else { return nil }
+                return versionRowInstalledState(job: job)
+            }
+            guard !jobActive else { return nil }
+            return store.installedButtonState(for: app, platform: platform)
+        }()
         StoreActionPhaseHost(
             preparing: preparing,
             job: job,
@@ -177,15 +189,13 @@ struct StoreDownloadActionButton: View {
     /// Version-history rows (item 117): only the downloaded row
     /// whose package is newer than the installed copy reads 更新;
     /// every other row keeps the plain 下载/安装 behaviour, so this
-    /// returns nil to fall through to the job phase. A nil result
-    /// for the primary/list button means use the app-level state.
-    private func versionRowInstalledState(job: DownloadJob?) -> ToolStore.InstalledButtonState?? {
-        guard versionID != nil else { return nil }
-        guard let job, job.status == .completed,
+    /// returns nil to fall through to the job phase.
+    private func versionRowInstalledState(job: DownloadJob?) -> ToolStore.InstalledButtonState? {
+        guard versionID != nil, let job, job.status == .completed,
               let installed = store.installedApp(for: app),
               let marketingVersion,
               VersionOrder.isNewer(marketingVersion, than: installed.version ?? "")
-        else { return .some(nil) }
+        else { return nil }
         return .update(jobID: job.id)
     }
 

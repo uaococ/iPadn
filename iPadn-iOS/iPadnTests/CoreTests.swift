@@ -2030,6 +2030,26 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 0, currentCount: 0))
         XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 0))
         XCTAssertTrue(ToolStore.shouldApplyInstalledResult(newCount: 42, currentCount: 41))
+        // Installed-first (item 120): an old-version download never
+        // masks the installed state. Detail primary with the latest
+        // externalVersionID set and only an old job downloaded, the
+        // installed copy already latest -> 已安装, not 下载.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.2", isInstalled: true,
+                                                      storeVersion: "3.20.2",
+                                                      downloadedVersion: "3.20.1", downloadedJobID: jobID), .installed)
+        // No download at all, installed older than the store -> 更新.
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "3.20.2",
+                                                      downloadedVersion: nil, downloadedJobID: nil), .update(jobID: nil))
+        // Old package downloaded, installed older, store newer ->
+        // 更新 that downloads the newer version (old package is not
+        // installed over the installed copy).
+        XCTAssertEqual(ToolStore.installedButtonState(installedVersion: "3.20.1", isInstalled: true,
+                                                      storeVersion: "3.20.2",
+                                                      downloadedVersion: "3.20.0", downloadedJobID: jobID), .update(jobID: nil))
+        // Long store name shortens to the device display name.
+        XCTAssertEqual(ToolStore.shortInstalledName("Picsew - 滚动截图 & 长图拼接"), "Picsew")
+        XCTAssertEqual(ToolStore.shortInstalledName("ChatGPT"), "ChatGPT")
     }
 
     func testVersionOrderComparesDottedParts() {
