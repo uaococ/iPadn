@@ -940,88 +940,6 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try AppBackup.decode(try future.encoded()))
     }
 
-    func testInstalledAppUpdateDetection() throws {
-        var latest = StoreApp(id: "1", name: "A", version: "10.0.10.105")
-        XCTAssertFalse(InstalledAppsView.isUpdate(latest, installed: "10.0.10", versionID: nil), "a build number is not an update")
-        latest.version = "10.1"
-        XCTAssertTrue(InstalledAppsView.isUpdate(latest, installed: "10.0.10", versionID: nil))
-        latest.externalVersionID = "888"
-        XCTAssertFalse(InstalledAppsView.isUpdate(latest, installed: "10.0.10", versionID: "888"), "same store version")
-        XCTAssertFalse(InstalledAppsView.isUpdate(latest, installed: "10.1", versionID: nil))
-    }
-
-    @MainActor
-    func testInstalledStoreLookupSeparatesMissingFailureAndRecovery() async {
-        let listing = StoreApp(id: "1", name: "One", version: "2.0")
-        var attempt = 0
-        let catalog = InstalledAppCatalog { ids, country in
-            XCTAssertEqual(ids, ["1"])
-            XCTAssertEqual(country, "US")
-            attempt += 1
-            switch attempt {
-            case 1, 4: return ["1": listing, "99": StoreApp(id: "99", name: "Unrequested")]
-            case 2: throw URLError(.notConnectedToInternet)
-            default: return [:]
-            }
-        }
-        var installed = NativeInstaller.InstalledApp(installed: true)
-        installed.storeItemID = "1"
-        await catalog.load(ids: ["1", "1", "0", "bad"], country: "us")
-        XCTAssertEqual(catalog.state, .ready)
-        XCTAssertEqual(catalog.listing(for: installed), listing)
-        XCTAssertNil(catalog.listings["99"])
-        await catalog.load(ids: ["1"], country: "US")
-        guard case .failed = catalog.state else { return XCTFail("Network errors must not look like a missing listing") }
-        XCTAssertNil(catalog.listing(for: installed), "Failed refreshes must not offer stale store updates")
-        await catalog.load(ids: ["1"], country: "US")
-        XCTAssertEqual(catalog.state, .ready, "A successful empty response is distinct from failure")
-        XCTAssertNil(catalog.listing(for: installed))
-        await catalog.load(ids: ["1"], country: "US")
-        XCTAssertEqual(catalog.listing(for: installed), listing, "Retry can restore store details")
-    }
-
-    @MainActor
-    func testInstalledStoreLookupDiscardsSupersededRegionResults() async {
-        let started = expectation(description: "first region lookup started")
-        var pending: CheckedContinuation<[String: StoreApp], Error>?
-        let catalog = InstalledAppCatalog { _, country in
-            if country == "CN" {
-                return try await withCheckedThrowingContinuation { continuation in
-                    pending = continuation
-                    started.fulfill()
-                }
-            }
-            return ["1": StoreApp(id: "1", name: "US listing")]
-        }
-        let older = Task { await catalog.load(ids: ["1"], country: "CN") }
-        await fulfillment(of: [started], timeout: 5)
-        guard let pending else { older.cancel(); return XCTFail("The first lookup must be waiting before the region changes") }
-        await catalog.load(ids: ["1"], country: "US")
-        pending.resume(returning: ["1": StoreApp(id: "1", name: "Old CN listing")])
-        await older.value
-        XCTAssertEqual(catalog.country, "US")
-        XCTAssertEqual(catalog.listings["1"]?.name, "US listing")
-        XCTAssertEqual(catalog.state, .ready)
-    }
-
-    @MainActor
-    func testInstalledStoreLookupNoIDAndCancellationDoNotClaimDelisting() async {
-        var calls = 0
-        let catalog = InstalledAppCatalog { _, _ in
-            calls += 1
-            throw CancellationError()
-        }
-        await catalog.load(ids: ["0", "-1", "com.example.tool"], country: "US")
-        XCTAssertEqual(calls, 0, "Local-only apps must not send a bogus App ID")
-        XCTAssertEqual(catalog.state, .ready)
-        await catalog.load(ids: ["1"], country: "US")
-        XCTAssertEqual(catalog.state, .idle, "Cancellation is neither a failed query nor a confirmed missing listing")
-        var app = NativeInstaller.InstalledApp(installed: true)
-        XCTAssertNil(InstalledAppCatalog.storeID(app))
-        app.storeItemID = "001"
-        XCTAssertEqual(InstalledAppCatalog.storeID(app), "1")
-    }
-
     func testPackageComparisonListsChanges() {
         var old = PackageInfo()
         old.version = "1.0"; old.build = "10"; old.minimumOS = "15.0"
@@ -1101,20 +1019,6 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(app.updatesBlocked)
         app.storeVersionID = "894270367"
         XCTAssertFalse(app.updatesBlocked)
-    }
-
-    func testWiFiTransferOnlyAnswersTheLocalNetwork() {
-        for address in ["192.168.0.12", "10.1.2.3", "172.16.0.1", "172.31.255.255", "169.254.1.1", "fe80::1", "fd12::3", "::ffff:192.168.1.5"] {
-            XCTAssertTrue(WiFiTransferServer.isPrivate(address), address)
-        }
-        for address in ["8.8.8.8", "172.32.0.1", "100.64.0.1", "2001:db8::1", "::ffff:1.1.1.1", "nonsense"] {
-            XCTAssertFalse(WiFiTransferServer.isPrivate(address), address)
-        }
-        XCTAssertEqual(WiFiTransferServer.escape("<a href=\"x\">&'"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;")
-        XCTAssertEqual(WiFiTransferServer.asciiName("网易云_1.0.ipa"), "____1.0.ipa")
-        let id = UUID()
-        XCTAssertEqual(WiFiTransferView.publicName(id.uuidString + "-App_1.0.ipa", id: id), "App_1.0.ipa")
-        XCTAssertEqual(WiFiTransferView.publicName("Other.ipa", id: id), "Other.ipa")
     }
 
     func testChartFeedParses() {

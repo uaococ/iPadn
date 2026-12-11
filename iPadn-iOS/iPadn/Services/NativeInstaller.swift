@@ -98,11 +98,7 @@ enum NativeInstaller {
     private static let cancelFunction = symbol("iPadnNativeCancel", as: CancelFunction.self)
     private static let freeFunction = symbol("iPadnNativeFree", as: FreeFunction.self)
     private static let pairFunction = symbol("iPadnNativePair", as: PairFunction.self)
-    private static let listFunction = symbol("iPadnNativeList", as: LookupFunction.self)
     private static let pairCancelFunction = symbol("iPadnNativePairCancel", as: CancelFunction.self)
-
-    /// This build can list the apps installed on the device.
-    static var listingIsAvailable: Bool { isAvailable && listFunction != nil }
 
     /// This build can create a pairing file on the device.
     static var pairingIsAvailable: Bool { isAvailable && pairFunction != nil && pairCancelFunction != nil }
@@ -309,7 +305,6 @@ enum NativeInstaller {
         let message: String?
         let upgraded: Bool?
         let app: InstalledApp?
-        let apps: [InstalledApp]?
         let after: InstalledApp?
     }
     private static func decode(_ pointer: UnsafeMutablePointer<CChar>?) throws -> Reply {
@@ -378,35 +373,6 @@ enum NativeInstaller {
         }
     }
 
-    /// Every app the user installed on this device. Reads only; nothing changes.
-    static func installedApps() async throws -> [InstalledApp] {
-        guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
-        let token = try await acquireGate(waitForCancelled: true)
-        defer { end(token: token) }
-        do {
-            return try await runWithPortRetry { port in
-                try Task.checkCancellation()
-                let body = try request(bundleID: "*", package: nil, port: port)
-                InstallLog.shared.add("native list (port \(port))")
-                return try await withTaskCancellationHandler {
-                    try await runBlocking {
-                        guard let listFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-                        let reply = try decode(body.withCString { listFunction($0) })
-                        guard let apps = reply.apps else { throw Failure(stage: "reply", detail: "missing apps") }
-                        return apps
-                    }
-                } onCancel: {
-                    cancelIfActive(token)
-                }
-            }
-        } catch {
-            if let failure = error as? Failure {
-                InstallLog.shared.add("native list failed at \(failure.stage): \(failure.detail.prefix(200))")
-            }
-            throw error
-        }
-    }
     private final class ProgressBox: @unchecked Sendable {
         let handler: @Sendable (Phase) -> Void
         init(_ handler: @escaping @Sendable (Phase) -> Void) { self.handler = handler }

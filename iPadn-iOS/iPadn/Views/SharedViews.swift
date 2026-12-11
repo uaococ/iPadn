@@ -729,10 +729,6 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                     LoginView()
                 case .reauthenticate(let id):
                     LoginView(initialAccountID: id)
-                case .installedApps:
-                    InstalledAppsView()
-                case .wifiTransfer:
-                    WiFiTransferView()
                 case .settings(let page):
                     SettingsView(page: page)
                 case .installation:

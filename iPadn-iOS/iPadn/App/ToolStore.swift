@@ -218,8 +218,6 @@ enum TabID: String, CaseIterable, Hashable, Sendable {
 enum AccountRoute: Hashable, Codable {
     case login
     case reauthenticate(String)
-    case installedApps
-    case wifiTransfer
     case settings(SettingsView.Page)
     case installation
     case credentials
@@ -2300,32 +2298,6 @@ final class ToolStore: ObservableObject {
             Task { await checkForUpdates(force: true) }
         }
         LocalResources.defaults.set(keptVersions, forKey: "storage_keptVersions")
-    }
-
-    /// Synchronizes apps installed with "Block App Store Updates" into `keptVersions`
-    /// so iPadn will not nag about updates for apps the user explicitly froze.
-    func syncBlockedUpdateApps(_ installed: [NativeInstaller.InstalledApp]) {
-        let blocked = installed.filter(\.updatesBlocked)
-        guard !blocked.isEmpty else { return }
-        let blockedBundleIDs = Set(blocked.compactMap { $0.bundleID?.lowercased() }.filter { !$0.isEmpty })
-        let blockedStoreIDs = Set(blocked.compactMap(\.storeItemID).filter { !$0.isEmpty })
-        var changed = false
-        for job in downloads.jobs where job.status == .completed {
-            guard let key = job.updateKey, !job.storeVersion.isEmpty else { continue }
-            let bundleMatch = !job.app.bundleID.isEmpty && blockedBundleIDs.contains(job.app.bundleID.lowercased())
-            let idMatch = !job.app.id.isEmpty && blockedStoreIDs.contains(job.app.id)
-            guard bundleMatch || idMatch else { continue }
-            if keptVersions[key] != job.storeVersion {
-                keptVersions[key] = job.storeVersion
-                changed = true
-            }
-            if availableUpdates[key] != nil {
-                availableUpdates[key] = nil
-            }
-        }
-        if changed {
-            LocalResources.defaults.set(keptVersions, forKey: "storage_keptVersions")
-        }
     }
 
     /// Notifies about updates found in the background, once per version.

@@ -298,76 +298,6 @@ final class InteractionTests: XCTestCase {
         attach("search-wrapped-capsule-edges", app: app)
     }
 
-    func testInstalledAppWithoutStoreListingStillOpensLocalDetails() {
-        let app = Self.launchableApp()
-        app.launchArguments = Self.languageArguments + ["--visual-preview", "--installed", "--installed-missing-preview"]
-        app.launch()
-        let row = app.buttons["installed.app.notion.id"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
-        let bundleID = app.descendants(matching: .any)["installed.field.bundle-id"].firstMatch
-        XCTAssertTrue(bundleID.waitForExistence(timeout: 5))
-        XCTAssertEqual(bundleID.value as? String, "notion.id")
-        let version = app.descendants(matching: .any)["installed.field.version"].firstMatch
-        XCTAssertTrue(version.exists)
-        XCTAssertEqual(version.value as? String, "1.7.353")
-        XCTAssertTrue(app.staticTexts["当前地区未查到商店资料"].exists)
-        XCTAssertTrue(app.staticTexts["未查到资料不代表应用已下架，也不影响查看本机信息。"].exists)
-        XCTAssertTrue(app.buttons["installed.lookup.retry"].exists)
-        attach("installed-missing-store-local-info", app: app)
-    }
-
-    func testInstalledAppStoreFailureCanRetryWithoutLosingLocalDetails() {
-        let app = Self.launchableApp()
-        app.launchArguments = Self.languageArguments + ["--visual-preview", "--installed", "--installed-failed-preview"]
-        app.launch()
-        let row = app.buttons["installed.app.com.netflix.Netflix"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
-        XCTAssertTrue(app.staticTexts["商店查询失败"].waitForExistence(timeout: 5))
-        let bundleID = app.descendants(matching: .any)["installed.field.bundle-id"].firstMatch
-        XCTAssertTrue(bundleID.exists)
-        XCTAssertEqual(bundleID.value as? String, "com.netflix.Netflix")
-        XCTAssertFalse(app.staticTexts["当前地区未查到商店资料"].exists)
-        app.buttons["installed.lookup.retry"].tap()
-        let details = app.buttons["installed.store-details"]
-        XCTAssertTrue(details.waitForExistence(timeout: 5))
-        XCTAssertTrue(bundleID.exists, "Regrouping must not pop the local details page")
-        XCTAssertEqual(bundleID.value as? String, "com.netflix.Netflix")
-        details.tap()
-        XCTAssertTrue(app.buttons["app.copy-id"].waitForExistence(timeout: 10))
-        attach("installed-store-retry-restores-details", app: app)
-    }
-
-    func testInstalledAppWithoutStoreIDStillOpensLocalDetails() {
-        let app = Self.launchableApp()
-        app.launchArguments = Self.languageArguments + ["--visual-preview", "--installed"]
-        app.launch()
-        let row = app.buttons["installed.app.com.example.tool"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<3 {
-            if row.isHittable { break }
-            app.swipeUp()
-        }
-        row.tap()
-        let bundleID = app.descendants(matching: .any)["installed.field.bundle-id"].firstMatch
-        XCTAssertTrue(bundleID.waitForExistence(timeout: 5))
-        XCTAssertEqual(bundleID.value as? String, "com.example.tool")
-        XCTAssertTrue(app.staticTexts["installed.lookup.no-id"].exists)
-        XCTAssertFalse(app.buttons["installed.lookup.retry"].exists)
-        attach("installed-local-only-info", app: app)
-    }
-
-    func testInstalledAppsUsesNeutralRecognitionHeading() {
-        let app = Self.launchableApp()
-        app.launchArguments = Self.languageArguments + ["--visual-preview", "--installed"]
-        app.launch()
-        let heading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "App Store 未识别的应用")).firstMatch
-        XCTAssertTrue(heading.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "App Store 不认的应用")).firstMatch.exists)
-        attach("installed-app-recognition-heading", app: app)
-    }
-
     func testHistoryAndFavoriteActions() {
         let app = Self.launchableApp()
         app.launchArguments = Self.languageArguments + ["--visual-preview"]
@@ -735,35 +665,6 @@ final class InteractionTests: XCTestCase {
         switchControl(for: proToggle).tap()
         let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: proToggle)
         XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 3), .completed)
-        app.terminate()
-    }
-
-    func testAccountsInstalledAppsSubNavigationPushesCleanly() {
-        let app = Self.launchableApp()
-        app.launchArguments = Self.languageArguments + ["--visual-preview", "--accounts"]
-        app.launch()
-
-        _ = app.windows.firstMatch.waitForExistence(timeout: 10)
-        let installedApps = app.buttons["accounts.installed-apps"]
-        if installedApps.exists {
-            for _ in 0..<4 { if installedApps.isHittable { break }; app.swipeUp() }
-            installedApps.tap()
-            XCTAssertTrue(app.navigationBars["本机应用"].waitForExistence(timeout: 5))
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-        }
-
-        let settings = app.buttons["accounts.settings"]
-        for _ in 0..<4 { if settings.exists && settings.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(settings.waitForExistence(timeout: 8))
-        settings.tap()
-
-        openSettingsPage("sources", in: app)
-        let firstSource = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Timbrd'")).firstMatch
-        if firstSource.waitForExistence(timeout: 5) {
-            firstSource.tap()
-            XCTAssertTrue(app.navigationBars["Timbrd"].waitForExistence(timeout: 5))
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-        }
         app.terminate()
     }
 

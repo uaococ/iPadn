@@ -184,14 +184,6 @@ private struct AccountsListContent: View {
                         .fill(Color(.secondarySystemGroupedBackground))
                     )
                 }
-            } footer: {
-                if apple.active != nil {
-                    Text(otherAccounts.contains(where: \.needsReauthentication)
-                         ? "点按头像可自定义头像或调整姓名顺序；点按账号可展开或收起，展开后点按账号可一键切换，带「重新登录」标记的账号需补全凭据，侧滑可移除。"
-                         : !otherAccounts.isEmpty
-                             ? "点按头像可自定义头像或调整姓名顺序；点按账号可展开或收起，展开后点按账号可一键切换，侧滑可移除。"
-                             : "点按头像可自定义头像或调整姓名顺序；点按账号可展开添加账号或退出登录，侧滑可移除。")
-                }
             }
             if let error = apple.accountStorageError { Section { InlineIssue(message: error) }.simultaneousGesture(collapseAccountsGesture) }
             if apple.active == nil && !apple.accounts.isEmpty {
@@ -233,20 +225,6 @@ private struct AccountsListContent: View {
                 }
             }
             Section {
-                if InstalledAppsView.isSupported {
-                    NavigationLink(value: AccountRoute.installedApps) {
-                        Label("本机应用", systemImage: "iphone")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                        .accessibilityIdentifier("accounts.installed-apps")
-                    NavigationLink(value: AccountRoute.wifiTransfer) {
-                        Label("Wi‑Fi 传输", systemImage: "laptopcomputer.and.arrow.down")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                        .accessibilityIdentifier("account.wifi-transfer")
-                }
                 NavigationLink(value: AccountRoute.settings(.downloads)) {
                     Label("下载", systemImage: "arrow.down.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,18 +243,18 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.page.follow")
-                NavigationLink(value: AccountRoute.settings(.sources)) {
-                    Label("历史版本来源", systemImage: "clock.arrow.circlepath")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.sources")
                 NavigationLink(value: AccountRoute.installation) {
                     Label("安装设置", systemImage: "arrow.down.app")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.installation")
+                NavigationLink(value: AccountRoute.settings(.sources)) {
+                    Label("历史版本来源", systemImage: "clock.arrow.circlepath")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                    .accessibilityIdentifier("settings.page.sources")
                 NavigationLink {
                     FairPlayModelManagerView()
                 } label: {
@@ -285,18 +263,18 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.sinf-models")
-                NavigationLink(value: AccountRoute.settings(.maintenance)) {
-                    Label("备份与维护", systemImage: "wrench.and.screwdriver")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.maintenance")
                 NavigationLink(value: AccountRoute.credentials) {
                     Label("账号与设备标识", systemImage: "key")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.credentials")
+                NavigationLink(value: AccountRoute.settings(.maintenance)) {
+                    Label("备份与维护", systemImage: "wrench.and.screwdriver")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                    .accessibilityIdentifier("settings.page.maintenance")
             }
             Section {
                 Text(verbatim: "iPadn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")

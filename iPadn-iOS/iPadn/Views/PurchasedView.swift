@@ -285,25 +285,11 @@ struct PurchasedView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "archivebox.fill").foregroundStyle(.orange)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("已下架但仍可下载").font(.subheadline.weight(.semibold))
-                                Text("这些应用已不在商店出售，你的账号仍可下载，建议尽快备份。")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text("已下架的已购项目").font(.subheadline.weight(.semibold))
                             }
                             Spacer(minLength: 0)
-                            Button("显示全部") { withAnimation { delistedOnly = false } }
+                            Button("显示全部已购项目") { withAnimation { delistedOnly = false } }
                                 .font(.subheadline).buttonStyle(.borderless)
-                        }
-                        if !visible.isEmpty {
-                            Button {
-                                requestBatchDownload(visible.map(\.storeApp))
-                            } label: {
-                                Label(batchProgress.map { AppText.text("正在添加 \($0.done)/\($0.total)") }
-                                        ?? AppText.text("全部备份（\(visible.count) 个）"),
-                                      systemImage: "square.and.arrow.down.on.square")
-                                    .fontWeight(.semibold)
-                            }
-                            .disabled(batchProgress != nil)
-                            .accessibilityIdentifier("purchased.backup-all")
                         }
                     }
                 }
