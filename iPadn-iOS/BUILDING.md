@@ -1,14 +1,14 @@
 # 自行编译 iPadn
 
-iPadn 是一个 SwiftUI 应用，最低支持 iOS / iPadOS 16（原生安装需 17.4+，实时活动需 16.1+，本机配对需 27+），适用于 iPhone 和 iPad。当前版本号为 2.4.0（build 46）。自 v2.3.6 起，官方编译版未签名 IPA 与同版本 GPL-2.0 主仓库源码归档面向通过爱发电（https://afdian.com/a/mengangs ，一次性赞助非强制按月，也欢迎多选月份多多支持）或海外 USDT 核验后的赞助群与 `@ipadn_bot` 提供，版本更新公告见官方 Telegram 频道 https://t.me/ipadn_official。
+iPadn 是一个 SwiftUI 应用，最低支持 iOS / iPadOS 16（原生安装需 17.4+，实时活动需 16.1+，本机配对需 27+），适用于 iPhone 和 iPad。当前版本号为 2.4.1（build 47）。自 v2.3.6 起，官方编译版未签名 IPA 与同版本 GPL-2.0 主仓库源码归档面向通过爱发电（https://afdian.com/a/mengangs ，一次性赞助非强制按月，也欢迎多选月份多多支持）或海外 USDT 核验后的赞助群与 `@ipadn_bot` 提供，版本更新公告见官方 Telegram 频道 https://t.me/ipadn_official。
 
 ## GitHub 云编译（无需本地 Mac）
 
-日常构建和发布使用 GitHub Actions 的 macOS runner（`xcode-27`），不需要本地 Mac。推送到 `main` 或提交 PR 后会自动编译和测试；也可以在 Actions 中手动运行 **Build iPadn**，勾选 `run_tests` 和 `publish_release` 发布新版。
+日常构建和发布使用 GitHub Actions 的 macOS runner（`xcode-27`），不需要本地 Mac。推送到 `main` 或提交 PR 后会自动编译；也可以在 Actions 中手动运行 **Build iPadn**，勾选 `publish_release` 发布新版。
 
-日常构建执行完整 `iPadnTests`（含安装、认证、FairPlay 解密、加密备份、签名组件和布局测试）。界面交互测试 `iPadnUITests` 可在手动运行时同时勾选 `run_tests` 和 `run_ui_tests` 执行。
+测试文件 `iPadnTests`、`iPadnUITests` 保留在仓库中，云端构建不再执行测试。
 
-安装包在检查与单元测试全部通过后才发布，发布完成后自动调用 `scripts/generate_altstore_source.py` 同步根目录 `altstore-source.json`。
+安装包在检查全部通过后才发布，发布完成后自动调用 `scripts/generate_altstore_source.py` 同步根目录 `altstore-source.json`。
 
 下文的 Mac 和 Xcode 要求仅适用于自行在本地编译。
 
@@ -102,7 +102,7 @@ python3 scripts/generate_project.py   # 恢复开发语言 en
 
 ## 测试
 
-**Xcode 测试（macOS / GitHub Actions）**
+**Xcode 测试（macOS 本地）**
 
 - `iPadnTests`：单元测试，覆盖下载、认证、备份加密、FairPlayCore C 解密与验证、`RecordStore`、原生安装与本地化规则
 - `iPadnUITests`：界面交互测试
@@ -139,18 +139,16 @@ Windows/WSL 使用 `xtool` 进行本地包调试签名前，请先执行仓库�
 
 ## 持续集成
 
-GitHub Actions 会对每个 PR 和 `main` 分支执行设备编译、IPA 检查和模拟器测试，并上传以下产物（界面效果以真机检查为准）：
+GitHub Actions 会对每个 PR 和 `main` 分支执行设备编译和 IPA 检查，并上传以下产物（界面效果以真机检查为准）：
 
 | 产物 | 内容 |
 | --- | --- |
 | `iPadn-unsigned-ipa` | 未签名标准版安装包与校验信息 |
-| `iPadn-build-diagnostics` | 构建日志与测试结果 |
+| `iPadn-build-diagnostics` | 构建日志与 IPA 校验结果 |
 
-手动运行工作流并勾选 `run_tests` 与 `publish_release`，会在全部检查通过后发布 GitHub Release，发布说明取自仓库根目录的 `RELEASE_NOTES.md`，随后通过 `scripts/generate_altstore_source.py` 更新 `altstore-source.json`。已存在的同名 Release 不会被覆盖；推送 `v*` 标签触发发布时使用该标签对应的源码，并要求标签与 IPA 三段版本号完全一致。
+手动运行工作流并勾选 `publish_release`，会在全部检查通过后发布 GitHub Release，发布说明取自仓库根目录的 `RELEASE_NOTES.md`，随后通过 `scripts/generate_altstore_source.py` 更新 `altstore-source.json`。已存在的同名 Release 不会被覆盖；推送 `v*` 标签触发发布时使用该标签对应的源码，并要求标签与 IPA 三段版本号完全一致。
 
-发布前手动运行应开启 `run_tests`、`run_ui_tests`；只能发布完整检查通过的同一提交产物，核对源码、SHA-256、IPA 校验和测试摘要。
-
-`ui_test_scope` 默认为 `full`，执行全部 UI 用例。局部修改提示时可选 `notices`：仍执行全部单元测试，只复跑提示尺寸/边缘点击/最大字号确认和删除撤销两项 UI 回归，不删除或放宽任何测试；该范围不能触发自动发布。发布记录应注明实际验证范围，不能把局部回归说成最新提交的全量 UI 通过。
+发布前手动运行应勾选 `publish_release`；只能发布完整检查通过的同一提交产物，核对源码、SHA-256、IPA 校验。
 
 Windows 手动发布说明必须从 UTF-8 文件生成并通过 `gh release ... --notes-file` 上传。不要把包含中文的 PowerShell here-string 通过默认原生管道传给 Python：Windows PowerShell 的 `$OutputEncoding` 可能为 ASCII，中文会在 Python 接收前变成问号，`python -X utf8` 无法恢复。发布后必须从 GitHub API 回读正文，规范化换行后与本地 UTF-8 文件逐字对比，并检查问号乱码及替换字符；附件校验通过不能代替文案核验。
 

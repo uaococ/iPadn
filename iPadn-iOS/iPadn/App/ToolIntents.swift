@@ -137,30 +137,6 @@ struct DownloadStatusIntent: AppIntent {
     }
 }
 
-struct PauseAllDownloadsIntent: AppIntent {
-    static var title: LocalizedStringResource = "暂停全部下载"
-    static var description = IntentDescription("暂停正在进行和等待中的下载，进度会保留。")
-    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let manager = AppContainer.shared.downloads
-        await manager.loaded()
-        let count = manager.jobs.filter { $0.status == .running || $0.status == .queued }.count
-        manager.pauseAll()
-        return .result(dialog: "\(AppText.text("已暂停 \(count) 个下载任务"))")
-    }
-}
-
-struct ResumeAllDownloadsIntent: AppIntent {
-    static var title: LocalizedStringResource = "继续全部下载"
-    static var description = IntentDescription("继续所有已暂停的下载。")
-    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let manager = AppContainer.shared.downloads
-        await manager.loaded()
-        let count = manager.jobs.filter { $0.status == .paused }.count
-        manager.resumeAll()
-        return .result(dialog: "\(AppText.text("已继续 \(count) 个下载任务"))")
-    }
-}
-
 struct FollowAppIntent: AppIntent {
     static var title: LocalizedStringResource = "关注应用"
     static var description = IntentDescription("关注 App ID 或 App Store 链接对应的应用；有新版本、降价或限免时提醒你。")

@@ -887,8 +887,6 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         persist()
     }
-    func pauseAll() { for job in jobs where job.status == .running || job.status == .queued { pause(job.id) } }
-    func resumeAll() { for job in jobs where job.status == .paused { resume(job.id) } }
     func move(from offsets: IndexSet, to destination: Int) {
         // SwiftUI's move helper lives in SwiftUI; explicit order mutation keeps service UI-independent.
         let selected = offsets.sorted().map { jobs[$0] }
