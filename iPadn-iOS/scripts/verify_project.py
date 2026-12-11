@@ -131,10 +131,10 @@ for file in ROOT.rglob("*.swift"):
     try: balance_swift(file.read_text(encoding="utf-8", errors="replace"))
     except AssertionError as error: failures.append(str(file.relative_to(ROOT)) + ": " + str(error))
 
-# Localization: Chinese source strings keyed by their own text, every shipped
-# language translated in the same catalogs. A language missing a value would show
-# the development language (English) for that string instead.
-LANGUAGES = ["zh-Hans", "en", "zh-Hant", "ja", "ko", "ru", "es", "fr", "de", "pt-BR", "ar"]
+# Localization: Chinese source strings keyed by their own text, Simplified Chinese
+# only (other languages were removed in item 85). A key missing its zh-Hans value
+# would show the key itself instead.
+LANGUAGES = ["zh-Hans"]
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:lld|ld|d|u|@|lf|f|%)|\$\{[A-Za-z]+\}")
 catalogs = {}
 for name, file in [("Localizable", ROOT / "iPadn/Resources/Localizable.xcstrings"),
@@ -160,15 +160,13 @@ for name, file in [("Localizable", ROOT / "iPadn/Resources/Localizable.xcstrings
             for form in unit.get("variations", {}).get("plural", {}).values():
                 values.append(form["stringUnit"].get("value", ""))
             check(values and all(v != "" for v in values), name + ".xcstrings: empty value for " + repr(key) + " (" + language + ")")
-            if language not in ("zh-Hans", "zh-Hant", "ja"):
-                check(not any("\u4e00" <= c <= "\u9fff" for v in values for c in v), name + ".xcstrings: Chinese left in " + language + " for " + repr(key))
             if expected is not None:
                 for v in values:
                     check(sorted(PLACEHOLDER.findall(v)) == expected, name + ".xcstrings: placeholders differ in " + language + " for " + repr(key))
-        if "variations" in localizations.get("en", {}):
+        if "variations" in localizations.get("zh-Hans", {}):
             check("%lld" in key or "%d" in key or "%@" in key, name + ".xcstrings: plural without a number in " + repr(key))
 target_project = objects[project["rootObject"]]
-check(target_project.get("developmentRegion") == "en", "The development language must stay en so other languages see English")
+check(target_project.get("developmentRegion") == "zh-Hans", "The development language must stay zh-Hans (only zh-Hans is shipped)")
 check("zh-Hans" in (target_project.get("knownRegions") or []), "knownRegions must include zh-Hans")
 for language in LANGUAGES:
     check(language in (target_project.get("knownRegions") or []), "knownRegions must include " + language)
@@ -191,8 +189,8 @@ for language in LANGUAGES:
     check(shortcut_strings.is_file() and shortcut_strings.read_text(encoding="utf-8").splitlines() == expected_lines,
           "AppShortcuts.strings differs from the catalog for " + language)
 check("Localizable.xcstrings" in resource_paths, "The Live Activity catalog is not in the extension's resources")
-check(catalogs.get("InfoPlist", {}).get("strings", {}).get("NSLocalNetworkUsageDescription", {}).get("localizations", {}).get("en") is not None,
-      "InfoPlist.xcstrings must translate NSLocalNetworkUsageDescription")
+check(catalogs.get("InfoPlist", {}).get("strings", {}).get("NSLocalNetworkUsageDescription", {}).get("localizations", {}).get("zh-Hans") is not None,
+      "InfoPlist.xcstrings must translate NSLocalNetworkUsageDescription into zh-Hans")
 
 version_pairs = set()
 for cfg in objects.values():
@@ -217,7 +215,7 @@ if ARGS.strict_oss:
         check(prohibited not in expected and not (runtime / prohibited).exists() and not (ROOT / "vendor/SAPRuntime/files" / prohibited).exists(),
               "Unauthorized proprietary/unsourced artifact present (--strict-oss): " + prohibited)
 report = {"passed": not failures, "app_swift_files": len(actual_swift), "project_objects": len(objects), "runtime_sha256": hashes,
-          "checks": ["OpenStep project graph", "referenced files", "FairPlayCore target & modulemap", "plist parsing", "icon filenames and opaque square dimensions", "shared scheme targets", "three-part semver & build number alignment", "Swift lexical delimiters", "bundled runtime hashes & licenses", "string catalogs (zh-Hans, en, zh-Hant, ja, ko, ru, es, fr, de, pt-BR, ar; placeholders)"],
+          "checks": ["OpenStep project graph", "referenced files", "FairPlayCore target & modulemap", "plist parsing", "icon filenames and opaque square dimensions", "shared scheme targets", "three-part semver & build number alignment", "Swift lexical delimiters", "bundled runtime hashes & licenses", "string catalogs (zh-Hans only; placeholders)"],
           "not_run": ["Swift compilation/type checking", "XCTest", "iOS Simulator", "real device", "Apple account/server requests", "IPA installation"], "failures": failures}
 (ROOT / "build").mkdir(exist_ok=True)
 (ROOT / "build/verification.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

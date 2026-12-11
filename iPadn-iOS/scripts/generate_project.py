@@ -11,13 +11,13 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 
 # `xcodebuild -exportLocalizations` refuses to run when the project's
-# development language differs from a string catalog's source language, so
-# extraction needs a throwaway project whose development language is Chinese.
-# The shipped project keeps English as its development language: devices in
-# languages the app doesn't ship then see English rather than Chinese.
+# development language differs from a string catalog's source language.
+# The shipped project keeps zh-Hans as its development language (item 85:
+# only Simplified Chinese is shipped), which matches the catalogs' source
+# language, so extraction works on the shipped project directly.
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--development-language", default="en",
-                    help="Only for -exportLocalizations; regenerating without it restores en.")
+parser.add_argument("--development-language", default="zh-Hans",
+                    help="Override for -exportLocalizations; regenerating without it restores zh-Hans.")
 OPTIONS = parser.parse_args()
 objects = {}
 
@@ -51,7 +51,7 @@ for path in sorted((ROOT / "iPadn").rglob("*.swift"), key=lambda path: tuple(par
 # up by the rglob above like every other app source; it is not TestFlight code.
 resources = []
 # String catalogs hold every user-facing string. The source language stays
-# Chinese (the keys are the Chinese text); English is translated in the catalog.
+# Chinese (the keys are the Chinese text); only Simplified Chinese is shipped.
 for path, file_type in [("Resources/SAPRuntime", "folder"), ("Resources/RevealAnimations", "folder"), ("Resources/Assets.xcassets", "folder.assetcatalog"), ("Resources/PrivacyInfo.xcprivacy", "text.xml"), ("Resources/app-name-directory.json", "text.json"),
                        ("Resources/Localizable.xcstrings", "text.json.xcstrings"), ("Resources/InfoPlist.xcstrings", "text.json.xcstrings"), ("Resources/ZIPFoundation-MIT.txt", "text")]:
     reference = add("File/" + path, "PBXFileReference", lastKnownFileType=file_type, path=path, sourceTree="<group>")
@@ -211,10 +211,10 @@ objects[app_id]["buildPhases"].append(add("EmbedExtensions", "PBXCopyFilesBuildP
     dstSubfolderSpec="13", files=[embed], name="Embed Foundation Extensions", runOnlyForDeploymentPostprocessing="0"))
 project_id = add("Project", "PBXProject", attributes={"BuildIndependentTargetsInParallel": "1", "LastUpgradeCheck": "1600",
     "TargetAttributes": {app_id: {"CreatedOnToolsVersion": "16.0"}, test_id: {"CreatedOnToolsVersion": "16.0", "TestTargetID": app_id}}},
-    # English is the fallback for devices whose language the app doesn't ship,
-    # while the Chinese source strings stay the keys of the string catalogs.
+    # Only Simplified Chinese is shipped; the Chinese source strings stay
+    # the keys of the string catalogs.
     buildConfigurationList=project_configs, compatibilityVersion="Xcode 14.0", developmentRegion=OPTIONS.development_language,
-    hasScannedForEncodings="0", knownRegions=["zh-Hans", "en", "zh-Hant", "ja", "ko", "ru", "es", "fr", "de", "pt-BR", "ar", "Base"], mainGroup=root_group, productRefGroup=products,
+    hasScannedForEncodings="0", knownRegions=["zh-Hans", "Base"], mainGroup=root_group, productRefGroup=products,
     projectDirPath="", projectRoot="", targets=[app_id, test_id, ui_id, extension_id], packageReferences=[package])
 
 def render(value, indent=0):

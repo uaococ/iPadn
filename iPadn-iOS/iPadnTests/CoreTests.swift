@@ -99,10 +99,9 @@ final class CoreTests: XCTestCase {
         defer { AppText.locale = savedLanguage }
         AppText.locale = Locale(identifier: "zh-Hans")
         XCTAssertEqual(WatchService.format(0, currency: "CNY", locale: Locale(identifier: "zh_CN")), "免费")
-        // The word follows the interface language, not the region.
-        AppText.locale = Locale(identifier: "en")
-        XCTAssertEqual(WatchService.format(0, currency: "CNY", locale: Locale(identifier: "zh_CN")), "Free")
-        AppText.locale = Locale(identifier: "zh-Hans")
+        // The word follows the interface language, not the region: only zh-Hans
+        // is shipped, so it is always the Chinese word.
+        XCTAssertEqual(WatchService.format(0, currency: "CNY", locale: Locale(identifier: "en_US")), "免费")
         XCTAssertTrue(WatchService.format(18, currency: "CNY", locale: Locale(identifier: "zh_CN")).contains("18"))
         XCTAssertTrue(WatchService.format(2.99, currency: "USD", locale: Locale(identifier: "zh_CN")).contains("2.99"))
         XCTAssertNil(WatchService.message(.priceRise(from: 1, to: 2), currency: "CNY"))
@@ -310,9 +309,6 @@ final class CoreTests: XCTestCase {
         let mismatchZh = mismatch.localizedDescription
         XCTAssertTrue(mismatchZh.contains("美国") || mismatchZh.contains("US"))
         XCTAssertTrue(mismatchZh.contains("中国") || mismatchZh.contains("CN"))
-        AppText.locale = Locale(identifier: "en")
-        let mismatchEn = mismatch.localizedDescription
-        XCTAssertTrue(mismatchEn.lowercased().contains("region"))
     }
 
     func testTvOSDownloadPreservesAndRestoresArtwork() {
@@ -363,9 +359,6 @@ final class CoreTests: XCTestCase {
         let dualZh = PackageService.describePlatforms(families: [2, 1], platforms: ["iPhoneOS"])
         XCTAssertTrue(dualZh.contains("iPhone") && dualZh.contains("iPad"))
         XCTAssertEqual(PackageService.describePlatforms(families: [], platforms: []), "未知")
-        AppText.locale = Locale(identifier: "en")
-        XCTAssertEqual(PackageService.describePlatforms(families: [2, 1], platforms: ["iPhoneOS"]), "iPhone and iPad")
-        XCTAssertEqual(PackageService.describePlatforms(families: [], platforms: []), "Unknown")
     }
 
     @MainActor
@@ -906,8 +899,8 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(RequestFailureLog.endpointName(""))
         let saved = AppText.locale
         defer { AppText.locale = saved }
-        AppText.locale = Locale(identifier: "en")
-        XCTAssertTrue(HTTPStatusError(code: 401).localizedDescription.contains("sign in again"))
+        AppText.locale = Locale(identifier: "zh-Hans")
+        XCTAssertTrue(HTTPStatusError(code: 401).localizedDescription.contains("重新登录"))
     }
 
     func testBackupRoundTripsAndMergesFollowedApps() throws {
@@ -1056,10 +1049,11 @@ final class CoreTests: XCTestCase {
     func testRegionLocalesFindTheirScript() {
         XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh_CN")), "免费")
         XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh-Hans_CN")), "免费")
-        XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh_TW")), "免費")
-        XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh-Hant_HK")), "免費")
-        XCTAssertTrue(AppText.sameLanguageAndScript("pt-BR", Locale(identifier: "pt_PT")))
-        XCTAssertFalse(AppText.sameLanguageAndScript("zh-Hant", Locale(identifier: "zh_CN")))
+        // Only zh-Hans is shipped, so every Chinese region locale resolves to it.
+        XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh_TW")), "免费")
+        XCTAssertEqual(AppText.text("免费", in: Locale(identifier: "zh-Hant_HK")), "免费")
+        XCTAssertTrue(AppText.sameLanguageAndScript("zh-Hans", Locale(identifier: "zh_CN")))
+        XCTAssertFalse(AppText.sameLanguageAndScript("zh-Hans", Locale(identifier: "zh_TW")))
     }
 
     func testGenreNamesFollowTheInterfaceLanguage() {
@@ -1067,14 +1061,7 @@ final class CoreTests: XCTestCase {
         defer { AppText.locale = saved }
         AppText.locale = Locale(identifier: "zh-Hans")
         XCTAssertEqual(StoreService.localizedGenre("Productivity"), "效率")
-        AppText.locale = Locale(identifier: "ja")
-        XCTAssertEqual(StoreService.localizedGenre("Productivity"), "仕事効率化")
-        AppText.locale = Locale(identifier: "ko")
-        XCTAssertEqual(StoreService.localizedGenre("Photo & Video"), "사진 및 비디오")
-        // English is Apple's own name; unknown genres pass through in every language.
-        AppText.locale = Locale(identifier: "en")
-        XCTAssertEqual(StoreService.localizedGenre("Productivity"), "Productivity")
-        AppText.locale = Locale(identifier: "ja")
+        // Only zh-Hans is shipped; unknown genres pass through untranslated.
         XCTAssertEqual(StoreService.localizedGenre("Something New"), "Something New")
     }
 
