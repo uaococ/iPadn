@@ -1,77 +1,59 @@
-## iPadn 2.4.0
+## iPadn 2.4.2
 
 **目录 / Contents**：[简体中文](#新增与改进) · [分发方式说明](#-分发方式与开源说明) · [English](#english) · [Distribution Notice](#distribution-notice)
 
-本次 **v2.4.0** 聚焦 **群内真实使用反馈与界面转场细节打磨**：修复 **iPadOS 26.5 台前调度 2FA 验证码键盘无法唤起**、**FairPlay 解密失败提示被误脱敏为 `[REDACTED]`**、**TestFlight 详情右滑闪黑 / 点头像父窗口胶囊变扁黑线**、**撤销删除恢复行黑线残留** 以及 **「已购项目」已下架应用列表图标需点进详情才显示** 等问题；新增 **iPadOS 18/26 原生顶部悬浮液态玻璃胶囊 ↔ 侧边栏切换**、**全应用 5 大主页面标题位置统一对齐**、**TestFlight 列表持久化排序**、**自定义头像随账号备份导入导出**、**账号列表直接显示商店地区** 与 **付费应用详情页直显价格**，同时将 **解密后清理商店与账号信息** 改为默认开启并完善 **无 Wi‑Fi 回环安装** 说明。安装包均未签名，请使用自用签名工具签名后安装。
+本次 **v2.4.2** 为针对赞助群反馈的专项稳定与体验修复版本，重点解决 **「已购项目 › 找出已下架的应用」跨区误报与限流误判**、**多区 Apple ID 账户余额检测不准（改为直连 Apple 官方结构化 JSON / GraphQL 接口）**，并优化 **账号长按浮起预览卡片（全宽圆角无白边闪烁）**、**居中原生账号状态弹窗** 及 **默认头像银灰渐变观感**。安装包均未签名，请使用自用签名工具签名后安装。
 
 ### 新增与改进
 
-- **iPad 原生顶部胶囊/侧边栏切换、全主页面标题对齐与 2FA 键盘修复**
-  - 重构双重认证验证码输入组件，底层改用 UIKit `UITextField` 跟踪真实第一响应者，并在 Apple 系统弹窗关闭恢复前台时自动重新拉起键盘，修复 iPadOS 26.5 台前调度下输入验证码无法唤起键盘的问题。
-  - iPadOS 18/26 接入苹果原生 `.tabViewStyle(.sidebarAdaptable)`，实现顶部悬浮液态玻璃胶囊与左侧边栏 120 Hz 平滑形变切换（iPadOS 16/17 同步提供顶部导航栏居中胶囊，可在「设置 › 外观与图标 › iPad 导航栏」切换「顶部栏与侧边栏」或「仅侧边栏」）。
-  - 统一「下载」「应用包」与「搜索」「已购项目」「账号」5 大主页面的 `PageHeader` 标题排版位置，消除 iPhone 与 iPad 切换标签页时的标题上下跳动。
-- **TestFlight 列表排序与转场动效修复（告别闪黑与黑线）**
-  - TestFlight 列表新增持久化排序（**默认排序 / 最近更新 / 即将过期 / 按名称**），顶部排序图标优化为轻量化线框样式（非默认排序时带小圆点提示）。
-  - 修复进入 TestFlight 详情页卡顿及右滑返回瞬间顶部头像与液态玻璃胶囊闪黑的问题：接入 UIKit `transitionCoordinator` 同步导航栏外观切换，主列表改用 `LazyVStack` 并通过 `.drawingGroup(opaque: true)` 缓存背景大半径模糊。
-  - 将 TestFlight 右上角「账号与设置」与「网络与诊断」由模态 `.sheet` 改为原生 `NavigationStack` Push 页面，消除 iOS 26/27 下模态遮罩导致父窗口胶囊变扁并出现黑线的问题；同步移除删除撤销恢复行展开过程中的黑色描边残留。
-- **FairPlay 默认清理商店信息，修复建议误脱敏为 `[REDACTED]`**
-  - 「解密后清理商店与账号信息」开关改为**默认开启**，减少导出分享时意外携带个人商店与账号元数据（可随时在解密选项或原始 IPA 详情页切换）。
-  - 修复 FairPlay 解密失败时静态操作指引因包含 `Apple ID` / `authorization` 等词被正则误替换为 `[REDACTED]` 的问题，确保英文及多语言排查提示完整可读。
-- **已下架应用列表图标自动加载、账号地区直显、头像随备份迁移与价格展示**
-  - 「已购项目」中已下架应用在列表滚到可见位置时自动通过静默只读票据补齐图标并持久化缓存（不触发 2FA 或重登、不领取许可），无需逐个点进详情页即可在列表中正常显示图标。
-  - 「账号」页所有账号行直接显示对应 **商店地区**（如 `商店地区：US / CN`），多区账号一目了然。
-  - 账号配置备份（`.ipadnbackup`）新增 **自定义头像** 同步导出与校验导入（导入上限提升至 `16 MB`，导入时按已载入账号过滤防孤儿文件，自动重编码为 `512×512` 规范图像）。
-  - 付费应用详情页顶部信息条前置显示 **当前商店价格与地区**（免费与已下架应用保持简洁不占栏）。
-- **明确无 Wi‑Fi 回环安装提示**
-  - 统一将原生安装网络文案调整为「连接 Wi‑Fi」，并在「安装设置」与文档中补充 **无 Wi‑Fi 环境下开启飞行模式 + 代理回环（`10.7.0.1`）离线安装技巧**、8 款主流代理工具回环配置指引及防仿冒站点 `ipadn.cn` 安全声明。
-  - 同步补齐全部 16 条新增与更新词条的 11 种语言本地化翻译。
+- **修复「已购项目 › 找出已下架的应用」跨区误报与限流误判**
+  - 新增多地区分批核验机制（50 ID/批 × 2 并发 + 429 自动退避重试），依次检查账号主区与全球主流商店地区（含 `tvSoftware` Apple TV 应用），切换过 Apple ID 地区或跨区购买的在售应用不再被误标为「已下架」。
+  - 网络抖动或限流失败的分片标记为未决状态，绝不误判为已下架；重新检测确认 0 个下架应用时自动退出「仅看已下架」筛选态。
+- **从源头重写多区账号余额检测（全区通用、语言无关）**
+  - 「账号 › 检查状态与余额」不再依赖易受地区与页面语言影响的旧版 HTML 抓取，改为直接请求 Apple 官方 App Store 账户页同源的结构化 JSON / GraphQL 接口（`account/v1/summary/graphql`、`commerce/addFunds/info`、`account/stackable/paymentInfos`），同时自动合并认证 Cookie 与 `itspod` 路由，准确区分正余额、暂无余额与未返回状态（覆盖全球各区货币格式）。
+  - 检查结果改用居中原生「账号状态」弹窗展示，检查中指示器移至行尾避免行高跳动，并补齐 11 种语言完整本地化词条。
+- **优化账号长按预览卡片与默认头像观感**
+  - 为账号行新增独立全宽长按预览卡片，与分组行左右边缘 1:1 对齐并修复静止态圆角，彻底消除长按浮起时的四角白边闪烁与卡片缩窄问题。
+  - 适度提亮默认首字母头像的浅色与深色银灰渐变，更贴近系统原生通讯录与 App Store 视觉质感。
 
 ---
 
 ### 📦 分发方式与开源说明
 
 - **爱发电获取新版与源码（一次性赞助）**：👉 [**https://afdian.com/a/mengangs**](https://afdian.com/a/mengangs)
-  - 爱发电赞助为**一次性赞助**（非强制按月缴费，仅因爱发电平台限制页面显示为「月」），验证一次后即可长期在赞助群或通过 `@ipadn_bot` 获取后续版本与源码归档；也非常欢迎多选月份多多支持，这会让我更有动力持续更新，后续如有新项目也会优先向高赞助支持者开放。
+  - 爱发电赞助为**一次性赞助**（非强制按月缴费，仅因爱发电平台限制页面显示为「月」），验证一次后即可长期在赞助群或通过 `@ipadn_bot` 获取后续版本与源码归档；也非常欢迎多选月份多多支持，这会让我更有动力持续更新，后续如有新项目也会优先向高赞助用户开放。
   - 公开 GitHub 仓库（`mengangs/ipadn`）保持在 **`v2.3.5`** 归档留存，不再推送新版本代码或公开免费安装包。
   - 自 **`v2.3.6`** 起，本项目继续严格遵循 **GPL-2.0-or-later** 协议，每次更新均统一提供官方编译版未签名 IPA 及同版本主仓库源码归档：
-    - `iPadn-2.4.0-unsigned.ipa`（标准版，含灵动岛实时活动与桌面小组件，有签名证书 / 巨魔 / LiveContainer 推荐直接安装）
-    - `source-v2.4.0.tar.gz`（同版本主仓库 GPL-2.0 源码归档）
+    - `iPadn-2.4.2-unsigned.ipa`（标准版，含灵动岛实时活动与桌面小组件，有签名证书 / 巨魔 / LiveContainer 推荐直接安装）
+    - `iPadn-2.4.2-lite-unsigned.ipa`（精简版，仅移除扩展以节省个人免费签名 App ID 配额，核心功能与可登录 Apple 账号数量完全一致）
+    - `source-v2.4.2.tar.gz`（同版本主仓库 GPL-2.0 源码归档）
 - **官方 Telegram 公告频道**：👉 [**https://t.me/ipadn_official**](https://t.me/ipadn_official)（仅发布版本更新公告与获取指引）。
 - **验证与海外 USDT 发货 Bot**：👉 [**@ipadn_bot**](https://t.me/ipadn_bot)（爱发电订单自助验证进赞助群；海外 USDT BEP20 赞助提交 TxID 或截图人工审核后直接私聊发包）。
-- **免责声明**：TestFlight 仍属实验性功能，建议先用备用账号体验；本项目无任何独立官网（`ipadn.cn` 非官方仿冒站点），与 Apple Inc. 无关，仅限个人合法备份、授权测试与技术研究，使用风险由用户自行承担。
+- **免责声明**：本项目无任何独立官网（`ipadn.cn` 非官方仿冒站点），与 Apple Inc. 无关，仅限个人合法备份、授权测试与技术研究，使用风险由用户自行承担。
 
 ---
 
 ### English
 
-**v2.4.0** focuses on **real sponsor-group feedback and native transition polish**: fixes **iPadOS 26.5 Stage Manager missing 2FA keyboards**, **FairPlay guidance being mistakenly wiped to `[REDACTED]`**, **TestFlight detail swipe-back black flashes / flattened capsules with black outlines behind modal sheets**, **undo-delete restoration dark-line artifacts**, and **delisted app icons not loading in the Purchased list until opened**; adds **native iPadOS 18/26 `.sidebarAdaptable` floating Liquid Glass top capsule ↔ sidebar morphing**, **unified header alignment across all 5 root tabs**, **persistent TestFlight sorting**, **custom avatar backup/restore**, **storefront regions on all account rows**, **paid app prices in the detail info strip**, **metadata stripping enabled by default**, and clearer **offline Airplane Mode loopback install** guidance. All packages are unsigned—sign with your own tool before installing.
+**v2.4.2** is a focused reliability and polish release addressing community feedback: **eliminating cross-region & rate-limit false positives in Purchased › Find Delisted Apps**, **rebuilding multi-region Apple Account balance detection on Apple's official structured JSON / GraphQL APIs**, and refining **full-width account context-menu previews**, **centered native Account Status alerts**, and **brighter default monogram avatar gradients**. All packages are unsigned—sign with your own tool before installing.
 
-#### Fixes & Improvements Since v2.3.9
+#### Fixes & Improvements Since v2.4.1
 
-- **Native iPad Top Capsule/Sidebar Morph, Unified Tab Headers & 2FA Keyboard Fix**
-  - Replaced the hidden SwiftUI 2FA field with a UIKit `UITextField` that tracks true first-responder state and re-focuses when returning active after Apple's 2FA system alert dismisses, fixing missing keyboards under iPadOS 26.5 Stage Manager.
-  - Adopted native iPadOS 18/26 `.tabViewStyle(.sidebarAdaptable)` for smooth 120 Hz floating Liquid Glass top capsule ↔ sidebar morphing (with a centered navigation-bar capsule fallback on iPadOS 16/17, configurable under **Settings › Appearance & Icon › iPad Navigation**).
-  - Unified `Downloads` and `Packages` onto the same `PageHeader` + `.rootTabBar` layout as `Search`, `Purchased`, and `Accounts`, eliminating vertical header jumps across tabs on both iPhone and iPad.
-- **TestFlight Sorting & Native Transition Polish (Zero Black Flashes / Outlines)**
-  - Added persistent TestFlight sorting (**Default / Recently Updated / Expiring Soon / Name**) with a lighter outline toolbar icon and subtle dot indicator when non-default sorting is active.
-  - Fixed TestFlight detail push stutter and swipe-back top bar/avatar black flash via UIKit `transitionCoordinator` synchronization, `LazyVStack`, and `.drawingGroup(opaque: true)` texture caching for the ambient hero blur.
-  - Converted TestFlight **Account & Settings** and **Network & Diagnostics** from dimming `.sheet` modals to native `NavigationStack` pushes—eliminating iOS 26/27 flattened capsules and dark borders on the parent toolbar—and removed the dark stroke artifact during undo-delete row restoration.
-- **Default FairPlay Metadata Stripping & `[REDACTED]` Advice Fix**
-  - Enabled **Strip Store & Account Metadata After Decryption** by default so decrypted exports don't accidentally carry personal account metadata (still toggleable per run).
-  - Stopped running `DiagnosticRedactor` over static localized FairPlay troubleshooting advice, fixing English/localized hints containing terms like "Apple ID" or "authorization" from turning into `[REDACTED]`.
-- **Auto Delisted Icons in Purchased List, Account Regions, Avatar Backup & Prices**
-  - Automatically backfills and caches icons for visible delisted apps right inside the **Purchased** list via silent, read-only ticket queries (zero 2FA prompts, rate-limited & persisted), without needing to tap into each app's detail page.
-  - Displays each account's storefront region directly on all rows in **Accounts**.
-  - Included per-account custom avatars in encrypted `.ipadnbackup` exports/imports (16 MB import cap, validated & re-encoded to `512×512`, filtered to imported accounts to prevent orphans).
-  - Surfaced paid app prices and storefront region directly in the App Detail top info strip.
-- **Clearer Offline Loopback Install Guidance**
-  - Updated native install copy to "Connect to Wi‑Fi", added the offline **Airplane Mode + `10.7.0.1` loopback** tip alongside 8 mainstream proxy loopback guides and the `ipadn.cn` impersonation warning, and completed all 11-language localizations across 16 new/updated strings.
+- **Fixed Cross-Region & Rate-Limit False Positives in Delisted App Detection**
+  - Rebuilt **Purchased › Find Delisted Apps** with throttled batching (50 IDs/batch × 2 concurrent workers + automatic HTTP 429 backoff) across the account's storefront and major global storefronts (including `entity=tvSoftware` for Apple TV apps), so cross-region purchases are no longer falsely marked delisted.
+  - Failed or rate-limited chunks are now recorded as inconclusive rather than delisted, and re-running a check that finds 0 delisted apps automatically exits the delisted-only filter.
+- **Rebuilt Multi-Region Account Balance Detection (Language-Agnostic)**
+  - Replaced legacy HTML scraping with Apple's official App Store Account Settings structured JSON / GraphQL endpoints (`account/v1/summary/graphql`, `commerce/addFunds/info`, and `account/stackable/paymentInfos`), paired with merged session cookies and automatic `itspod` routing so store credit is accurately detected across all storefronts and currencies.
+  - Switched status check output to a centered native **Account Status** alert with a trailing inline spinner (zero row-height jump) and completed 11-language localizations.
+- **Refined Account Long-Press Preview & Default Avatar Gradient**
+  - Added a dedicated full-width context-menu preview card matching the inset-grouped row width 1:1 with symmetric rounded corners, eliminating corner flashes and narrowing on long-press.
+  - Lightened the default initial avatar silver-gray gradient in both Light and Dark modes to better match native iOS Contacts / App Store aesthetics.
 
 #### Distribution Notice
 - **Get Builds & Matching Source on Afdian (One-Time Sponsorship)**: [**https://afdian.com/a/mengangs**](https://afdian.com/a/mengangs)
   - Sponsorship on Afdian is a **one-time sponsorship** (not a required monthly subscription — Afdian's platform UI only displays "/month"); once verified, you retain ongoing access to future builds and matching source archives in the sponsor group or via `@ipadn_bot`. Selecting multiple months for extra support is warmly welcome—it keeps updates going strong, and future new projects will be opened first to higher-tier sponsors.
   - The public GitHub repository (`mengangs/ipadn`) remains archived at **`v2.3.5`**.
-  - Starting with **`v2.3.6`**, official compiled unsigned build (`iPadn-2.4.0-unsigned.ipa`) together with the matching main-repository GPL-2.0 source archive (`source-v2.4.0.tar.gz`) is distributed.
+  - Starting with **`v2.3.6`**, official compiled unsigned Standard (`iPadn-2.4.2-unsigned.ipa`) and Lite (`iPadn-2.4.2-lite-unsigned.ipa`) builds together with the matching main-repository GPL-2.0 source archive (`source-v2.4.2.tar.gz`) are distributed together.
 - **Official Telegram Channel**: [**https://t.me/ipadn_official**](https://t.me/ipadn_official) (release announcements only).
 - **Verification & Overseas USDT Delivery Bot**: [**@ipadn_bot**](https://t.me/ipadn_bot) (verify Afdian orders for sponsor group access, or submit overseas USDT BEP20 proof for manual review and direct DM delivery).
 - Released under [GPL-2.0-or-later](LICENSE) for authorized personal backups, testing, and research; iPadn has no standalone official website (`ipadn.cn` is an unauthorized impersonation site) and is unaffiliated with Apple Inc., with all account or data risks assumed by the user.

@@ -871,8 +871,8 @@ private struct RevealDeleteModifier: ViewModifier {
             }
             .compatibleInteractionShape(Rectangle())
             .contentShape(.contextMenuPreview, RevealPreviewShape(
-                top: grouping == .middle ? 14 * driver.rounding : 24,
-                bottom: grouping == .standalone ? 24 : 14 * driver.rounding,
+                top: grouping == .standalone ? 24 : 20,
+                bottom: grouping == .standalone ? 24 : 20,
                 verticalInset: grouping == .standalone ? verticalPadding : 0
             ))
             .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in

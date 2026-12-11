@@ -1,6 +1,6 @@
 # 自行编译 iPadn
 
-iPadn 是一个 SwiftUI 应用，最低支持 iOS / iPadOS 16（原生安装需 17.4+，实时活动需 16.1+，本机配对需 27+），适用于 iPhone 和 iPad。当前版本号为 2.4.1（build 47）。自 v2.3.6 起，官方编译版未签名 IPA 与同版本 GPL-2.0 主仓库源码归档面向通过爱发电（https://afdian.com/a/mengangs ，一次性赞助非强制按月，也欢迎多选月份多多支持）或海外 USDT 核验后的赞助群与 `@ipadn_bot` 提供，版本更新公告见官方 Telegram 频道 https://t.me/ipadn_official。
+iPadn 是一个 SwiftUI 应用，最低支持 iOS / iPadOS 16（原生安装需 17.4+，实时活动需 16.1+，本机配对需 27+），适用于 iPhone 和 iPad。当前版本号为 2.4.2（build 48）。自 v2.3.6 起，官方编译版未签名 IPA 与同版本 GPL-2.0 主仓库源码归档面向通过爱发电（https://afdian.com/a/mengangs ，一次性赞助非强制按月，也欢迎多选月份多多支持）或海外 USDT 核验后的赞助群与 `@ipadn_bot` 提供，版本更新公告见官方 Telegram 频道 https://t.me/ipadn_official。
 
 ## GitHub 云编译（无需本地 Mac）
 

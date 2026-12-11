@@ -2232,24 +2232,42 @@ final class ToolStore: ObservableObject {
     }
     @Published private(set) var checkingListings = false
 
-    /// Looks up every purchase in the account's storefront; returns how many
-    /// are no longer on sale, or nil when the lookup failed.
+    /// Looks up every purchase across the account's storefront and major storefronts
+    /// so cross-region purchases (after switching Apple ID regions) or rate-limited
+    /// chunks are never falsely flagged as delisted. Returns how many are verified
+    /// delisted, or nil when the lookup could not be verified.
     func checkOwnedListings() async -> Int? {
         guard !owned.isEmpty, !checkingListings else { return nil }
         let accountID = apple.activeID
-        let country = watchCountry
+        let primary = watchCountry
+        let secondary = settings.store.country.uppercased()
         let ids = owned.map(\.id)
         checkingListings = true
         defer { checkingListings = false }
-        guard var found = try? await StoreService.lookup(ids: ids, country: country).apps else { return nil }
-        // The list lookup can leave out an app now and then: ask again for those.
-        let missing = ids.filter { found[$0] == nil }
-        if !missing.isEmpty {
-            guard let again = try? await StoreService.lookup(ids: missing, country: country).apps else { return nil }
-            found.merge(again) { first, _ in first }
+        let (verified, anySucceeded) = await StoreService.verifyOwnedListings(
+            ids: ids,
+            primaryCountry: primary,
+            secondaryCountry: secondary == primary ? nil : secondary
+        )
+        guard !Task.isCancelled, apple.activeID == accountID else { return nil }
+        guard anySucceeded else { return nil }
+        let hasUnverifiedOnly = !verified.values.contains(.delisted) && verified.values.contains(.inconclusive)
+        if hasUnverifiedOnly && !verified.values.contains(.listed) {
+            return nil
         }
-        guard apple.activeID == accountID else { return nil }
-        ownedListed = Dictionary(uniqueKeysWithValues: ids.map { ($0, found[$0] != nil) })
+        var updated: [String: Bool] = [:]
+        updated.reserveCapacity(ids.count)
+        for id in ids {
+            switch verified[id] {
+            case .listed:
+                updated[id] = true
+            case .delisted:
+                updated[id] = false
+            case .inconclusive, nil:
+                break
+            }
+        }
+        ownedListed = updated
         if let accountID {
             for id in visibleMissingOwnedArtwork where ownedListed[id] == false {
                 enqueueDelistedArtworkIfEligible(id, accountID: accountID)

@@ -197,7 +197,11 @@ struct PurchasedView: View {
                 if !store.checkingListings { store.errorMessage = AppText.text("暂时无法检查商店状态，请稍后重试。") }
                 return
             }
-            if count == 0 { store.infoMessage = AppText.text("所有已购应用都还在售"); return }
+            if count == 0 {
+                withAnimation { delistedOnly = false }
+                store.infoMessage = AppText.text("所有已购应用都还在售")
+                return
+            }
             withAnimation { delistedOnly = true; term = ""; query = ""; months = 0 }
         }
     }

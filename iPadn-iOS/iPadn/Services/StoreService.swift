@@ -349,16 +349,20 @@ enum StoreService {
         ids: [String],
         country: String,
         timeoutInterval: TimeInterval? = nil,
-        retryTransient: Bool? = nil
+        retryTransient: Bool? = nil,
+        chunkSize: Int = 100,
+        maxConcurrency: Int = 4
     ) async throws -> (apps: [String: StoreApp], nativeMac: Set<String>) {
         let ids = ids.filter { UInt64($0).map { $0 > 0 } == true }
-        let chunks = stride(from: 0, to: ids.count, by: 100).map { Array(ids[$0..<min($0 + 100, ids.count)]) }
+        let safeChunkSize = max(1, min(chunkSize, 100))
+        let safeConcurrency = max(1, min(maxConcurrency, 4))
+        let chunks = stride(from: 0, to: ids.count, by: safeChunkSize).map { Array(ids[$0..<min($0 + safeChunkSize, ids.count)]) }
         var found: [String: StoreApp] = [:]
         var nativeMac = Set<String>()
         // Large purchase lists: a few chunks at a time instead of one after another.
         try await withThrowingTaskGroup(of: [(app: StoreApp, mac: Bool)].self) { group in
             var pending = chunks.makeIterator()
-            for _ in 0..<4 {
+            for _ in 0..<safeConcurrency {
                 if let chunk = pending.next() {
                     group.addTask { try await lookupChunk(chunk, country: country, timeoutInterval: timeoutInterval, retryTransient: retryTransient) }
                 }
@@ -374,6 +378,129 @@ enum StoreService {
             }
         }
         return (found, nativeMac)
+    }
+
+    /// Verifies listing status for a user's full purchase library across storefronts.
+    /// Checks the account's primary storefront first, then sweeps major storefronts for
+    /// missing IDs so cross-region purchases (after switching Apple ID regions) or
+    /// region-exclusive apps are never misclassified as delisted. Chunks that fail due
+    /// to transient rate-limiting/network errors remain `.inconclusive` rather than
+    /// being falsely flagged `.delisted`.
+    static func verifyOwnedListings(
+        ids: [String],
+        primaryCountry: String,
+        secondaryCountry: String? = nil
+    ) async -> (statuses: [String: DelistedVerification], anySucceeded: Bool) {
+        let validIDs = Array(Set(ids.filter { UInt64($0).map { $0 > 0 } == true })).sorted()
+        guard !validIDs.isEmpty else { return ([:], true) }
+
+        var seenCountry = Set<String>()
+        let candidateCountries = ([primaryCountry, secondaryCountry ?? ""] + fallbackCountries + ["TR", "MO"])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .filter { !$0.isEmpty && seenCountry.insert($0).inserted }
+
+        var remaining = Set(validIDs)
+        var statuses: [String: DelistedVerification] = [:]
+        var anySucceeded = false
+        var hadUnrecoveredFailure = false
+
+        func probeCountry(_ country: String, targetIDs: [String]) async -> Bool {
+            let chunks = stride(from: 0, to: targetIDs.count, by: 50).map { Array(targetIDs[$0..<min($0 + 50, targetIDs.count)]) }
+            var countryHadFailure = false
+            // Process 2 chunks at a time to stay well below Apple's lookup rate limits.
+            var index = 0
+            while index < chunks.count {
+                guard !Task.isCancelled else { return false }
+                let batchEnd = min(index + 2, chunks.count)
+                let slice = Array(chunks[index..<batchEnd])
+                index = batchEnd
+                await withTaskGroup(of: (chunk: [String], rows: [(app: StoreApp, mac: Bool)]?, failed: Bool).self) { group in
+                    for chunk in slice {
+                        group.addTask {
+                            do {
+                                let rows = try await lookupChunk(chunk, country: country, timeoutInterval: 10, retryTransient: true)
+                                return (chunk, rows, false)
+                            } catch {
+                                if Task.isCancelled { return (chunk, nil, true) }
+                                // One extra gentle retry after a short pause for HTTP 429 bursts.
+                                try? await Task.sleep(nanoseconds: 700_000_000)
+                                guard !Task.isCancelled else { return (chunk, nil, true) }
+                                do {
+                                    let rows = try await lookupChunk(chunk, country: country, timeoutInterval: 10, retryTransient: true)
+                                    return (chunk, rows, false)
+                                } catch {
+                                    return (chunk, nil, true)
+                                }
+                            }
+                        }
+                    }
+                    for await result in group {
+                        if result.failed {
+                            countryHadFailure = true
+                        } else {
+                            anySucceeded = true
+                            for row in result.rows ?? [] {
+                                if remaining.remove(row.app.id) != nil {
+                                    statuses[row.app.id] = .listed
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return !countryHadFailure
+        }
+
+        var failedCountries: [String] = []
+        for country in candidateCountries {
+            guard !remaining.isEmpty, !Task.isCancelled else { break }
+            let ok = await probeCountry(country, targetIDs: Array(remaining).sorted())
+            if !ok, !Task.isCancelled {
+                failedCountries.append(country)
+            }
+        }
+
+        // Second pass only for storefronts that failed on the first sweep.
+        if !remaining.isEmpty, !failedCountries.isEmpty, !Task.isCancelled {
+            for country in failedCountries {
+                guard !remaining.isEmpty, !Task.isCancelled else { break }
+                let ok = await probeCountry(country, targetIDs: Array(remaining).sorted())
+                if !ok, !Task.isCancelled {
+                    hadUnrecoveredFailure = true
+                }
+            }
+        }
+
+        // Pure Apple TV listings are omitted by default iTunes lookup unless entity=tvSoftware is queried.
+        if !remaining.isEmpty, !Task.isCancelled {
+            let tvCountries = Array(candidateCountries.prefix(3))
+            for country in tvCountries where !remaining.isEmpty && !Task.isCancelled {
+                let tvChunks = stride(from: 0, to: remaining.count, by: 50).map { offset -> [String] in
+                    let sorted = Array(remaining).sorted()
+                    return Array(sorted[offset..<min(offset + 50, sorted.count)])
+                }
+                for chunk in tvChunks where !Task.isCancelled {
+                    if let tvURL = try? endpoint("https://itunes.apple.com/lookup", items: [
+                        URLQueryItem(name: "id", value: chunk.joined(separator: ",")),
+                        URLQueryItem(name: "country", value: country),
+                        URLQueryItem(name: "entity", value: "tvSoftware")
+                    ]), let tvRows = (try? await HTTPClient.shared.json(tvURL, timeoutInterval: 8, retryTransient: true) as? [String: Any])?["results"] as? [[String: Any]] {
+                        anySucceeded = true
+                        for row in tvRows {
+                            let id = plistString(row["trackId"])
+                            if remaining.remove(id) != nil {
+                                statuses[id] = .listed
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for id in remaining {
+            statuses[id] = (anySucceeded && !hadUnrecoveredFailure && !Task.isCancelled) ? .delisted : .inconclusive
+        }
+        return (statuses, anySucceeded)
     }
 
     enum DelistedVerification: Equatable, Sendable {

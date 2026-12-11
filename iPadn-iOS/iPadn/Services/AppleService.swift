@@ -398,10 +398,16 @@ final class AppleService: ObservableObject {
         return refreshed
     }
 
+    enum AccountBalanceState: Equatable, Sendable {
+        case amount(String)
+        case none
+        case unavailable
+    }
+
     struct AccountStatusCheckResult: Sendable {
         let accountID: String
         let storeCountry: String?
-        let creditDisplay: String
+        let balance: AccountBalanceState
         let checkedAt: Date
     }
 
@@ -463,27 +469,67 @@ final class AppleService: ObservableObject {
             throw failure
         }
 
-        let credit = plistString(raw["creditDisplay"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawCredit = plistString(raw["creditDisplay"]).trimmingCharacters(in: .whitespacesAndNewlines)
         var cookieHeaders: [String: String] = [:]
         for (key, value) in response.allHeaderFields { cookieHeaders[String(describing: key)] = String(describing: value) }
         let cookies = response.url.map { HTTPCookie.cookies(withResponseHeaderFields: cookieHeaders, for: $0) } ?? []
-        let freshCookie = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        let baseCookie = liveCookies[account.id] ?? account.cookie
+        let mergedFreshCookie = cookies.isEmpty ? baseCookie : Self.mergedCookie(baseCookie, with: cookies)
         let freshToken = plistString(raw["passwordToken"])
+        let freshDSID = plistString(raw["dsPersonId"]).isEmpty ? account.dsid : plistString(raw["dsPersonId"])
         let setStore = response.value(forHTTPHeaderField: "X-Set-Apple-Store-Front")?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fullStore = !setStore.isEmpty ? setStore : (account.fullStoreFront.isEmpty ? account.storeFront : account.fullStoreFront)
         let resolvedStoreFront = StoreService.storefrontIdentifier(fullStore)
         let checkedAt = Date()
 
+        let effectiveToken = freshToken.isEmpty ? account.passwordToken : freshToken
+        var resolvedPod = Self.capturePod(from: response, current: commercePods[freshDSID] ?? "")
+        if resolvedPod.isEmpty, let cookiePod = Self.cookieValue(named: "itspod", in: mergedFreshCookie),
+           cookiePod.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            resolvedPod = cookiePod
+        }
+        if !resolvedPod.isEmpty { commercePods[freshDSID] = resolvedPod }
+
+        // Apple's `authenticate` plist often leaves `creditDisplay` empty even when an account
+        // holds store credit. Prefer Apple's structured, language-agnostic Commerce JSON/GraphQL
+        // APIs (`account/v1/summary/graphql`, `commerce/addFunds/info`, `account/stackable/paymentInfos`)
+        // with legacy `accountSummary` only as last-resort fallback.
+        let balanceState: AccountBalanceState
+        if case .amount(let formatted) = Self.classifyFormattedBalance(rawCredit) {
+            balanceState = .amount(formatted)
+        } else if let nestedCredit = Self.extractFormattedBalance(from: raw),
+                  case .amount(let formatted) = Self.classifyFormattedBalance(nestedCredit) {
+            balanceState = .amount(formatted)
+        } else {
+            let fetched = await fetchAccountBalance(
+                dsid: freshDSID,
+                passwordToken: effectiveToken,
+                cookie: mergedFreshCookie,
+                storeFront: fullStore,
+                pod: resolvedPod,
+                guid: deviceID
+            )
+            if !fetched.pod.isEmpty { commercePods[freshDSID] = fetched.pod }
+            balanceState = fetched.state
+        }
+
         let normalized = AppleAccount.normalizedIdentifier(account.id)
         if let idx = accounts.firstIndex(where: { AppleAccount.normalizedIdentifier($0.id) == normalized }) {
             var updated = accounts
             var entry = updated[idx]
-            if !freshCookie.isEmpty { entry.cookie = freshCookie }
+            if !mergedFreshCookie.isEmpty { entry.cookie = mergedFreshCookie }
             if !freshToken.isEmpty { entry.passwordToken = freshToken }
             if !resolvedStoreFront.isEmpty { entry.storeFront = resolvedStoreFront }
             if !fullStore.isEmpty { entry.fullStoreFront = fullStore }
-            entry.creditDisplay = credit
+            switch balanceState {
+            case .amount(let formatted):
+                entry.creditDisplay = formatted
+            case .none:
+                entry.creditDisplay = ""
+            case .unavailable:
+                break
+            }
             entry.creditUpdatedAt = checkedAt
             updated[idx] = entry
             try KeychainStore.save(updated)
@@ -494,9 +540,400 @@ final class AppleService: ObservableObject {
         return AccountStatusCheckResult(
             accountID: account.id,
             storeCountry: StoreService.country(forStorefront: resolvedStoreFront),
-            creditDisplay: credit,
+            balance: balanceState,
             checkedAt: checkedAt
         )
+    }
+
+    private nonisolated static func cookieValue(named name: String, in cookieHeader: String) -> String? {
+        for part in cookieHeader.split(separator: ";") {
+            let trimmed = part.trimmingCharacters(in: .whitespaces)
+            guard let eq = trimmed.firstIndex(of: "=") else { continue }
+            let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces)
+            if key.caseInsensitiveCompare(name) == .orderedSame {
+                let value = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+                return value.isEmpty ? nil : value
+            }
+        }
+        return nil
+    }
+
+    /// Classifies a formatted currency string into `.amount` (contains any non-zero digit),
+    /// `.none` (explicit zero like "$0.00" / "¥0"), or `nil` (empty / not a numeric amount).
+    private nonisolated static func classifyFormattedBalance(_ raw: String?) -> AccountBalanceState? {
+        guard let raw else { return nil }
+        let cleaned = raw
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty,
+              cleaned.count <= 32,
+              cleaned.contains(where: \.isNumber),
+              !cleaned.contains("/"),
+              !cleaned.lowercased().contains("http") else {
+            return nil
+        }
+        let hasNonZeroDigit = cleaned.unicodeScalars.contains { scalar in
+            scalar.value >= 49 && scalar.value <= 57 // ASCII '1'...'9'
+        }
+        return hasNonZeroDigit ? .amount(cleaned) : .none
+    }
+
+    private func fetchAccountBalance(
+        dsid: String,
+        passwordToken: String,
+        cookie: String,
+        storeFront: String,
+        pod: String,
+        guid: String
+    ) async -> (state: AccountBalanceState, pod: String) {
+        var activeCookie = cookie
+        var activePod = (pod.allSatisfy { $0.isASCII && $0.isNumber }) ? pod : ""
+
+        func buyHosts() -> [String] {
+            var hosts: [String] = []
+            if !activePod.isEmpty { hosts.append("p\(activePod)-buy.itunes.apple.com") }
+            hosts.append("buy.itunes.apple.com")
+            return hosts
+        }
+
+        func sendBuyRequest(
+            pathAndQuery: String,
+            method: String,
+            body: Data? = nil,
+            accept: String = "application/json"
+        ) async -> (data: Data, status: Int)? {
+            for host in buyHosts() {
+                guard var currentURL = URL(string: "https://\(host)\(pathAndQuery)") else { continue }
+                do {
+                    var finalData: Data?
+                    var finalStatus = 0
+                    for _ in 0..<5 {
+                        try Task.checkCancellation()
+                        var headers: [String: String] = [
+                            "Accept": accept,
+                            "Accept-Language": "en-US,en;q=0.9",
+                            "User-Agent": "AppStore/3.0 iOS/18.0 model/iPhone16,1 hwp/t8130 build/22A3354 (6; dt:320)",
+                            "X-Dsid": dsid,
+                            "iCloud-DSID": dsid,
+                            "X-Token": passwordToken,
+                            "X-Guid": guid,
+                        ]
+                        if !storeFront.isEmpty { headers["X-Apple-Store-Front"] = storeFront }
+                        if !activeCookie.isEmpty { headers["Cookie"] = activeCookie }
+                        if body != nil { headers["Content-Type"] = "application/json; charset=UTF-8" }
+
+                        let (data, resp) = try await HTTPClient.shared.rawRequest(
+                            currentURL,
+                            method: method,
+                            body: body,
+                            headers: headers,
+                            timeoutInterval: 20
+                        )
+                        activeCookie = Self.absorbResponseCookies(from: resp, into: activeCookie)
+                        let nextPod = Self.capturePod(from: resp, current: activePod)
+                        if !nextPod.isEmpty { activePod = nextPod }
+
+                        if [301, 302, 303, 307, 308].contains(resp.statusCode) {
+                            guard let location = resp.value(forHTTPHeaderField: "Location"),
+                                  let next = URL(string: location, relativeTo: currentURL)?.absoluteURL,
+                                  next.scheme?.lowercased() == "https",
+                                  let nextHost = next.host?.lowercased(),
+                                  nextHost == "itunes.apple.com" || nextHost.hasSuffix(".itunes.apple.com") else {
+                                finalData = nil
+                                finalStatus = 0
+                                break
+                            }
+                            currentURL = next
+                            continue
+                        }
+                        finalData = data
+                        finalStatus = resp.statusCode
+                        break
+                    }
+                    if let data = finalData, (200..<300).contains(finalStatus) {
+                        return (data, finalStatus)
+                    }
+                } catch {
+                    continue
+                }
+            }
+            return nil
+        }
+
+        var confirmedZero = false
+        var trace: [String] = []
+
+        // Tier 1: Official Apple App Store Account Settings GraphQL API (language-agnostic JSON).
+        let graphqlPayload: [String: Any] = [
+            "query": "query requestAccountSummary { account { appleId country } payments { balance balanceWithFreeContentCredit } }"
+        ]
+        if let body = try? JSONSerialization.data(withJSONObject: graphqlPayload),
+           let res = await sendBuyRequest(pathAndQuery: "/account/v1/summary/graphql", method: "POST", body: body) {
+            if let root = try? JSONSerialization.jsonObject(with: res.data) as? [String: Any],
+               let dataNode = root["data"] as? [String: Any],
+               let payments = dataNode["payments"] as? [String: Any] {
+                let candidates = [
+                    payments["balance"] as? String,
+                    payments["balanceWithFreeContentCredit"] as? String,
+                ]
+                for candidate in candidates {
+                    if case .amount(let formatted) = Self.classifyFormattedBalance(candidate) {
+                        InstallLog.shared.add("balance-check: graphql=amount")
+                        return (.amount(formatted), activePod)
+                    }
+                }
+                let hasErrors = (root["errors"] as? [Any])?.isEmpty == false
+                if !hasErrors, dataNode["account"] is [String: Any] {
+                    confirmedZero = true
+                    trace.append("graphql=zero")
+                } else {
+                    trace.append("graphql=partial")
+                }
+            } else {
+                trace.append("graphql=unparsed(\(res.status))")
+            }
+        } else {
+            trace.append("graphql=fail")
+        }
+
+        // Tier 2: Official Apple Add Funds Info JSON API (returns both formatted string & raw numeric balance).
+        if let res = await sendBuyRequest(pathAndQuery: "/commerce/addFunds/info?guid=\(guid)", method: "GET") {
+            if let root = try? JSONSerialization.jsonObject(with: res.data) as? [String: Any],
+               let dataNode = root["data"] as? [String: Any],
+               let attributes = dataNode["attributes"] as? [String: Any],
+               let info = attributes["info"] as? [String: Any] {
+                let formattedStr = (info["current-balance"] as? String)
+                    ?? (info["currentBalance"] as? String)
+                if case .amount(let formatted) = Self.classifyFormattedBalance(formattedStr) {
+                    InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),addFunds=amount")
+                    return (.amount(formatted), activePod)
+                }
+                let rawNumber = (info["current-balance-raw"] as? NSNumber)?.doubleValue
+                    ?? (info["currentBalanceRaw"] as? NSNumber)?.doubleValue
+                if let rawNumber {
+                    if rawNumber > 0.0001 {
+                        let currency = (info["currency-code-iso3a"] as? String)
+                            ?? (info["currencyCodeIso3a"] as? String) ?? ""
+                        let formatted = Self.formatCurrencyAmount(rawNumber, currencyCode: currency)
+                        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),addFunds=raw-amount")
+                        return (.amount(formatted), activePod)
+                    } else {
+                        confirmedZero = true
+                        trace.append("addFunds=zero")
+                    }
+                } else {
+                    trace.append("addFunds=no-raw")
+                }
+            } else {
+                trace.append("addFunds=unparsed(\(res.status))")
+            }
+        } else {
+            trace.append("addFunds=fail")
+        }
+
+        // Tier 3: Official Apple Stackable Payment Infos JSON API (`storeCredit.formattedAmountForDisplay`).
+        if let res = await sendBuyRequest(pathAndQuery: "/account/stackable/paymentInfos", method: "GET") {
+            if let root = try? JSONSerialization.jsonObject(with: res.data) as? [String: Any],
+               let dataNode = root["data"] as? [String: Any],
+               let attributes = dataNode["attributes"] as? [String: Any] {
+                if let storeCredit = attributes["storeCredit"] {
+                    if let display = (storeCredit as? [String: Any])?["formattedAmountForDisplay"] as? String,
+                       case .amount(let formatted) = Self.classifyFormattedBalance(display) {
+                        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),paymentInfos=amount")
+                        return (.amount(formatted), activePod)
+                    }
+                    if let nested = Self.extractFormattedBalance(from: storeCredit),
+                       case .amount(let formatted) = Self.classifyFormattedBalance(nested) {
+                        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),paymentInfos=nested-amount")
+                        return (.amount(formatted), activePod)
+                    }
+                }
+                if attributes["paymentInfos"] != nil || attributes["storefront"] != nil {
+                    confirmedZero = true
+                    trace.append("paymentInfos=zero")
+                }
+            } else {
+                trace.append("paymentInfos=unparsed(\(res.status))")
+            }
+        } else {
+            trace.append("paymentInfos=fail")
+        }
+
+        if confirmedZero {
+            InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")) -> none")
+            return (.none, activePod)
+        }
+
+        // Tier 4: Legacy WK1 HTML `accountSummary` fallback only if all modern JSON/GraphQL APIs failed.
+        if let res = await sendBuyRequest(
+            pathAndQuery: "/WebObjects/MZFinance.woa/wa/accountSummary?guid=\(guid)",
+            method: "GET",
+            accept: "text/html, application/xml, application/json;q=0.9, */*;q=0.8"
+        ) {
+            if let json = try? JSONSerialization.jsonObject(with: res.data),
+               let found = Self.extractFormattedBalance(from: json),
+               case .amount(let formatted) = Self.classifyFormattedBalance(found) {
+                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=json-amount")
+                return (.amount(formatted), activePod)
+            }
+            if let plist = try? ApplePropertyList.dictionary(res.data),
+               let found = Self.extractFormattedBalance(from: plist),
+               case .amount(let formatted) = Self.classifyFormattedBalance(found) {
+                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=plist-amount")
+                return (.amount(formatted), activePod)
+            }
+            let html = String(decoding: res.data, as: UTF8.self)
+            if let found = Self.extractBalanceFromHTML(html),
+               case .amount(let formatted) = Self.classifyFormattedBalance(found) {
+                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=html-amount")
+                return (.amount(formatted), activePod)
+            }
+            if Self.isAuthenticatedAccountSummaryHTML(html) {
+                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=html-none")
+                return (.none, activePod)
+            }
+            trace.append("legacy=unauth(\(res.status))")
+        } else {
+            trace.append("legacy=fail")
+        }
+
+        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")) -> unavailable")
+        return (.unavailable, activePod)
+    }
+
+    private nonisolated static func formatCurrencyAmount(_ amount: Double, currencyCode: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        if !currencyCode.isEmpty {
+            formatter.currencyCode = currencyCode
+        }
+        if let formatted = formatter.string(from: NSNumber(value: amount)), !formatted.isEmpty {
+            return formatted
+        }
+        return currencyCode.isEmpty
+            ? String(format: "%.2f", amount)
+            : "\(currencyCode) \(String(format: "%.2f", amount))"
+    }
+
+    /// Confirms the returned HTML is a genuine authenticated Apple Account Summary page
+    /// (not a sign-in prompt or error page) before reporting "no balance".
+    private nonisolated static func isAuthenticatedAccountSummaryHTML(_ html: String) -> Bool {
+        let lower = html.lowercased()
+        // Reject login/password prompt pages even if their form action references `accountSummary`.
+        if lower.contains("type=\"password\"") || lower.contains("type='password'") || lower.contains("name=\"password\"") {
+            return false
+        }
+        let summaryMarkers = [
+            "payment information",
+            "manage payments",
+            "country/region",
+            "billing address",
+            "apple id summary",
+            "apple account summary",
+            "付款信息",
+            "付款方式",
+            "管理付款",
+            "国家或地区",
+            "账单寄送地址",
+            "付款資訊",
+            "國家或地區",
+            "帳單地址",
+            "お支払い情報",
+            "お支払い方法を管理",
+            "国または地域",
+            "결제 정보",
+            "국가 또는 지역",
+            "ödeme bilgileri",
+            "ülke/bölge",
+        ]
+        return summaryMarkers.contains { lower.contains($0) }
+    }
+
+    private nonisolated static func extractBalanceFromHTML(_ html: String) -> String? {
+        // Apple's `MZFinance.woa/wa/accountSummary` renders e.g.:
+        // `Apple Account Balance:\n ₺933,40 </p>` (or localized equivalents across regions).
+        let separator = #"(?:\s*(?:<[^>]+>\s*)*[:：]\s*(?:<[^>]+>\s*)*|\s*</[^>]+>\s*(?:<[^>]+>\s*)*)"#
+        let patterns = [
+            #"(?:Apple\s+(?:Account|ID)\s+Balance|Store\s+Credit|Account\s+Balance)"# + separator + #"([^<\r\n]+)"#,
+            #"(?:Apple\s*(?:账[户号]|帳[戶號]|ID)\s*(?:余额|餘額)|(?:账户|账号|帳戶|帳號|可用|商店)(?:余额|餘額|信用[额額]度)|Apple\s*(?:Account|ID)\s*の?残高|ストアクレジット|Apple\s*(?:계정|ID)\s*잔액|스토어\s*크레딧|Apple\s*(?:Hesabı|Kimliği)\s*Bakiyesi|Hesap\s*Bakiyesi|Solde\s+du\s+compte\s+Apple|Apple\s*Account-Guthaben|Saldo\s+(?:de\s+la\s+cuenta\s+de|da\s+Conta)\s+Apple|Баланс\s+(?:Аккаунта\s+Apple|Apple\s+ID))"# + separator + #"([^<\r\n]+)"#,
+            #""creditDisplay"\s*:\s*"([^"]+)""#,
+            #""creditBalanceDisplay"\s*:\s*"([^"]+)""#,
+            #""formattedBalance"\s*:\s*"([^"]+)""#,
+            #"<key>creditDisplay</key>\s*<string>([^<]+)</string>"#,
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+               let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..<html.endIndex, in: html)),
+               let r = Range(match.range(at: 1), in: html) {
+                let raw = String(html[r])
+                    .replacingOccurrences(of: "&nbsp;", with: " ")
+                    .replacingOccurrences(of: "&amp;", with: "&")
+                    .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !raw.isEmpty,
+                   raw.count <= 28,
+                   raw.contains(where: \.isNumber),
+                   !raw.contains("/"),
+                   !raw.lowercased().contains("http"),
+                   raw.filter({ $0 == " " }).count <= 2 {
+                    return raw
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Recursively extracts Apple's formatted store credit string from JSON/plist responses.
+    /// Deliberately ignores raw numeric `creditBalance` IDs that map to storefront codes.
+    private nonisolated static func extractFormattedBalance(from object: Any, depth: Int = 0) -> String? {
+        guard depth < 6 else { return nil }
+        let preferredKeys = [
+            "creditDisplay",
+            "creditBalanceDisplay",
+            "formattedBalance",
+            "currentBalanceDisplay",
+            "accountBalanceDisplay",
+            "balanceDisplay",
+            "storeCreditDisplay",
+            "currentBalance",
+            "accountBalance",
+            "storeCreditBalance",
+        ]
+        if let dict = object as? [String: Any] {
+            for key in preferredKeys {
+                if let text = dict[key] as? String {
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty, trimmed.contains(where: \.isNumber) {
+                        return trimmed
+                    }
+                }
+            }
+            // Also check `credit` / `balance` nested object `{ "display": "...", "formatted": "...", "value": ... }`.
+            for containerKey in ["credit", "balance", "storeCredit", "accountCredit", "accountSummary", "accountInfo", "data", "account"] {
+                if let nested = dict[containerKey],
+                   let found = extractFormattedBalance(from: nested, depth: depth + 1) {
+                    return found
+                }
+            }
+            // Generic nested dictionary scan for formatted display fields under balance-named nodes.
+            for (k, v) in dict where v is [String: Any] || v is [Any] {
+                if k.lowercased().contains("balance") || k.lowercased().contains("credit") || k.lowercased().contains("fund") || k.lowercased().contains("payment") {
+                    if let found = extractFormattedBalance(from: v, depth: depth + 1) {
+                        return found
+                    }
+                }
+            }
+        } else if let array = object as? [Any] {
+            for item in array {
+                if let found = extractFormattedBalance(from: item, depth: depth + 1) {
+                    return found
+                }
+            }
+        }
+        return nil
     }
 
     func asset(appID: String, versionID: String?, store: StoreContext, useCache: Bool,

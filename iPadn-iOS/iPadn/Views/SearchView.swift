@@ -572,8 +572,8 @@ struct AccountAvatar: View {
     }
     private var gradientColors: [Color] {
         colorScheme == .dark
-            ? [Color(red: 0.42, green: 0.44, blue: 0.46), Color(red: 0.31, green: 0.33, blue: 0.35)]
-            : [Color(red: 0.64, green: 0.65, blue: 0.68), Color(red: 0.52, green: 0.54, blue: 0.57)]
+            ? [Color(red: 0.53, green: 0.55, blue: 0.59), Color(red: 0.41, green: 0.43, blue: 0.47)]
+            : [Color(red: 0.73, green: 0.75, blue: 0.79), Color(red: 0.61, green: 0.63, blue: 0.68)]
     }
     var body: some View {
         ZStack {

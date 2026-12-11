@@ -351,6 +351,7 @@ final class HTTPClient: Sendable {
     /// throwing, so callers that need `Location`, `pod`, or `Set-Cookie` on 302 hops
     /// (such as Apple's commerce purchase history endpoint) can drive redirects directly.
     func rawRequest(_ url: URL, method: String = "GET",
+                    body: Data? = nil,
                     headers: [String: String] = [:],
                     timeoutInterval: TimeInterval? = nil) async throws -> (Data, HTTPURLResponse) {
         guard url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
@@ -359,6 +360,7 @@ final class HTTPClient: Sendable {
         var request = URLRequest(url: url)
         if let timeoutInterval { request.timeoutInterval = timeoutInterval }
         request.httpMethod = method
+        request.httpBody = body
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, response) = try await session.data(for: request)

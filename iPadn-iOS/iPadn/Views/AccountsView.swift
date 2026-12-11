@@ -46,6 +46,7 @@ private struct AccountsListContent: View {
     @State private var avatarLoadGeneration = 0
     @State private var avatarLoadTask: Task<Void, Never>?
     @State private var checkingAccountID: String?
+    @State private var statusCheckAlert: AppleService.AccountStatusCheckResult?
     @State private var nameOrder: AccountNameOrder
     @State private var accountsExpanded = false
 
@@ -148,6 +149,8 @@ private struct AccountsListContent: View {
                                   separatorInset: 74, title: "移除") { deleting = account }
                     .contextMenu {
                         accountCustomizationMenu(for: account)
+                    } preview: {
+                        AccountContextPreview(account: account, nameOrder: nameOrder, isActive: true)
                     }
 
                     if accountsExpanded {
@@ -372,6 +375,13 @@ private struct AccountsListContent: View {
             }
             deleting = nil
         }
+        .alert("账号状态", isPresented: Binding(get: { statusCheckAlert != nil }, set: { if !$0 { statusCheckAlert = nil } })) {
+            Button("好", role: .cancel) { statusCheckAlert = nil }
+        } message: {
+            if let result = statusCheckAlert {
+                Text(statusAlertMessage(for: result))
+            }
+        }
     }
 
     @ViewBuilder
@@ -415,14 +425,6 @@ private struct AccountsListContent: View {
                                 .lineLimit(textLimit)
                         }
                     }
-                    if checkingAccountID == account.id {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.mini)
-                            Text("正在检查账号状态与余额…")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
                     if account.needsReauthentication {
                         Text("需重新登录以恢复下载凭据")
                             .font(.caption2)
@@ -431,7 +433,9 @@ private struct AccountsListContent: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if account.needsReauthentication {
+                if checkingAccountID == account.id {
+                    ProgressView().controlSize(.small)
+                } else if account.needsReauthentication {
                     TagBadge(text: "重新登录", tint: .orange)
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))
@@ -456,6 +460,8 @@ private struct AccountsListContent: View {
                       separatorInset: 68, title: "移除") { deleting = account }
         .contextMenu {
             accountCustomizationMenu(for: account)
+        } preview: {
+            AccountContextPreview(account: account, nameOrder: nameOrder, isActive: isActive)
         }
     }
 
@@ -512,21 +518,35 @@ private struct AccountsListContent: View {
             do {
                 let result = try await apple.checkAccountStatus(account, useCache: store.settings.useSignerCache)
                 UX.success()
-                let regionPart = result.storeCountry.map { AppText.text("地区：\($0)") }
-                let balancePart = result.creditDisplay.isEmpty
-                    ? AppText.text("余额：暂无余额")
-                    : AppText.text("余额：\(result.creditDisplay)")
-                let parts = [AppText.text("账号状态正常"), regionPart, balancePart].compactMap { $0 }
-                store.infoMessage = parts.joined(separator: " · ")
+                await ModalPresentationGate.waitUntilDismissed()
+                statusCheckAlert = result
             } catch AppleLoginError.verificationRequired {
-                store.errorMessage = AppText.text("Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。")
+                await presentDeferredError(AppText.text("Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。"))
             } catch AppleAuthError.reauthenticationRequired {
-                store.errorMessage = AppText.text("此账号缺少本地密码或凭据已失效，请重新登录。")
+                await presentDeferredError(AppText.text("此账号缺少本地密码或凭据已失效，请重新登录。"))
             } catch is CancellationError {
             } catch {
-                store.errorMessage = error.localizedDescription
+                await presentDeferredError(error.localizedDescription)
             }
         }
+    }
+
+    private func statusAlertMessage(for result: AppleService.AccountStatusCheckResult) -> String {
+        var lines: [String] = []
+        lines.append(result.accountID)
+        lines.append(AppText.text("状态：正常"))
+        if let country = result.storeCountry {
+            lines.append(AppText.text("商店地区：\(country)"))
+        }
+        switch result.balance {
+        case .amount(let formatted):
+            lines.append(AppText.text("账户余额：\(formatted)"))
+        case .none:
+            lines.append(AppText.text("账户余额：暂无余额"))
+        case .unavailable:
+            lines.append(AppText.text("账户余额：未返回"))
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func cancelAvatarLoad() {
@@ -628,6 +648,72 @@ private struct AccountsListContent: View {
     }
 }
 
+/// Dedicated long-press context menu preview card so UIKit lifts a clean,
+/// uniformly rounded surface matching the inset-grouped list row width
+/// instead of shrinking or flashing the `.revealDelete` backing & separator.
+private struct AccountContextPreview: View {
+    let account: AppleAccount
+    let nameOrder: AccountNameOrder
+    let isActive: Bool
+
+    private static var preferredCardWidth: CGFloat {
+        let sceneWidth = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })?
+            .coordinateSpace.bounds.width
+            ?? UIScreen.main.bounds.width
+        // Match the inset-grouped card width on iPhone (~screenWidth - 32..36pt)
+        // while keeping a natural max width on iPad.
+        return min(max(sceneWidth - 36, 300), 420)
+    }
+
+    var body: some View {
+        let displayName = account.displayName(order: nameOrder)
+        let country = StoreService.country(forStorefront: account.storeFront)
+        let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        HStack(spacing: isActive ? 14 : 12) {
+            AccountAvatar(account: account, size: isActive ? 60 : 44, nameOrder: nameOrder)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(displayName)
+                        .font(isActive ? .title3.weight(.semibold) : .headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if isActive {
+                        TagBadge(text: "当前账号", tint: UX.tint)
+                    }
+                }
+                if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
+                    Text(account.id)
+                        .font(isActive ? .subheadline : .footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let country {
+                    if !credit.isEmpty {
+                        Text("商店地区：\(country) · 余额：\(credit)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    } else {
+                        Text("商店地区：\(country)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, isActive ? 20 : 18)
+        .padding(.vertical, isActive ? 16 : 14)
+        .frame(width: Self.preferredCardWidth, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(.secondarySystemGroupedBackground))
+    }
+}
+
 private struct ActiveAccountHeaderDetails: View {
     let account: AppleAccount
     let nameOrder: AccountNameOrder
@@ -637,35 +723,33 @@ private struct ActiveAccountHeaderDetails: View {
     var body: some View {
         let displayName = account.displayName(order: nameOrder)
         let textLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
-        VStack(alignment: .leading, spacing: 3) {
-            Text(displayName)
-                .font(.title3.weight(.semibold))
-                .lineLimit(textLimit)
-            if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
-                Text(account.id)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(displayName)
+                    .font(.title3.weight(.semibold))
                     .lineLimit(textLimit)
-            }
-            if let country = StoreService.country(forStorefront: account.storeFront) {
-                let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !credit.isEmpty {
-                    Text("商店地区：\(country) · 余额：\(credit)")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                } else {
-                    Text("商店地区：\(country)")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+                if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
+                    Text(account.id)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(textLimit)
+                }
+                if let country = StoreService.country(forStorefront: account.storeFront) {
+                    let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !credit.isEmpty {
+                        Text("商店地区：\(country) · 余额：\(credit)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Text("商店地区：\(country)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             if isChecking {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("正在检查账号状态与余额…")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                Spacer(minLength: 4)
+                ProgressView().controlSize(.small)
             }
         }
     }
