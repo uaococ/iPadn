@@ -275,12 +275,12 @@ struct PackagesView: View {
             if !verified.isEmpty {
                 Section {
                     ForEach(verified) { record in productRow(record) }
-                } header: { Text("校验通过").padding(.leading, 14).cardAlignedHeader() }
+                } header: { Text("校验通过").padding(.leading, 8).cardAlignedHeader() }
             }
             if !review.isEmpty {
                 Section {
                     ForEach(review) { record in productRow(record) }
-                } header: { Text("需要检查").padding(.leading, 14).cardAlignedHeader() }
+                } header: { Text("需要检查").padding(.leading, 8).cardAlignedHeader() }
             }
             if !currentOrphans.isEmpty {
                 Section {
@@ -312,7 +312,7 @@ struct PackagesView: View {
                                         .disabled(service.isRunning)
                                 }
                     }
-                } header: { Text("未关联文件").padding(.leading, 14).cardAlignedHeader() } footer: { Text("缺少处理记录，不能据此确认过去的解密和校验结果。") }
+                } header: { Text("未关联文件").padding(.leading, 8).cardAlignedHeader() } footer: { Text("缺少处理记录，不能据此确认过去的解密和校验结果。") }
             }
         }
     }

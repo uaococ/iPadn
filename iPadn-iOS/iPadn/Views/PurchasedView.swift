@@ -198,7 +198,7 @@ struct PurchasedView: View {
     @ViewBuilder private func purchasedHeader(count: Int) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(country.uppercased())")
-                .textCase(nil).padding(.leading, 14)
+                .textCase(nil).padding(.leading, 8)
             if store.purchasedTapRefreshing || store.checkingListings
                 || ((store.ownedLoading || store.cacheLoading) && store.owned.isEmpty) {
                 ProgressView().controlSize(.small)

@@ -284,7 +284,7 @@ struct DownloadsView: View {
                         }
                     } header: {
                         HStack(alignment: .center) {
-                            Text(headerSummary(totalCount: 0, updates: updates)).padding(.leading, 14)
+                            Text(headerSummary(totalCount: 0, updates: updates)).padding(.leading, 8)
                             Spacer()
                             importButton
                         }
@@ -360,7 +360,7 @@ struct DownloadsView: View {
                         }
                     } header: {
                         HStack(alignment: .center) {
-                            Text(headerSummary(totalCount: entries.count, updates: updates)).padding(.leading, 14)
+                            Text(headerSummary(totalCount: entries.count, updates: updates)).padding(.leading, 8)
                             Spacer()
                             // One update has its own button on the row.
                             if updates.count > 1 {
