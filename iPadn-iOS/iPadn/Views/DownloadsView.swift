@@ -118,7 +118,7 @@ struct DownloadsView: View {
                         }
                     }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.fraction(0.75), .large])
             .presentationDragIndicator(.visible)
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
@@ -151,45 +151,8 @@ struct DownloadsView: View {
             }
         }
     }
-    private func taskContent(_ job: DownloadJob, update: StoreApp?) -> some View {
-        let hasDecrypted = job.status == .completed
-            && job.rawFormat == nil
-            && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
-        let fileURL = manager.fileURL(job)
-        let encryptionState = fileURL.flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
-        let detecting = fileURL.map { packages.detecting.contains($0) } ?? false
-        return DownloadTaskRow(
-            snapshot: job,
-            progress: manager.progress(for: job.id),
-            update: update,
-            installedState: job.status == .completed ? store.installedButtonState(for: job) : nil,
-            installable: fileURL.map { PackageService.boundAccount(of: $0) != nil } ?? false,
-            kept: store.keepsVersion(job),
-            decrypted: hasDecrypted,
-            encryptionState: encryptionState,
-            detecting: detecting,
-            primary: { primary(job) },
-            updating: { downloadUpdate(job) }
-        )
-        // Rows trigger their own detection, like the detail sheet does:
-        // the page-level prefetch runs once per completed-job set, so a file
-        // it misses would otherwise stay blank forever. A cached "unknown"
-        // is retried too: it means the scan could not conclude, not that
-        // the file was checked. detect() is cached and identity-checked,
-        // so an already-concluded file is not re-scanned. An unknown result
-        // is retried at most three times, about a second apart, while the
-        // row stays visible; a concluded result or a disappearing row stops
-        // the retries, so this cannot loop.
-        .task(id: manager.fileURL(job)) {
-            guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil || encryptionState == .unknown else { return }
-            await packages.detect(file, force: encryptionState == .unknown)
-            for _ in 0..<3 {
-                guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
-                await packages.detect(file, force: true)
-            }
-        }
+    private func taskContent(_ job: DownloadJob) -> some View {
+        DownloadJobCard(jobID: job.id, fallback: job, primaryAction: { primary($0) }, updatingAction: { downloadUpdate($0) })
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
         guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
@@ -331,7 +294,7 @@ struct DownloadsView: View {
                         ForEach(entries) { entry in
                             switch entry {
                             case .job(let job):
-                                taskContent(job, update: updates[job.id])
+                                taskContent(job)
                                     .accessibilityElement(children: .contain)
                                     .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
                                     // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
@@ -509,6 +472,8 @@ struct DownloadTaskRow: View {
     /// Item 123: the IPA itself carries a bound account. Without one
     /// it cannot be installed: light 安装 capsule, like 已安装.
     var installable = true
+    /// Item 126: bound account inside the IPA, shown in the row when present.
+    var boundAccount: String? = nil
     /// Kept at this version: no update reminders.
     var kept = false
     var decrypted = false
@@ -577,6 +542,12 @@ struct DownloadTaskRow: View {
                 statusLine
                     .id(controlKey)
                     .transition(.statusSwap(reduceMotion: reduceMotion))
+                if job.status == .completed, let boundAccount, !boundAccount.isEmpty {
+                    Text("绑定账号：\(boundAccount)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -866,5 +837,90 @@ private struct TaskSizeRows: View {
                 .accessibilityIdentifier("download.detail.downloaded")
             if total > 0 { LabeledContent("大小", value: total.byteLabel) }
         }
+    }
+}
+
+/// The download list card, shared with PackageInfo (item 126) so the
+/// card above 概览 is the same component reading live state by job id:
+/// install button, encryption/decrypted state and bound account stay
+/// in sync with the list row.
+struct DownloadJobCard: View {
+    @EnvironmentObject private var store: ToolStore
+    @EnvironmentObject private var manager: DownloadManager
+    @ObservedObject private var decryptRecords = DecryptRecordStore.shared
+    @ObservedObject private var packages = FairPlayPresentation.shared
+    let jobID: UUID
+    var fallback: DownloadJob? = nil
+    var primaryAction: ((DownloadJob) -> Void)? = nil
+    var updatingAction: ((DownloadJob) -> Void)? = nil
+
+    private var job: DownloadJob? { manager.jobs.first { $0.id == jobID } ?? fallback }
+
+    /// Same rule as the Downloads header: newest finished download of
+    /// each app with a newer store version.
+    private func update(for job: DownloadJob) -> StoreApp? {
+        guard store.settings.updateNotifications, job.status == .completed, let key = job.updateKey else { return nil }
+        var seen = Set<String>()
+        for other in manager.jobs where other.status == .completed {
+            guard let otherKey = other.updateKey, seen.insert(otherKey).inserted else { continue }
+            if other.id == job.id { return store.availableUpdates[key] }
+        }
+        return nil
+    }
+
+    private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
+        guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
+        return packages.attempts(url: url, jobID: job.id).first
+    }
+
+    var body: some View {
+        if let job {
+            let hasDecrypted = job.status == .completed
+                && job.rawFormat == nil
+                && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+            let fileURL = manager.fileURL(job)
+            let encryptionState = fileURL.flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
+            let detecting = fileURL.map { packages.detecting.contains($0) } ?? false
+            DownloadTaskRow(
+                snapshot: job,
+                progress: manager.progress(for: job.id),
+                update: update(for: job),
+                installedState: job.status == .completed ? store.installedButtonState(for: job) : nil,
+                installable: fileURL.map { PackageService.boundAccount(of: $0) != nil } ?? false,
+                boundAccount: fileURL.flatMap { PackageService.boundAccount(of: $0) },
+                kept: store.keepsVersion(job),
+                decrypted: hasDecrypted,
+                encryptionState: encryptionState,
+                detecting: detecting,
+                primary: { primary(job) },
+                updating: { updating(job) }
+            )
+            .task(id: manager.fileURL(job)) {
+                guard job.status == .completed, let file = manager.fileURL(job), encryptionState == nil || encryptionState == .unknown else { return }
+                await packages.detect(file, force: encryptionState == .unknown)
+                for _ in 0..<3 {
+                    guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled, packages.detections[file]?.state == .unknown else { return }
+                    await packages.detect(file, force: true)
+                }
+            }
+        }
+    }
+
+    private func primary(_ job: DownloadJob) {
+        if let primaryAction { primaryAction(job); return }
+        guard job.status == .completed else { return }
+        if case .update = store.installedButtonState(for: job) {
+            store.requestInstall(job: job, isUpdate: true)
+        } else {
+            store.requestInstall(job: job, isUpdate: false)
+        }
+    }
+
+    private func updating(_ job: DownloadJob) {
+        if let updatingAction { updatingAction(job); return }
+        UX.feedback()
+        Task { try? await store.downloadUpdate(of: job) }
     }
 }

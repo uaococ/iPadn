@@ -24,6 +24,12 @@ struct PackagesView: View {
     @State private var importAllowsAutoOpen = false
     @State private var importIssue: String?
     @State private var presentation: PackageFilePresentation?
+    private struct PackageInspectTarget: Identifiable {
+        let id = UUID()
+        let file: URL
+        let record: DecryptRecord
+    }
+    @State private var inspectingPackage: PackageInspectTarget?
 
     private enum PendingDelete: Identifiable {
         case outputRecord(DecryptRecord, URL)
@@ -68,6 +74,18 @@ struct PackagesView: View {
             .toolPage()
             .rootTabBar("解密", headerScrolledAway: headerAway)
             .packageFilePresenter($presentation)
+            .sheet(item: $inspectingPackage) { target in
+                NavigationStack {
+                    PackageInfoView(file: target.file, decryptRecord: target.record)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { inspectingPackage = nil }
+                            }
+                        }
+                }
+                .presentationDetents([.fraction(0.75), .large])
+                .presentationDragIndicator(.visible)
+            }
             .background {
                 PackageDocumentPicker(isPresented: $picking) { result in
                     switch result {
@@ -300,30 +318,12 @@ struct PackagesView: View {
     }
 
     private func productRow(_ record: DecryptRecord) -> some View {
-        let style = DecryptOutcomeStyle(record)
         let job = ui.job(for: record, manager: manager)
-        let resolvedName = job?.app.name ?? record.appName
-        let cleanName = PackageStage.displayName(resolvedName)
-        let rawVersion = (record.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let versionLabel = rawVersion.isEmpty ? "" : "v\(rawVersion)"
-        let sizeText = record.outputBytes.map { Int64($0).byteLabel } ?? ""
-        let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let cleanName = PackageStage.displayName(job?.app.name ?? record.appName)
         let outputURL = ui.currentOutput(record)
         let suggestedName = [cleanName, record.version].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "_")
             + (record.verification == .clean ? "_decrypted.ipa" : "_PARTIAL.ipa")
-        let productPlatform: String? = {
-            if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
-            return nil
-        }()
-        let row = PackageLibraryRow(
-            name: cleanName,
-            icon: ui.iconURL(for: record, manager: manager),
-            metadata: metadata,
-            status: style.title,
-            symbol: style.symbol,
-            color: style.color,
-            platform: productPlatform
-        )
+        let row = DecryptProductRow(record: record)
 
         let actions: [RevealAction] = [
             .delete(fills: true) {
@@ -346,6 +346,9 @@ struct PackagesView: View {
                 )
                 .contextMenu {
                     if let url = outputURL {
+                        Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
+                            inspectingPackage = PackageInspectTarget(file: url, record: record)
+                        }
                         Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
                         Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
                     }
@@ -507,5 +510,38 @@ struct UnlinkedPackageView: View {
     private func export(_ kind: PackageFilePresentation.Kind) {
         do { presentation = try PackageFileActions.prepare(url, kind: kind) }
         catch { store.errorMessage = error.localizedDescription }
+    }
+}
+
+/// The decrypted list card, shared with PackageInfo (item 126) so the
+/// card above 概览 is the same component reading the live record.
+struct DecryptProductRow: View {
+    @EnvironmentObject private var manager: DownloadManager
+    @ObservedObject private var ui = FairPlayPresentation.shared
+    @ObservedObject private var records = DecryptRecordStore.shared
+    let record: DecryptRecord
+
+    var body: some View {
+        let live = records.records.first { $0.id == record.id } ?? record
+        let style = DecryptOutcomeStyle(live)
+        let job = ui.job(for: live, manager: manager)
+        let cleanName = PackageStage.displayName(job?.app.name ?? live.appName)
+        let rawVersion = (live.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let versionLabel = rawVersion.isEmpty ? "" : "v\(rawVersion)"
+        let sizeText = live.outputBytes.map { Int64($0).byteLabel } ?? ""
+        let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let platform: String? = {
+            if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
+            return nil
+        }()
+        PackageLibraryRow(
+            name: cleanName,
+            icon: ui.iconURL(for: live, manager: manager),
+            metadata: metadata,
+            status: style.title,
+            symbol: style.symbol,
+            color: style.color,
+            platform: platform
+        )
     }
 }

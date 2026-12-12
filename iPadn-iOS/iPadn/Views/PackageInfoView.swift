@@ -8,12 +8,20 @@ struct PackageInfoView: View {
     /// The download it belongs to; other downloads of the same app can then
     /// be compared with it in Pro mode.
     var job: DownloadJob? = nil
+    /// Set when opened from the decrypted list: the card above 概览 is
+    /// then the decrypted-list card instead of the download card.
+    var decryptRecord: DecryptRecord? = nil
     @State private var info: PackageInfo?
     @State private var issue: String?
 
 
     var body: some View {
         Form {
+            if let job {
+                Section { DownloadJobCard(jobID: job.id, fallback: job) }
+            } else if let decryptRecord {
+                Section { DecryptProductRow(record: decryptRecord) }
+            }
             if let info {
                 Section("概览") {
                     LabeledContent("客户端") {
@@ -24,6 +32,7 @@ struct PackageInfoView: View {
                         }
                     }
                     row("Bundle ID", info.bundleID, monospaced: true)
+                    row("绑定账号", PackageService.boundAccount(of: file) ?? AppText.text("无"))
                     if let marketing = job?.resolvedMarketingVersion, !marketing.isEmpty, marketing != info.version {
                         row("商店版本", marketing)
                         row("包内版本", info.version)
