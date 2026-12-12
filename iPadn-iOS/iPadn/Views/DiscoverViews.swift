@@ -91,8 +91,15 @@ struct GrossingChartSection: View {
                 if let issue = chart.issue, chart.apps.isEmpty {
                     InlineIssue(message: issue) { store.refreshGrossingChart() }
                 } else if chart.loading && chart.apps.isEmpty {
-                    HStack(spacing: 10) { ProgressView(); Text("正在刷新…").foregroundStyle(.secondary) }
-                    AppSkeleton(); AppSkeleton(); AppSkeleton()
+                    // Item 124: centred spinner + 正在刷新, exactly
+                    // like 正在搜索 (item 119); no skeleton card.
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在刷新").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 420)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 } else if chart.apps.isEmpty {
                     Text("这个排行榜暂时没有内容。").foregroundStyle(.secondary)
                 }

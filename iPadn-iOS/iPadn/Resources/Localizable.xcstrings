@@ -8782,16 +8782,6 @@
         }
       }
     },
-    "正在刷新…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在刷新…"
-          }
-        }
-      }
-    },
     "正在加载…": {
       "localizations": {
         "zh-Hans": {

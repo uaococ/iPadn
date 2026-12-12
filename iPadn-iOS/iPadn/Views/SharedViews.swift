@@ -445,6 +445,10 @@ struct RootView: View {
                 if value == .search, tabs.id == .search, store.searchRootVisible {
                     store.refreshGrossingChart()
                 }
+                // Same for 已购 (item 124).
+                if value == .purchased, tabs.id == .purchased, store.purchasedRootVisible {
+                    Task { await store.refreshOwned(); await store.refreshInstalledApps() }
+                }
                 store.selectTab(value)
             }
         )
@@ -491,17 +495,35 @@ struct RootView: View {
                         kinds: destinations.map(\.kind),
                         enableVectorIcons: !vectorTabBarUnavailable,
                         onVectorFallback: { vectorTabBarUnavailable = true },
-                        isSearchAtRoot: { store.searchRootVisible },
+                        isRootVisible: {
+                            // Root-page gate for the selected tab:
+                            // 搜索 (item 89) and 已购 (item 124).
+                            switch store.tabs.id {
+                            case .search: return store.searchRootVisible
+                            case .purchased: return store.purchasedRootVisible
+                            default: return false
+                            }
+                        },
                         onReselect: { index, atRoot in
                             // Re-tapping 搜索 on the home root page
-                            // refreshes the chart (items 88-89). From
-                            // a detail page the tap only returns home:
-                            // atRoot was snapshotted at touch-down,
-                            // before the stack pops back to the root.
-                            if atRoot,
-                               destinations.indices.contains(index),
-                               destinations[index].id == .search {
+                            // refreshes the chart (items 88-89);
+                            // re-tapping 已购 on its root page
+                            // refreshes the purchased list (item
+                            // 124). From a detail page the tap only
+                            // returns to the root: atRoot was
+                            // snapshotted at touch-down, before the
+                            // stack pops back. Scrolling back to
+                            // the top is handled before this fires
+                            // (item 123), so reaching here means
+                            // already at the top.
+                            guard atRoot, destinations.indices.contains(index) else { return }
+                            switch destinations[index].id {
+                            case .search:
                                 store.refreshGrossingChart()
+                            case .purchased:
+                                Task { await store.refreshOwned(); await store.refreshInstalledApps() }
+                            default:
+                                break
                             }
                         }
                     )
@@ -1136,9 +1158,9 @@ struct TabReselectScroll: UIViewRepresentable {
     let onVectorFallback: () -> Void
     /// Whether the home root page itself is currently on screen
     /// (item 89). Read at touch-down, before any pop-to-root.
-    let isSearchAtRoot: () -> Bool
+    let isRootVisible: () -> Bool
     /// The already-selected tab was tapped again (item 88); the
-    /// Bool is the isSearchAtRoot snapshot from touch-down.
+    /// Bool is the isRootVisible snapshot from touch-down.
     let onReselect: (Int, Bool) -> Void
     final class Anchor: UIView {
         var moved: (() -> Void)?
@@ -1160,9 +1182,9 @@ struct TabReselectScroll: UIViewRepresentable {
         var kinds: [RevealAnimationKind] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
-        var isSearchAtRoot: (() -> Bool)?
+        var isRootVisible: (() -> Bool)?
         var onReselect: ((Int, Bool) -> Void)?
-        private var searchAtRootAtTouch = false
+        private var rootVisibleAtTouch = false
 
         func install() {
             installTask?.cancel()
@@ -1292,7 +1314,7 @@ struct TabReselectScroll: UIViewRepresentable {
 
         private func detachTapOnly() {
             if let tap { watched?.removeGestureRecognizer(tap) }
-            tap = nil; watched = nil; selectedAtTouch = nil; searchAtRootAtTouch = false; isAttached = false
+            tap = nil; watched = nil; selectedAtTouch = nil; rootVisibleAtTouch = false; isAttached = false
         }
 
         func detach() {
@@ -1313,7 +1335,7 @@ struct TabReselectScroll: UIViewRepresentable {
             // time the tap ends, a detail page may already have
             // popped back to the root, so snapshot the page the
             // finger actually landed on.
-            searchAtRootAtTouch = isSearchAtRoot?() ?? false
+            rootVisibleAtTouch = isRootVisible?() ?? false
             var view = touch.view
             while let node = view, node !== bar {
                 if node is UIControl { return true }
@@ -1331,7 +1353,7 @@ struct TabReselectScroll: UIViewRepresentable {
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
             guard let bar = gesture.view as? UITabBar, let before = selectedAtTouch else { return }
             selectedAtTouch = nil
-            let atRoot = searchAtRootAtTouch
+            let atRoot = rootVisibleAtTouch
             let reduce = reduceMotion
             let kinds = kinds
             DispatchQueue.main.async { [weak self, weak bar] in
@@ -1619,7 +1641,7 @@ struct TabReselectScroll: UIViewRepresentable {
     }
     func updateUIView(_ view: Anchor, context: Context) {
         context.coordinator.onReselect = onReselect
-        context.coordinator.isSearchAtRoot = isSearchAtRoot
+        context.coordinator.isRootVisible = isRootVisible
         context.coordinator.updateSelection(selected, selectedID: selectedID, reduceMotion: reduceMotion, kinds: kinds,
                                             enableVectorIcons: enableVectorIcons, onVectorFallback: onVectorFallback)
     }

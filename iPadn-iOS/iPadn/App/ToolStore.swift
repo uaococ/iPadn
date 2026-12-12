@@ -356,6 +356,10 @@ final class ToolStore: ObservableObject {
     /// (item 89). Plain stored value: read only from tap callbacks,
     /// never observed, so toggling it rebuilds nothing.
     var searchRootVisible = false
+    /// Same gate for the purchased root page (item 124): re-tapping
+    /// 已购 refreshes the purchased list only while its root page
+    /// itself is on screen.
+    var purchasedRootVisible = false
     /// Item 123: bumped whenever the signed-in account switches, so
     /// every tab except 设置 pops back to its root page. Detail pages
     /// belong to the previous account's storefront.
@@ -1404,6 +1408,11 @@ final class ToolStore: ObservableObject {
             } else if self.hasSearched {
                 self.search()
             }
+            // Item 124: switching accounts also auto-refreshes the
+            // home chart (search page) — the purchased list is
+            // refreshed by refreshOwned() below. Both pages have
+            // already popped back to their roots (item 123).
+            self.refreshGrossingChart()
             #if DEBUG
             if self.visualPreview { return }
             #endif

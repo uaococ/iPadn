@@ -353,7 +353,10 @@ struct PurchasedView: View {
         .dismissKeyboardOnOutsideTap()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
-        .onAppear { store.refreshInstalledAppsIfStale() }
+        // Purchased-root visibility for the re-tap refresh gate
+        // (item 124), same as the search root (item 89).
+        .onAppear { store.purchasedRootVisible = true; store.refreshInstalledAppsIfStale() }
+        .onDisappear { store.purchasedRootVisible = false }
         .refreshable {
             // Background installed-list re-query (item 110).
             Task { await store.refreshInstalledApps() }
