@@ -722,7 +722,9 @@ extension View {
     /// is simultaneous, so rows and buttons still work — the
     /// keyboard simply goes away with them.
     func dismissKeyboardOnOutsideTap() -> some View {
-        scrollDismissesKeyboard(.interactively)
+        // Item 128: .immediately, so any list scroll dismisses the
+        // keyboard (.interactively only followed a downward drag).
+        scrollDismissesKeyboard(.immediately)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onEnded { value in
@@ -1555,7 +1557,7 @@ private struct VerificationCodeInputField: UIViewRepresentable {
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.immediately)
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
     }

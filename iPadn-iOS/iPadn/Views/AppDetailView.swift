@@ -354,6 +354,7 @@ struct AppDetailView: View {
             .padding(.top, 8).padding(.bottom, 24)
         }
         .compatibleScrollPhaseTracking(scrollGate)
+        .dismissKeyboardOnOutsideTap()
         .toolPage()
         .compatibleOnChange(of: versionSearch) { _ in versionPageLimit = 60 }
         .compatibleOnChange(of: versionsKey) { _ in scrollGate.reset() }
