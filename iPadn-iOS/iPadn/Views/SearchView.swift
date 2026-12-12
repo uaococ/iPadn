@@ -52,7 +52,7 @@ struct SearchView: View {
                 }
             }
             if let error = store.searchError {
-                Section { InlineIssue(message: error) { store.search(store.lastSearchTerm) } }
+                Section { InlineIssue(message: error) { store.search(store.lastSearchTerm) }.standaloneCard() }
             }
             if !store.results.isEmpty {
                 Section {

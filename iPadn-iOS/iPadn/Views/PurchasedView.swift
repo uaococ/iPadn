@@ -236,7 +236,7 @@ struct PurchasedView: View {
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             if apple.active != nil {
-                if let error = store.ownedError { Section { InlineIssue(message: error) { Task { await store.refreshOwned() } } } }
+                if let error = store.ownedError { Section { InlineIssue(message: error) { Task { await store.refreshOwned() } }.standaloneCard() } }
                 if let progress = store.ownedHistoryProgress, !store.owned.isEmpty {
                     Section {
                         HStack(spacing: 10) {
@@ -249,6 +249,7 @@ struct PurchasedView: View {
                                 .font(.footnote.weight(.medium))
                                 .buttonStyle(.borderless)
                         }
+                        .standaloneCard()
                     }
                 }
                 if (store.ownedLoading || store.cacheLoading) && store.owned.isEmpty {
