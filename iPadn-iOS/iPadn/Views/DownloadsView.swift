@@ -547,7 +547,7 @@ struct DownloadTaskRow: View {
                     Text("绑定账号：\(boundAccount)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

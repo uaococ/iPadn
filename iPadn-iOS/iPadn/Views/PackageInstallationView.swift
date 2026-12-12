@@ -80,7 +80,7 @@ struct PackageInstallationView: View {
         // Item 130: the update-blocking row space is always reserved
         // (blank for non-native methods), so the sheet height never
         // changes when switching methods. No expand animation.
-        var height: CGFloat = 232 + (supportsUpdateBlocking ? 68 : 0)
+        var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
         if showsProgress { height += 76 }
         if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
         return height
@@ -186,7 +186,7 @@ struct PackageInstallationView: View {
                 if !boundAccount.isEmpty {
                     Text("绑定账号：\(boundAccount)")
                         .font(.footnote).foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,7 +208,7 @@ struct PackageInstallationView: View {
             .disabled(boundAccount.isEmpty || busy || openingSystem || cancelling || nativePhase != nil)
             .accessibilityIdentifier("installation.request")
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
+        .padding(.horizontal, 20).padding(.vertical, 10)
         .background(Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
