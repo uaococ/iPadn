@@ -28,28 +28,17 @@ final class FairPlayService: ObservableObject {
     /// immediately even before the first progress callback arrives.
     @Published private(set) var activeRecordID: UUID?
 
-    /// Decrypt right after a download finishes (one tap on the row is the
-    /// default; this makes it automatic).
-    @Published var autoDecryptOnComplete: Bool {
-        didSet { UserDefaults.standard.set(autoDecryptOnComplete, forKey: Self.autoKey) }
-    }
-
     /// Strip `META-INF`, `iTunesMetadata.plist` (which carries the buyer's Apple ID),
     /// `_MASReceipt`, and (on clean decrypts) `SC_Info` when repacking decrypted IPAs.
     @Published var stripStoreMetadata: Bool {
         didSet { UserDefaults.standard.set(stripStoreMetadata, forKey: Self.stripMetadataKey) }
     }
 
-    private static let autoKey = "fairplay.autoDecrypt"
     private static let stripMetadataKey = "fairplay.stripStoreMetadata"
     private static let logQueue = DispatchQueue(label: "iPadn.fairplay-log", qos: .utility)
     private var cancelFlag = CancelFlag()
     private var task: Task<Void, Never>?
-    /// Paths already handled automatically, so a re-render does not restart.
-    private(set) var autoHandled: Set<String> = []
-
     init() {
-        autoDecryptOnComplete = UserDefaults.standard.bool(forKey: Self.autoKey)
         // 34(3): always strip store/account metadata after decrypt; no toggle.
         stripStoreMetadata = true
     }
@@ -218,19 +207,6 @@ final class FairPlayService: ObservableObject {
         activeRecordID = nil
         elapsed = 0
         counts = (0, 0, 0)
-    }
-
-    /// Called when a download row becomes completed and auto mode is on.
-    /// Switching auto mode off must not stop a run that is already going,
-    /// but no new run may start.
-    func autoStartIfNeeded(source: URL, displayName: String,
-                           appName: String? = nil, jobID: UUID? = nil) {
-        guard autoDecryptOnComplete, !isRunning else { return }
-        let key = source.path
-        guard !autoHandled.contains(key) else { return }
-        autoHandled.insert(key)
-        start(source: source, displayName: displayName,
-              appName: appName, jobID: jobID, origin: .automatic)
     }
 
     // MARK: - records

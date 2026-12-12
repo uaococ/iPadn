@@ -525,7 +525,7 @@ enum AccountBackupError: LocalizedError, Equatable {
         case .invalidFormat:
             return AppText.text("这不是有效的 iPadn 备份文件。")
         case .wrongBackupKindSettings:
-            return AppText.text("请前往「设置 › 备份与维护」导入。")
+            return AppText.text("请前往「设置 › 备份与恢复」导入。")
         case .encryptedUnsupported:
             return AppText.text("这个文件使用了当前版本不支持的加密备份格式。")
         case .encryptedPasswordRequired:

@@ -350,6 +350,7 @@ struct PurchasedView: View {
         .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
+        .dismissKeyboardOnOutsideTap()
         .rootTabBar("已购项目", headerScrolledAway: headerAway)
         .task(id: "\(apple.activeID ?? "")|\(store.ownedRevision)") { await store.loadOwnedArtwork() }
         .onAppear { store.refreshInstalledAppsIfStale() }

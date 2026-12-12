@@ -254,6 +254,12 @@ private struct AccountsListContent: View {
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.page.sources")
+                NavigationLink(value: AccountRoute.settings(.translation)) {
+                    Label("翻译语言包", systemImage: "character.bubble")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                    .accessibilityIdentifier("settings.page.translation")
                 NavigationLink(value: AccountRoute.credentials) {
                     Label("账号与设备标识", systemImage: "key")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -261,7 +267,7 @@ private struct AccountsListContent: View {
                 }
                     .accessibilityIdentifier("settings.credentials")
                 NavigationLink(value: AccountRoute.settings(.maintenance)) {
-                    Label("备份与维护", systemImage: "wrench.and.screwdriver")
+                    Label("备份与恢复", systemImage: "wrench.and.screwdriver")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }

@@ -288,7 +288,7 @@ enum AppleAuthentication {
             if attempt == 1, response.statusCode == 200 || response.statusCode == 204 {
                 try await pause(); continue
             }
-            throw ToolError.message(AppText.text("Apple 未返回有效的登录数据，请稍后重试或切换网络。仍然失败可在设置中导出诊断信息。"))
+            throw ToolError.message(AppText.text("Apple 未返回有效的登录数据，请稍后重试或切换网络。"))
         }
         throw ToolError.message(AppText.text("Apple 登录暂时不可用，请稍后重试"))
     }

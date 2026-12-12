@@ -63,19 +63,63 @@ struct InstallationSettingsView: View {
             if value != .automatic { store.settings.localInstallation = value == .localCertificate }
         })
     }
+    /// Item 123: four setting rows instead of the segmented pills;
+    /// tapping a row opens that method's page and selects it. The
+    /// current method carries a checkmark.
+    private var methodRows: [(value: Method, title: LocalizedStringKey, icon: String)] {
+        var rows: [(value: Method, title: LocalizedStringKey, icon: String)] = [(.automatic, "一键安装", "bolt")]
+        if NativeInstaller.isAvailable { rows.append((.native, "原生安装", "iphone")) }
+        rows.append((.localCertificate, "本机证书", "lock.shield"))
+        rows.append((.proxy, "代理服务", "network"))
+        return rows
+    }
     var body: some View {
-        Form {
-            // Segments use short names so four of them fit in every
-            // language; the section below each one gives the full name.
+        chrome(Form {
             Section {
-                Picker("安装方式", selection: method) {
-                    Text("安装方式·一键").tag(Method.automatic)
-                    if NativeInstaller.isAvailable { Text("安装方式·原生").tag(Method.native) }
-                    Text("安装方式·证书").tag(Method.localCertificate)
-                    Text("安装方式·代理").tag(Method.proxy)
-                }.pickerStyle(.segmented).accessibilityIdentifier("installation.method")
+                Toggle(isOn: $store.settings.autoInstall) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("免确认安装")
+                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("settings.auto-install")
+            } footer: {
+                Text("「免确认安装」开启后不再弹安装确认框：原生安装在后台直接安装（LocalDevVPN 需保持连接），其他安装方式只弹系统安装框。关闭时安装前先弹确认框。")
             }
-            if store.settings.usesNativeInstallation {
+            Section {
+                ForEach(methodRows, id: \.value) { row in
+                    NavigationLink {
+                        methodPage(row.value, title: row.title)
+                    } label: {
+                        HStack {
+                            Label(row.title, systemImage: row.icon)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            if method.wrappedValue == row.value {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(UX.tint)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("installation.method.\(row.value)")
+                }
+            } header: { Text("安装方式") }
+            if let helpURL = Self.helpURL {
+                Section {
+                    Link("安装帮助", destination: helpURL)
+                        .accessibilityIdentifier("installation.help")
+                }
+            }
+        })
+    }
+
+    /// One install method's own page (item 123). Opening it selects
+    /// the method, exactly like tapping its old pill did.
+    private func methodPage(_ selected: Method, title: LocalizedStringKey) -> some View {
+        Form {
+            if selected == .native {
                 Section {
                     if !NativeInstaller.isSystemVersionSupported {
                         InlineIssue(message: AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。"))
@@ -117,14 +161,14 @@ struct InstallationSettingsView: View {
                         }
                     }
                 }
-            } else if store.settings.automaticInstallation {
+            } else if selected == .automatic {
                 Section {
                     Label("无需描述文件或证书", systemImage: "checkmark.seal")
                     Label("安装包不会离开这台设备", systemImage: "iphone")
                 } header: { Text("一键安装（推荐）") } footer: {
                     Text("安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。")
                 }
-            } else if store.settings.localInstallation {
+            } else if selected == .localCertificate {
                 Section {
                     TextField("服务器地址", text: $store.settings.localInstallHost)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -155,13 +199,16 @@ struct InstallationSettingsView: View {
                     Text("适用于已配置 Surge、Loon 等代理规则的用户。")
                 }
             }
-            if let helpURL = Self.helpURL {
-                Section {
-                    Link("安装帮助", destination: helpURL)
-                        .accessibilityIdentifier("installation.help")
-                }
+        }.toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if method.wrappedValue != selected { method.wrappedValue = selected }
             }
-        }.toolPage().navigationTitle("安装设置").navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Sheets, alerts and lifecycle for the whole install-settings
+    /// stack, attached at the root so they present over method pages.
+    private func chrome<Content: View>(_ content: Content) -> some View {
+        content.toolPage().navigationTitle("安装设置").navigationBarTitleDisplayMode(.inline)
             .task {
                 let tryImportPairing = store.settings.usesNativeInstallation && NativeInstaller.isSystemVersionSupported && !hasPairingFile
                 async let certLoad = refreshCertificate()

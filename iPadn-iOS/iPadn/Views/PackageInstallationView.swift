@@ -49,7 +49,11 @@ struct PackageInstallationView: View {
     private var isLockedInSystemInstall: Bool { nativePhase?.isCancellable == false }
     private var canCancel: Bool { busy || isNativeCancellable }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }
-    private var boundAccount: String { store.apple.active?.id ?? job.account ?? "" }
+    /// Item 123: only the account the IPA file itself is bound to,
+    /// never the currently signed-in account or the download record.
+    private var boundAccount: String {
+        resolvedFileURL.flatMap { PackageService.boundAccount(of: $0) } ?? ""
+    }
     private enum Method: Hashable { case automatic, native, localCertificate, proxy }
     private var method: Binding<Method> {
         Binding(get: {
@@ -159,6 +163,7 @@ struct PackageInstallationView: View {
             AppIcon(url: resolvedIconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
                 Text(job.app.name).font(.body.weight(.medium)).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 let facts = [job.userFacingVersion.isEmpty ? "" : "v\(job.userFacingVersion)",
                              job.app.size > 0 ? job.app.size.byteLabel : ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
@@ -166,7 +171,9 @@ struct PackageInstallationView: View {
                     Text(facts).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if !boundAccount.isEmpty {
-                    Text("绑定账号：\(boundAccount)").font(.subheadline).lineLimit(1)
+                    Text("绑定账号：\(boundAccount)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,8 +191,8 @@ struct PackageInstallationView: View {
                 }
                 .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
             }
-            .buttonStyle(CapsuleButtonStyle(filled: true))
-            .disabled(busy || openingSystem || cancelling || nativePhase != nil)
+            .buttonStyle(CapsuleButtonStyle(filled: !boundAccount.isEmpty))
+            .disabled(boundAccount.isEmpty || busy || openingSystem || cancelling || nativePhase != nil)
             .accessibilityIdentifier("installation.request")
         }
         .padding(.horizontal, 20).padding(.vertical, 14)

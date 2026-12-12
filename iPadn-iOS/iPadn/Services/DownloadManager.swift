@@ -414,7 +414,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     try Self.recoverRemovals(saved)
                     return saved
                 }.value
-            } catch { storageError = AppText.text("任务文件读取失败；已保留原文件，请先导出诊断再处理。") + "\n" + error.localizedDescription }
+            } catch { storageError = AppText.text("任务文件读取失败；已保留原文件。") + "\n" + error.localizedDescription }
             loadingJobs = false
             recoverInterruptedAutoInstall()
             await restore()
@@ -1433,6 +1433,7 @@ final class DownloadManager: NSObject, ObservableObject {
                 self.persist()
                 // Only downloaded Apple Store iOS/iPadOS app packages auto-install; external URLs, imported files, Mac packages, and Apple TV IPAs require manual action.
                 let installs = self.autoInstall && job.canInstallOnCurrentDevice && job.protectedMacPackage != true && job.asset != nil
+                    && self.fileURL(self.jobs[index]).map { PackageService.boundAccount(of: $0) != nil } == true
                 // Kept across launches only for the silent install, which iOS can interrupt.
                 if installs && self.silentInstall { self.markWaiting(id, true) }
                 if installs && self.silentInstall {
@@ -1658,6 +1659,10 @@ final class DownloadManager: NSObject, ObservableObject {
     /// turns into the system dialog only.
     func installWithoutConfirmation(_ id: UUID) {
         guard autoInstall else { return }
+        // Item 123: no bound account in the IPA, nothing to install.
+        guard let job = jobs.first(where: { $0.id == id }),
+              let file = fileURL(job),
+              PackageService.boundAccount(of: file) != nil else { return }
         if silentInstall {
             markWaiting(id, true)
             installSilently(id)

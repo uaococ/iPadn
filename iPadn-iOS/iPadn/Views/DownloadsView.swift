@@ -76,6 +76,7 @@ struct DownloadsView: View {
         }
         .onAppear { store.refreshInstalledAppsIfStale() }
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
+        .dismissKeyboardOnOutsideTap()
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .sheet(isPresented: $showingImportPicker) {
             PackageDocumentPicker { result in
@@ -164,6 +165,7 @@ struct DownloadsView: View {
             progress: manager.progress(for: job.id),
             update: update,
             installedState: job.status == .completed ? store.installedButtonState(for: job) : nil,
+            installable: fileURL.map { PackageService.boundAccount(of: $0) != nil } ?? false,
             kept: store.keepsVersion(job),
             decrypted: hasDecrypted,
             encryptionState: encryptionState,
@@ -379,7 +381,10 @@ struct DownloadsView: View {
                                         }
                                         if let file = manager.fileURL(job) {
                                             Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
-                                            if job.canInstallOnCurrentDevice {
+                                            // Item 123: no bound account in the IPA itself,
+                                            // no install menu item — it cannot be installed.
+                                            if job.canInstallOnCurrentDevice,
+                                               PackageService.boundAccount(of: file) != nil {
                                                 Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
                                             }
                                         }
@@ -504,6 +509,9 @@ struct DownloadTaskRow: View {
     var update: StoreApp? = nil
     /// Installed-state button for a finished package (item 109).
     var installedState: ToolStore.InstalledButtonState? = nil
+    /// Item 123: the IPA itself carries a bound account. Without one
+    /// it cannot be installed: light 安装 capsule, like 已安装.
+    var installable = true
     /// Kept at this version: no update reminders.
     var kept = false
     var decrypted = false
@@ -685,6 +693,9 @@ struct DownloadTaskRow: View {
             return .completedCheck
         case .completed:
             guard job.canInstallOnCurrentDevice else { return nil }
+            guard installable else {
+                return .capsule(title: "安装", filled: false, enabled: false)
+            }
             switch installedState {
             case .update:
                 return .capsule(title: "更新", filled: true, enabled: true)

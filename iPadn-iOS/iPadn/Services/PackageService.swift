@@ -2,6 +2,41 @@ import Foundation
 import ZIPFoundation
 
 enum PackageService {
+    /// Bound-account cache, keyed by path + size + mtime so a replaced
+    /// file is re-read. Values are the account or nil (none bound).
+    private static let boundAccountLock = NSLock()
+    private static var boundAccountCache: [String: String?] = [:]
+
+    /// The Apple ID this IPA itself is bound to, from its own
+    /// `iTunesMetadata.plist` `appleId` (item 123). Nil when the package
+    /// carries no bound account — an imported unencrypted IPA, or a
+    /// decrypted one whose store metadata was stripped. Such packages
+    /// cannot be installed, so no install entry point is offered.
+    static func boundAccount(of url: URL) -> String? {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? -1
+        let mtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
+        let key = "\(url.path)|\(size)|\(mtime)"
+        boundAccountLock.lock()
+        if let cached = boundAccountCache[key] {
+            boundAccountLock.unlock()
+            return cached
+        }
+        boundAccountLock.unlock()
+        var account: String?
+        if let archive = try? Archive(url: url, accessMode: .read),
+           let entry = archive["iTunesMetadata.plist"],
+           let metadata = try? readPlist(entry, archive: archive) {
+            let value = plistString(metadata["appleId"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty { account = value }
+        }
+        boundAccountLock.lock()
+        if boundAccountCache.count >= 512 { boundAccountCache.removeAll() }
+        boundAccountCache[key] = account
+        boundAccountLock.unlock()
+        return account
+    }
+
     static func inspect(_ url: URL) throws -> StoreApp {
         let archive = try Archive(url: url, accessMode: .read)
         guard let info = archive.first(where: { entry in

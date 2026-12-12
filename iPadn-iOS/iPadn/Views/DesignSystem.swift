@@ -710,6 +710,40 @@ struct InlineIssue: View {
 
 /// In-list search field. `capsule` is the App Store search-tab bar: a
 /// full-width pill that searches from the keyboard's Search key.
+extension View {
+    /// Item 123: tapping anywhere outside the focused text field
+    /// dismisses the keyboard; scrolling dismisses it too. The tap
+    /// is simultaneous, so rows and buttons still work — the
+    /// keyboard simply goes away with them.
+    func dismissKeyboardOnOutsideTap() -> some View {
+        scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onEnded { value in
+                        guard let window = UIApplication.shared.connectedScenes
+                            .compactMap({ $0 as? UIWindowScene })
+                            .flatMap(\.windows)
+                            .first(where: \.isKeyWindow),
+                              let responder = window.firstResponderView else { return }
+                        let frame = responder.convert(responder.bounds, to: window)
+                        if !frame.contains(value.location) {
+                            responder.resignFirstResponder()
+                        }
+                    }
+            )
+    }
+}
+
+private extension UIView {
+    var firstResponderView: UIView? {
+        if isFirstResponder { return self }
+        for sub in subviews {
+            if let found = sub.firstResponderView { return found }
+        }
+        return nil
+    }
+}
+
 struct SearchInput: View {
     @Binding var text: String
     var placeholder: LocalizedStringKey

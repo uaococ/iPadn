@@ -56,7 +56,7 @@ final class AppleService: ObservableObject {
             do { accounts = try KeychainStore.load(); accountStorageError = nil }
             catch {
                 loginDiagnostic = "stage=account-storage; " + AppleAuthentication.errorCode(error)
-                throw ToolError.message(AppText.text("本机账号记录无法读取，原记录已保留。请在设置中导出诊断信息。"))
+                throw ToolError.message(AppText.text("本机账号记录无法读取，原记录已保留。"))
             }
         }
         guard !loginInProgress else { throw ToolError.message(AppText.text("另一个账号正在登录，请稍后重试")) }
@@ -120,7 +120,7 @@ final class AppleService: ObservableObject {
                 loginDiagnostic = "stage=\(stage); " + AppleAuthentication.errorCode(error)
             }
             if stage == "configuration" {
-                throw ToolError.message(AppText.text("无法获取 Apple 登录配置，请检查网络后重试。仍然失败可在设置中导出诊断信息。"))
+                throw ToolError.message(AppText.text("无法获取 Apple 登录配置，请检查网络后重试。"))
             }
             throw error
         }

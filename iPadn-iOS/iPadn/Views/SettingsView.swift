@@ -7,7 +7,7 @@ struct SettingsView: View {
     /// Settings are grouped into pages, like the system's Settings app, so
     /// the first screen stays short.
     enum Page: String, Hashable, Codable {
-        case root, downloads, notifications, follow, sources, maintenance
+        case root, downloads, notifications, follow, sources, translation, maintenance
         var title: LocalizedStringKey {
             switch self {
             case .root: return "设置"
@@ -15,13 +15,13 @@ struct SettingsView: View {
             case .notifications: return "通知"
             case .follow: return "关注"
             case .sources: return "历史版本来源"
-            case .maintenance: return "备份与维护"
+            case .translation: return "翻译语言包"
+            case .maintenance: return "备份与恢复"
             }
         }
     }
     var page = Page.root
     @EnvironmentObject private var store: ToolStore
-    @ObservedObject private var fairPlayService = FairPlayHub.shared.service
     /// Results of the last "check all sources", by source.
     @State private var sourceChecks: [UUID: SourceCheckState] = [:]
     private enum ActiveSheet: Identifiable {
@@ -99,16 +99,6 @@ struct SettingsView: View {
                     }
                 Toggle("仅使用 Wi‑Fi 下载", isOn: $store.settings.wifiOnlyDownloads)
                     .accessibilityIdentifier("settings.wifi-only")
-                Toggle(isOn: $store.settings.autoInstall) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("免确认安装")
-                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("settings.auto-install")
-                Toggle("下载完成后自动解密", isOn: $fairPlayService.autoDecryptOnComplete)
-                    .accessibilityIdentifier("settings.auto-decrypt")
                 Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
                     .accessibilityIdentifier("settings.download-activity")
                 Toggle("搜索时优先显示已下架应用", isOn: $store.settings.prioritizeDelistedSearchResults)
@@ -122,8 +112,7 @@ struct SettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
-                    Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。「免确认安装」开启后不再弹安装确认框：原生安装在后台直接安装（LocalDevVPN 需保持连接），其他安装方式只弹系统安装框。关闭时安装前先弹确认框。")
-                    Text("下载完成后自动解密：同一时间处理一份 IPA；已有产物或其他任务正在运行时不会自动开始，也不会排队或覆盖文件。")
+                    Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。")
                     Text("下载时在锁定屏幕和灵动岛显示进度。iPadn 在后台时按测得的速度估算进度，回到 iPadn 后更新为实际进度。")
                     Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")
                     if InstallLog.insideLiveContainer {
@@ -183,6 +172,8 @@ struct SettingsView: View {
             } footer: {
                 Text("用于查询应用的历史版本。检测会用微信的版本记录逐个请求每个来源，显示是否可用、返回的版本数和耗时。")
             }
+            }
+            if page == .translation {
             TranslationSettingsSections()
             }
             if page == .maintenance {
@@ -200,21 +191,9 @@ struct SettingsView: View {
                     Label("导入备份", systemImage: "square.and.arrow.down")
                 }
                 .accessibilityIdentifier("settings.import-backup")
+                Button("恢复默认设置", role: .destructive) { resetSettings = true }
             } header: { Text("备份") } footer: {
                 Text("导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。")
-            }
-            Section("维护") {
-                NavigationLink(value: AccountRoute.storage) { Label("存储空间", systemImage: "internaldrive") }
-                    .accessibilityIdentifier("settings.storage")
-                Button("清除历史版本缓存") {
-                    Task { do { try await store.clearVersionCaches() } catch { store.errorMessage = error.localizedDescription } }
-                }
-                Button("导出诊断信息") {
-                    do { activeSheet = .share(SharedFile(url: try store.exportDiagnostics())) } catch { store.errorMessage = error.localizedDescription }
-                }
-                Button("复制诊断信息") { store.copyDiagnostics(); UX.feedback() }
-                    .accessibilityIdentifier("settings.copy-diagnostics")
-                Button("恢复默认设置", role: .destructive) { resetSettings = true }
             }
             }
         }

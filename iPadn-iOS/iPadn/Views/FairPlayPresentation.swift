@@ -176,13 +176,13 @@ final class FairPlayPresentation: ObservableObject {
         return nil
     }
 
-    func requestStart(url: URL, job: DownloadJob? = nil, automatic: Bool = false) {
+    func requestStart(url: URL, job: DownloadJob? = nil) {
         guard FileManager.default.fileExists(atPath: url.path) else {
-            if !automatic { message = AppText.text("原始 IPA 已不存在，请重新导入。") }
+            message = AppText.text("原始 IPA 已不存在，请重新导入。")
             return
         }
         guard !service.isRunning else {
-            if !automatic {
+            do {
                 let isSameActiveTask = records.records.contains {
                     $0.id == service.activeRecordID
                         && $0.sourceJobID == job?.id
@@ -199,23 +199,20 @@ final class FairPlayPresentation: ObservableObject {
         if detections[url] == nil || detectedIdentities[url] != signature(url) {
             Task { @MainActor in
                 await detect(url)
-                requestStart(url: url, job: job, automatic: automatic)
+                requestStart(url: url, job: job)
             }
             return
         }
         if detections[url]?.state == .plain {
-            if !automatic { message = AppText.text("这份 IPA 未加密，可以直接保存或分享原始文件。") }
+            message = AppText.text("这份 IPA 未加密，可以直接保存或分享原始文件。")
             return
         }
         let collisions = collisionURLs(source: url)
         if !collisions.isEmpty {
-            // Automatic operation NEVER implicitly accepts replacement.
-            if !automatic {
-                replacement = StartRequest(url: url, job: job, collisions: collisions, signatures: collisions.map(signature))
-            }
+            replacement = StartRequest(url: url, job: job, collisions: collisions, signatures: collisions.map(signature))
             return
         }
-        start(url: url, job: job, automatic: automatic)
+        start(url: url, job: job)
     }
 
     func confirmReplacement(_ request: StartRequest) {
@@ -227,19 +224,15 @@ final class FairPlayPresentation: ObservableObject {
             requestStart(url: request.url, job: request.job)
             return
         }
-        start(url: request.url, job: request.job, automatic: false)
+        start(url: request.url, job: request.job)
     }
 
-    private func start(url: URL, job: DownloadJob?, automatic: Bool) {
+    private func start(url: URL, job: DownloadJob?) {
         guard FileManager.default.fileExists(atPath: url.path) else { message = AppText.text("原始 IPA 已不存在，请重新导入。"); return }
         let meta = localMetadata[url]
         let name = job?.app.name ?? meta?.name ?? url.deletingPathExtension().lastPathComponent
-        if automatic {
-            service.autoStartIfNeeded(source: url, displayName: name, appName: name, jobID: job?.id)
-        } else {
-            service.start(source: url, displayName: name, appName: name, jobID: job?.id,
-                          origin: job?.asset == nil && job?.sourceURL == nil ? .imported : .manual)
-        }
+        service.start(source: url, displayName: name, appName: name, jobID: job?.id,
+                      origin: job?.asset == nil && job?.sourceURL == nil ? .imported : .manual)
         if let id = service.activeRecordID {
             let fallbackIcon = job.flatMap({ DownloadManagerIcon.url($0) }) ?? meta?.iconURL
             records.update(id: id) { record in
@@ -264,7 +257,7 @@ final class FairPlayPresentation: ObservableObject {
                 }
             }
             // 详情页已删：手动开始后切到解密 tab，在“正在处理”卡片看进度。
-            if !automatic { showLibrary() }
+            showLibrary()
         }
     }
 

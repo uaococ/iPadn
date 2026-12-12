@@ -577,20 +577,6 @@ actor VersionMetadataStore {
         persistSnapshot()
     }
 
-    func clearCache() throws {
-        persistTask?.cancel()
-        persistTask = nil
-        cache.removeAll()
-        VersionIconCache.removeAll()
-        try diskQueue.sync {
-            try LocalResources.save([String: VersionMetadata](), filename: Self.filename)
-            let iconsDir = LocalResources.support.appendingPathComponent("VersionIcons", isDirectory: true)
-            if FileManager.default.fileExists(atPath: iconsDir.path) {
-                try? FileManager.default.removeItem(at: iconsDir)
-            }
-        }
-    }
-
     private func reconciledCachedHit(for key: String, requiringPackageSize: Bool, requiringIcon: Bool,
                                      knownVersion: String?,
                                      allowCached: (VersionMetadata) -> Bool) -> VersionMetadata? {

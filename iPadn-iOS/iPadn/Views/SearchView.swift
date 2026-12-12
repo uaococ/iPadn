@@ -74,6 +74,7 @@ struct SearchView: View {
                 favoritesSection
             }
         }
+        .dismissKeyboardOnOutsideTap()
         .animation(UX.motion(reduceMotion), value: store.searchHistory.map(\.id))
         .animation(UX.motion(reduceMotion), value: store.favorites.map(\.id))
         .toolPage()

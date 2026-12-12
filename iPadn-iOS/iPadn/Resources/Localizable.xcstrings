@@ -616,16 +616,6 @@
         }
       }
     },
-    "Apple 未返回有效的登录数据，请稍后重试或切换网络。仍然失败可在设置中导出诊断信息。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 未返回有效的登录数据，请稍后重试或切换网络。仍然失败可在设置中导出诊断信息。"
-          }
-        }
-      }
-    },
     "Apple 未返回登录信息，请检查账号后重试。": {
       "localizations": {
         "zh-Hans": {
@@ -1570,26 +1560,6 @@
         }
       }
     },
-    "免确认安装": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "免确认安装"
-          }
-        }
-      }
-    },
-    "下载完成后自动解密": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载完成后自动解密"
-          }
-        }
-      }
-    },
     "下载完成通知": {
       "localizations": {
         "zh-Hans": {
@@ -2104,16 +2074,6 @@
         }
       }
     },
-    "任务文件读取失败；已保留原文件，请先导出诊断再处理。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "任务文件读取失败；已保留原文件，请先导出诊断再处理。"
-          }
-        }
-      }
-    },
     "任务正在处理，请稍后重试": {
       "localizations": {
         "zh-Hans": {
@@ -2432,6 +2392,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "儿童"
+          }
+        }
+      }
+    },
+    "免确认安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免确认安装"
           }
         }
       }
@@ -3441,16 +3411,6 @@
         }
       }
     },
-    "开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。"
-          }
-        }
-      }
-    },
     "可以直接使用或导出这个 IPA。": {
       "localizations": {
         "zh-Hans": {
@@ -4114,12 +4074,12 @@
         }
       }
     },
-    "备份与维护": {
+    "备份与恢复": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "备份与维护"
+            "value": "备份与恢复"
           }
         }
       }
@@ -4194,16 +4154,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制版本号"
-          }
-        }
-      }
-    },
-    "复制诊断信息": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制诊断信息"
           }
         }
       }
@@ -4384,16 +4334,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "媒体与 Apple Music"
-          }
-        }
-      }
-    },
-    "存储空间": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存储空间"
           }
         }
       }
@@ -4908,50 +4848,6 @@
         }
       }
     },
-    "安装方式·一键": {
-      "comment": "Install method segment in Installation settings; keep it short so four segments fit.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一键安装"
-          }
-        }
-      }
-    },
-    "安装方式·代理": {
-      "comment": "Install method segment in Installation settings; keep it short so four segments fit.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "代理服务"
-          }
-        }
-      }
-    },
-    "安装方式·原生": {
-      "comment": "Install method segment in Installation settings; keep it short so four segments fit.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生安装"
-          }
-        }
-      }
-    },
-    "安装方式·证书": {
-      "comment": "Install method segment in Installation settings; keep it short so four segments fit.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机证书"
-          }
-        }
-      }
-    },
     "安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。": {
       "localizations": {
         "zh-Hans": {
@@ -5313,16 +5209,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出时间"
-          }
-        }
-      }
-    },
-    "导出诊断信息": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出诊断信息"
           }
         }
       }
@@ -6420,6 +6306,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。"
+          }
+        }
+      }
+    },
+    "开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。"
           }
         }
       }
@@ -7728,16 +7624,6 @@
         }
       }
     },
-    "无法获取 Apple 登录配置，请检查网络后重试。仍然失败可在设置中导出诊断信息。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法获取 Apple 登录配置，请检查网络后重试。仍然失败可在设置中导出诊断信息。"
-          }
-        }
-      }
-    },
     "无法识别此账号的商店地区，请重新登录后重试": {
       "localizations": {
         "zh-Hans": {
@@ -8526,16 +8412,6 @@
         }
       }
     },
-    "本机账号记录无法读取，原记录已保留。请在设置中导出诊断信息。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机账号记录无法读取，原记录已保留。请在设置中导出诊断信息。"
-          }
-        }
-      }
-    },
     "本次解密": {
       "localizations": {
         "zh-Hans": {
@@ -8896,16 +8772,6 @@
         }
       }
     },
-    "正在搜索": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在搜索"
-          }
-        }
-      }
-    },
     "正在刷新": {
       "localizations": {
         "zh-Hans": {
@@ -9082,6 +8948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在执行系统安装，完成前无法删除该任务。"
+          }
+        }
+      }
+    },
+    "正在搜索": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索"
           }
         }
       }
@@ -9764,16 +9640,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除"
-          }
-        }
-      }
-    },
-    "清除历史版本缓存": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除历史版本缓存"
           }
         }
       }
@@ -11756,17 +11622,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请到「账号」中重新登录 Apple 账号后再试。"
-          }
-        }
-      }
-    },
-    "请前往「设置 › 备份与维护」导入。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请前往「设置 › 备份与维护」导入。"
           }
         }
       }

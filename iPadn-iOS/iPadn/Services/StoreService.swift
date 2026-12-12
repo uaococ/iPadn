@@ -1339,9 +1339,4 @@ actor VersionService {
             return AppVersion(id: id, version: version, source: source.name)
         }
     }
-
-    func clearCache() throws {
-        try LocalResources.save([String: Cache](), filename: LocalResources.versionsFilename)
-        cacheRevision = UUID(); cache.removeAll()
-    }
 }

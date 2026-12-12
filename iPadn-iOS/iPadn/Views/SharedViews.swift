@@ -390,8 +390,6 @@ struct SignerWebView: UIViewRepresentable {
 
 struct RootView: View {
     @ObservedObject private var packages = FairPlayPresentation.shared
-    @State private var completedPackageIDs: Set<UUID> = []
-    @State private var seededCompletedPackages = false
 
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var tabs: TabState
@@ -515,42 +513,20 @@ struct RootView: View {
         .onAppear {
             tabs.reconcile(with: tabOrder)
             packages.adoptLegacyOutputIdentities()
-            if downloads.isLoaded {
-                completedPackageIDs = Set(downloads.jobs.filter { $0.status == .completed }.map(\.id))
-                seededCompletedPackages = true
-            }
-        }
-        .compatibleOnChange(of: downloads.isLoaded) { loaded in
-            guard loaded, !seededCompletedPackages else { return }
-            completedPackageIDs = Set(downloads.jobs.filter { $0.status == .completed }.map(\.id))
-            seededCompletedPackages = true
         }
 
         .compatibleOnChange(of: packages.navigationRevision) { _ in
             tabs.select(.packages, in: tabOrder)
+        }
+        // Item 123: account switch also pops the 解密 stack to root.
+        .compatibleOnChange(of: store.navResetRevision) { _ in
+            if !packages.path.isEmpty { packages.path = NavigationPath() }
         }
         .onReceive(packages.service.$phase.removeDuplicates()) { phase in
             guard phase != .running && phase != .idle else { return }
             // Published emits before the service completes its synchronous
             // record update. The next actor turn observes the committed state.
             Task { @MainActor in packages.captureOutputIdentity() }
-        }
-        .compatibleOnChange(of: downloads.jobs.filter { $0.status == .completed }.map(\.id)) { ids in
-            let current = Set(ids)
-            guard downloads.isLoaded else { return }
-            if !seededCompletedPackages {
-                completedPackageIDs = current
-                seededCompletedPackages = true
-                return
-            }
-            let added = current.subtracting(completedPackageIDs)
-            completedPackageIDs = current
-            guard packages.service.autoDecryptOnComplete else { return }
-            for job in downloads.jobs where added.contains(job.id) && job.rawFormat == nil && (job.asset != nil || job.sourceURL != nil) {
-                if let url = downloads.fileURL(job), packages.attempts(url: url, jobID: job.id).isEmpty {
-                    packages.requestStart(url: url, job: job, automatic: true)
-                }
-            }
         }
         .actionConfirmation(
             isPresented: Binding(get: { packages.replacement != nil }, set: { if !$0 { packages.replacement = nil } }),
@@ -712,6 +688,7 @@ struct RootView: View {
         switch id {
         case .packages:
             NavigationStack(path: $packages.path) {
+                // Item 123: account switch pops to root (see below).
                 PackagesView().navigationDestination(for: PackageRoute.self) { route in
                     Group {
                         switch route {
@@ -725,7 +702,13 @@ struct RootView: View {
         case .accounts:
             AccountsTabStack(nav: store.accountNav)
         default:
+            // Item 123: switching the signed-in account recreates the
+            // stack, popping any detail page back to the root page.
+            // 设置 itself is untouched — that is where the switch
+            // happens. Search text, chart and lists live in the
+            // store, so nothing the user typed is lost.
             NavigationStack { page(id) }
+                .id("\(id.rawValue)-\(store.navResetRevision)")
         }
     }
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
@@ -871,8 +854,6 @@ private struct AccountNavigationDestinationsModifier: ViewModifier {
                     InstallationSettingsView()
                 case .credentials:
                     CredentialsRouteDestination()
-                case .storage:
-                    StorageView()
                 case .versionSource(let id):
                     VersionSourceRouteDestination(sourceID: id)
                 }
@@ -1355,8 +1336,11 @@ struct TabReselectScroll: UIViewRepresentable {
             let kinds = kinds
             DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, bar.items?.firstIndex(where: { $0 === bar.selectedItem }) == before else { return }
-                self.onReselect?(before, atRoot)
+                // Item 123: two separate taps — the first only scrolls
+                // back to the top, a second tap (already at the top)
+                // refreshes. Never both on one tap.
                 let scrolled = Self.scrollToTop(in: bar.window)
+                if !scrolled { self.onReselect?(before, atRoot) }
                 #if DEBUG
                 if CommandLine.arguments.contains("--reveal-metrics") {
                     Logger(subsystem: "app.local.iPadn", category: "Reveal")

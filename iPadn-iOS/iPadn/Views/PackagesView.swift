@@ -65,6 +65,7 @@ struct PackagesView: View {
     private var allEmpty: Bool { outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     var body: some View {
         library
+            .dismissKeyboardOnOutsideTap()
             .toolPage()
             .rootTabBar("解密", headerScrolledAway: headerAway)
             .packageFilePresenter($presentation)

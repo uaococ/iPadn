@@ -221,7 +221,6 @@ enum AccountRoute: Hashable, Codable {
     case settings(SettingsView.Page)
     case installation
     case credentials
-    case storage
     case versionSource(UUID)
 }
 
@@ -357,6 +356,10 @@ final class ToolStore: ObservableObject {
     /// (item 89). Plain stored value: read only from tap callbacks,
     /// never observed, so toggling it rebuilds nothing.
     var searchRootVisible = false
+    /// Item 123: bumped whenever the signed-in account switches, so
+    /// every tab except 设置 pops back to its root page. Detail pages
+    /// belong to the previous account's storefront.
+    @Published private(set) var navResetRevision = 0
     var tabOrder: [TabID] {
         [.search, .downloads, .packages, .purchased, .accounts]
     }
@@ -570,6 +573,7 @@ final class ToolStore: ObservableObject {
         FairPlayDecryptor.cleanupStaleStaging()
         apple.$activeID.dropFirst().removeDuplicates().sink { [weak self] id in
             guard let self else { return }
+            self.navResetRevision += 1
             self.ownedRevision = UUID()
             self.ownedError = nil
             self.owned = id.flatMap { self.ownedByAccount[$0] } ?? []
@@ -1768,23 +1772,6 @@ final class ToolStore: ObservableObject {
         }
     }
 
-    func clearVersionCaches() async throws {
-        try await versions.clearCache()
-        try await metadataStore.clearCache()
-        officialVersionCache.removeAll()
-        fallbackArtworkEpoch &+= 1
-        fallbackArtwork.removeAll()
-        failedArtworkVersionKeys.removeAll()
-        let dir = Self.fallbackArtworkDirectory
-        let queue = cacheWrites
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            queue.async {
-                try? FileManager().removeItem(at: dir)
-                continuation.resume()
-            }
-        }
-    }
-
     func invalidateOfficialVersionCache(for appID: String) {
         let suffix = "|\(appID)"
         officialVersionCache = officialVersionCache.filter { !$0.key.hasSuffix(suffix) }
@@ -2197,6 +2184,10 @@ final class ToolStore: ObservableObject {
     /// lists, detail and the downloads list). With 免确认安装 on,
     /// no confirmation sheet: install directly. Off: open the sheet.
     func requestInstall(job: DownloadJob, isUpdate: Bool) {
+        // Item 123: an IPA with no bound account of its own cannot be
+        // installed; no entry point may open the sheet for it.
+        guard let file = downloads.fileURL(job),
+              PackageService.boundAccount(of: file) != nil else { return }
         if settings.autoInstall {
             downloads.installWithoutConfirmation(job.id)
         } else {
@@ -2231,7 +2222,9 @@ final class ToolStore: ObservableObject {
         else { return }
         let isUpdate = pendingUpdateInstallJobs[index].isUpdate
         pendingUpdateInstallJobs.remove(at: index)
-        if job.canInstallOnCurrentDevice, job.rawFormat == nil {
+        if job.canInstallOnCurrentDevice, job.rawFormat == nil,
+           let file = downloads.fileURL(job),
+           PackageService.boundAccount(of: file) != nil {
             installingJobIsUpdate = isUpdate
             installingJob = job
         }
@@ -3429,42 +3422,6 @@ final class ToolStore: ObservableObject {
         return AppText.text("所选文件中的账号均已存在，未作更改")
     }
 
-    func exportDiagnostics() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("iPadn-Diagnostics.txt")
-        let data = Data(diagnosticsText().utf8)
-        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        return url
-    }
-    /// Copies the diagnostics, for when the share sheet can't open
-    /// (inside LiveContainer, for example).
-    func copyDiagnostics() {
-        UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: diagnosticsText()]], options: [.localOnly: true])
-        infoMessage = AppText.text("已复制到剪贴板")
-    }
-    func diagnosticsText() -> String {
-        let secrets = apple.accounts.flatMap { [$0.id, $0.dsid, $0.password, $0.passwordToken] }.filter { $0.count >= 4 }
-        func cleanLines(_ raw: String) -> String {
-            raw.components(separatedBy: .newlines)
-                .map { DiagnosticRedactor.sanitize($0, secrets: secrets) }
-                .joined(separator: "\n")
-        }
-        let installLog = InstallLog.shared.text.isEmpty ? "(empty)" : cleanLines(InstallLog.shared.text)
-        return [
-            "iPadn " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), "Platform: \(settings.store.platform.title)", "Region: \(settings.store.country)",
-            "Jobs: \(downloads.jobs.count)", "Concurrent limit: \(settings.maxConcurrentDownloads)",
-            "Version sources: \(settings.versionSources.filter(\.enabled).count)",
-            "Task states: " + downloads.jobs.map { "\($0.id.uuidString.prefix(8)): \($0.status.rawValue)" }.joined(separator: ", "),
-            "Installation: " + (settings.nativeInstallation ? "native" : settings.automaticInstallation ? "one-tap" : settings.localInstallation ? "local certificate" : "proxy"),
-            "Native installer: " + (NativeInstaller.isAvailable ? "linked" : "not linked") + ", pairing file: " + (NativeInstaller.hasPairingFile ? "yes" : "no"),
-            "Runs inside LiveContainer: " + (InstallLog.insideLiveContainer ? "yes" : "no"),
-            "Proxy or VPN on: " + (LocalHostRecord.proxyOrVPNActive ? "yes" : "no"),
-            "iOS " + UIDevice.current.systemVersion,
-            "Last login (metadata only):", cleanLines(apple.loginDiagnostic),
-            "Recent request failures (metadata only):", cleanLines(RequestFailureLog.text),
-            "Installation server log:", installLog,
-            "Contains no credentials, cookies, Apple account names or download URLs."
-        ].joined(separator: "\n")
-    }
 }
 
 
