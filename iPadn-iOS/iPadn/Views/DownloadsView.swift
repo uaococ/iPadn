@@ -545,7 +545,7 @@ struct DownloadTaskRow: View {
                     .transition(.statusSwap(reduceMotion: reduceMotion))
                 if job.status == .completed, let boundAccount, !boundAccount.isEmpty {
                     Text("绑定账号：\(boundAccount)")
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }

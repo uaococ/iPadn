@@ -32,7 +32,7 @@ struct PackageInfoView: View {
                         }
                     }
                     row("Bundle ID", info.bundleID, monospaced: true)
-                    row("绑定账号", PackageService.boundAccount(of: file) ?? AppText.text("无"))
+                    row("绑定账号", PackageService.boundAccount(of: file) ?? AppText.text("无"), small: true)
                     if let marketing = job?.resolvedMarketingVersion, !marketing.isEmpty, marketing != info.version {
                         row("商店版本", marketing)
                         row("包内版本", info.version)
@@ -163,11 +163,11 @@ struct PackageInfoView: View {
         }
     }
 
-    @ViewBuilder private func row(_ title: LocalizedStringKey, _ value: String, monospaced: Bool = false) -> some View {
+    @ViewBuilder private func row(_ title: LocalizedStringKey, _ value: String, monospaced: Bool = false, small: Bool = false) -> some View {
         if !value.isEmpty {
             LabeledContent(title) {
-                Text(verbatim: value).font(monospaced ? .footnote.monospaced() : .body)
-                    .foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: value).font(small ? .caption : monospaced ? .footnote.monospaced() : .body)
+                    .foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).minimumScaleFactor(small ? 1.0 : 0.7)
             }
         }
     }

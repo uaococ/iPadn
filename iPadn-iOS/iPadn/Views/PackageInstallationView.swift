@@ -185,7 +185,7 @@ struct PackageInstallationView: View {
                 }
                 if !boundAccount.isEmpty {
                     Text("绑定账号：\(boundAccount)")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
