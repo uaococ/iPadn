@@ -288,6 +288,7 @@ struct DownloadsView: View {
                             Spacer()
                             importButton
                         }
+                        .cardAlignedHeader()
                     }
                 } else {
                     Section {
@@ -370,6 +371,7 @@ struct DownloadsView: View {
                             }
                             importButton
                         }
+                        .cardAlignedHeader()
                     }
                 }
             }

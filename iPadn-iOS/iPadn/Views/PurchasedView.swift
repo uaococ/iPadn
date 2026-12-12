@@ -212,6 +212,7 @@ struct PurchasedView: View {
             ) { selectFilter($0) }
             .accessibilityIdentifier("purchased.filter")
         }
+        .cardAlignedHeader()
     }
     var body: some View {
         let visible: [OwnedApp] = {

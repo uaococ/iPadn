@@ -169,6 +169,7 @@ struct GrossingChartSection: View {
                         chart.select(next, country: country, platform: platform)
                     }
                 }
+                .cardAlignedHeader()
                 .task(id: "\(country)-\(platform.rawValue)") {
                     chart.loadIfNeeded(country: country, platform: platform)
                 }

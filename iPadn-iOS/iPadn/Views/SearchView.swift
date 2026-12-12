@@ -68,6 +68,7 @@ struct SearchView: View {
                                 .accessibilityIdentifier("search.refreshing")
                         }
                     }
+                    .cardAlignedHeader()
                 }
             }
             if store.results.isEmpty && store.hasSearched && !store.searching && store.searchError == nil {
@@ -209,6 +210,7 @@ struct SearchView: View {
                     Spacer()
                     if store.watchChecking { ProgressView().controlSize(.small) }
                 }
+                .cardAlignedHeader()
             }
         }
     }

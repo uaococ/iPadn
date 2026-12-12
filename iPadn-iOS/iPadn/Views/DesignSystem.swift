@@ -1590,6 +1590,13 @@ extension View {
     func standaloneCard(contentVerticalPadding: CGFloat = 6) -> some View {
         modifier(StandaloneCardModifier(contentVerticalPadding: contentVerticalPadding))
     }
+    /// Item 130: section headers on the card pages align with the
+    /// cards below: left text at the card's left edge, right
+    /// capsule/control at the card's right edge. Inset-grouped
+    /// headers sit 20pt inside the card edges, so outset by 20.
+    func cardAlignedHeader() -> some View {
+        padding(.horizontal, -20)
+    }
 }
 
 /// One line of text that, when it does not fit, scrolls once in place to

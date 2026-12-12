@@ -273,14 +273,14 @@ struct PackagesView: View {
             // above is the content, so nothing is shown here.
         } else {
             if !verified.isEmpty {
-                Section("校验通过") {
+                Section {
                     ForEach(verified) { record in productRow(record) }
-                }
+                } header: { Text("校验通过").cardAlignedHeader() }
             }
             if !review.isEmpty {
-                Section("需要检查") {
+                Section {
                     ForEach(review) { record in productRow(record) }
-                }
+                } header: { Text("需要检查").cardAlignedHeader() }
             }
             if !currentOrphans.isEmpty {
                 Section {
@@ -312,7 +312,7 @@ struct PackagesView: View {
                                         .disabled(service.isRunning)
                                 }
                     }
-                } header: { Text("未关联文件") } footer: { Text("缺少处理记录，不能据此确认过去的解密和校验结果。") }
+                } header: { Text("未关联文件").cardAlignedHeader() } footer: { Text("缺少处理记录，不能据此确认过去的解密和校验结果。") }
             }
         }
     }
