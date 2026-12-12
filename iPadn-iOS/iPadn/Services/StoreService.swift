@@ -148,15 +148,6 @@ enum StoreService {
                 let data = try await HTTPClient.shared.json(url) as? [String: Any]
                 return data?["results"] as? [[String: Any]] ?? []
             }
-            if store.platform == .macOS {
-                // macSoftware is the native Mac App Store catalog. Exclude
-                // unrelated mobile-only results before showing Mac installers.
-                return deduplicatingResults(
-                    try await searchEntities(store.platform.searchEntity)
-                        .filter(Self.supportsNativeMac).map(mapMacLookup),
-                    limit: limit
-                )
-            }
             guard store.platform == .tvOS else {
                 return deduplicatingResults(
                     try await searchEntities(store.platform.searchEntity).map(mapLookup),
@@ -183,7 +174,7 @@ enum StoreService {
             ])
             let rows = (try await HTTPClient.shared.json(url) as? [String: Any])?["results"] as? [[String: Any]] ?? []
             let apps = Self.idLookupMatches(rows, id: id, platform: store.platform)
-                .map(store.platform == .macOS ? mapMacLookup : mapLookup)
+                .map(mapLookup)
             if !apps.isEmpty { return apps }
             return try await platformApp(id, store: store).map { [$0] } ?? []
         }
@@ -238,7 +229,7 @@ enum StoreService {
                         price: plistString(offer["priceFormatted"]), rating: (rating["value"] as? NSNumber)?.doubleValue ?? 0,
                         minimumOS: plistString(raw["minimumOSVersion"]),
                         externalVersionID: latestID,
-                        developerURL: MacInstallerService.safeWebsite(plistString(raw["sellerUrl"] ?? raw["websiteUrl"])))
+                        developerURL: Self.safeWebsite(plistString(raw["sellerUrl"] ?? raw["websiteUrl"])))
     }
 
     /// The current iPhone or iPad version ID (ipatool): the MDM catalogs
@@ -294,16 +285,8 @@ enum StoreService {
 
     static func idLookupMatches(_ rows: [[String: Any]], id: String, platform: AppPlatform) -> [[String: Any]] {
         rows.filter { plistString($0["trackId"]) == id }
-            .filter { platform != .macOS || supportsNativeMac($0) }
     }
 
-    static func supportsNativeMac(_ raw: [String: Any]) -> Bool {
-        if plistString(raw["kind"]).lowercased() == "mac-software" { return true }
-        let platforms = raw["platforms"] as? [String] ?? []
-        if platforms.contains(where: { ["macos", "mac"].contains($0.lowercased()) }) { return true }
-        let devices = raw["supportedDevices"] as? [String] ?? []
-        return devices.contains(where: { $0.lowercased().hasPrefix("mac") })
-    }
 
     static func supportsAppleTV(_ raw: [String: Any]) -> Bool {
         let devices = raw["supportedDevices"] as? [String] ?? []
@@ -352,7 +335,6 @@ enum StoreService {
     }
 
     /// Current listings for many App IDs at once: the lookup API takes a list.
-    /// `nativeMac` names the IDs whose listing is a Mac app.
     static func lookup(
         ids: [String],
         country: String,
@@ -360,15 +342,14 @@ enum StoreService {
         retryTransient: Bool? = nil,
         chunkSize: Int = 100,
         maxConcurrency: Int = 4
-    ) async throws -> (apps: [String: StoreApp], nativeMac: Set<String>) {
+    ) async throws -> [String: StoreApp] {
         let ids = ids.filter { UInt64($0).map { $0 > 0 } == true }
         let safeChunkSize = max(1, min(chunkSize, 100))
         let safeConcurrency = max(1, min(maxConcurrency, 4))
         let chunks = stride(from: 0, to: ids.count, by: safeChunkSize).map { Array(ids[$0..<min($0 + safeChunkSize, ids.count)]) }
         var found: [String: StoreApp] = [:]
-        var nativeMac = Set<String>()
         // Large purchase lists: a few chunks at a time instead of one after another.
-        try await withThrowingTaskGroup(of: [(app: StoreApp, mac: Bool)].self) { group in
+        try await withThrowingTaskGroup(of: [StoreApp].self) { group in
             var pending = chunks.makeIterator()
             for _ in 0..<safeConcurrency {
                 if let chunk = pending.next() {
@@ -376,16 +357,13 @@ enum StoreService {
                 }
             }
             while let rows = try await group.next() {
-                for row in rows {
-                    found[row.app.id] = row.app
-                    if row.mac { nativeMac.insert(row.app.id) }
-                }
+                for app in rows { found[app.id] = app }
                 if let chunk = pending.next() {
                     group.addTask { try await lookupChunk(chunk, country: country, timeoutInterval: timeoutInterval, retryTransient: retryTransient) }
                 }
             }
         }
-        return (found, nativeMac)
+        return found
     }
 
     /// Verifies listing status for a user's full purchase library across storefronts.
@@ -434,7 +412,7 @@ enum StoreService {
                 let batchEnd = min(index + 2, chunks.count)
                 let slice = Array(chunks[index..<batchEnd])
                 index = batchEnd
-                await withTaskGroup(of: (chunk: [String], rows: [(app: StoreApp, mac: Bool)]?, failed: Bool).self) { group in
+                await withTaskGroup(of: (chunk: [String], rows: [StoreApp]?, failed: Bool).self) { group in
                     for chunk in slice {
                         group.addTask {
                             do {
@@ -459,10 +437,10 @@ enum StoreService {
                             countryHadFailure = true
                         } else {
                             anySucceeded = true
-                            for row in result.rows ?? [] {
-                                if remaining.remove(row.app.id) != nil {
-                                    statuses[row.app.id] = .listed
-                                    listedCountries[row.app.id] = country
+                            for app in result.rows ?? [] {
+                                if remaining.remove(app.id) != nil {
+                                    statuses[app.id] = .listed
+                                    listedCountries[app.id] = country
                                 }
                             }
                         }
@@ -573,12 +551,12 @@ enum StoreService {
         let runLookup: @Sendable ([String], String) async throws -> [String: StoreApp] = fetcher ?? { batch, country in
             if batch.count <= 100 {
                 var apps: [String: StoreApp] = [:]
-                for row in try await lookupChunk(batch, country: country, timeoutInterval: 4, retryTransient: false) {
-                    apps[row.app.id] = row.app
+                for app in try await lookupChunk(batch, country: country, timeoutInterval: 4, retryTransient: false) {
+                    apps[app.id] = app
                 }
                 return apps
             }
-            return try await lookup(ids: batch, country: country, timeoutInterval: 4, retryTransient: false).apps
+            return try await lookup(ids: batch, country: country, timeoutInterval: 4, retryTransient: false)
         }
 
         // Probe storefronts sequentially without nested task-group cancellation so
@@ -635,15 +613,14 @@ enum StoreService {
         country: String,
         timeoutInterval: TimeInterval? = nil,
         retryTransient: Bool? = nil
-    ) async throws -> [(app: StoreApp, mac: Bool)] {
+    ) async throws -> [StoreApp] {
         let url = try endpoint("https://itunes.apple.com/lookup", items: [
             URLQueryItem(name: "id", value: chunk.joined(separator: ",")), URLQueryItem(name: "country", value: country)
         ])
         let rows = (try await HTTPClient.shared.json(url, timeoutInterval: timeoutInterval, retryTransient: retryTransient) as? [String: Any])?["results"] as? [[String: Any]] ?? []
         return rows.compactMap { row in
             let app = mapLookup(row)
-            guard chunk.contains(app.id) else { return nil }
-            return (app, plistString(row["kind"]).lowercased() == "mac-software")
+            return chunk.contains(app.id) ? app : nil
         }
     }
 
@@ -674,15 +651,12 @@ enum StoreService {
 
     static func listingExtras(_ row: [String: Any], platform: AppPlatform) -> ListingExtras {
         func shots(_ key: String) -> [String] { row[key] as? [String] ?? [] }
-        // Only the chosen device's own screenshots: never stand in another
-        // device's. A Mac listing's screenshots are Mac screenshots only when
-        // the row is the Mac app itself, not a shared iPhone App ID.
+        // Only the chosen device's own screenshots: never stand in another device's.
         let preferred: [String]
         switch platform {
         case .iOS: preferred = shots("screenshotUrls")
         case .iPadOS: preferred = shots("ipadScreenshotUrls")
         case .tvOS: preferred = shots("appletvScreenshotUrls")
-        case .macOS: preferred = plistString(row["kind"]).lowercased() == "mac-software" ? shots("screenshotUrls") : []
         }
         let developerID = plistString(row["artistId"])
         var seenShotURLs = Set<URL>()
@@ -696,7 +670,7 @@ enum StoreService {
     static func developerApps(_ developerID: String, excluding id: String, country: String,
                               platform: AppPlatform) async throws -> [StoreApp] {
         guard UInt64(developerID).map({ $0 > 0 }) == true else { return [] }
-        let entity = platform == .macOS ? "macSoftware" : platform == .iPadOS ? "iPadSoftware" : "software"
+        let entity = platform == .iPadOS ? "iPadSoftware" : "software"
         let url = try endpoint("https://itunes.apple.com/lookup", items: [
             URLQueryItem(name: "id", value: developerID), URLQueryItem(name: "entity", value: entity),
             URLQueryItem(name: "country", value: country), URLQueryItem(name: "limit", value: "30")
@@ -710,7 +684,6 @@ enum StoreService {
         var seen = Set([id])
         return rows.filter { plistString($0["wrapperType"]) == "software" }
             .filter { platform != .tvOS || supportsAppleTV($0) }
-            .filter { platform != .macOS || supportsNativeMac($0) }
             .map(mapLookup)
             .filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
             .prefix(20).map { $0 }
@@ -740,12 +713,7 @@ enum StoreService {
     /// reports the iPhone version and size ("kind" software); only a Mac-only
     /// app ("mac-software") carries its Mac version. The Mac version then
     /// comes from Apple's download offer instead of showing the iPhone one.
-    static func mapMacLookup(_ raw: [String: Any]) -> StoreApp {
-        var app = mapLookup(raw)
-        if plistString(raw["kind"]) != "mac-software" { app.version = ""; app.size = 0 }
-        return app
-    }
-
+ 
     static func mapLookup(_ raw: [String: Any]) -> StoreApp {
         StoreApp(id: plistString(raw["trackId"]), name: plistString(raw["trackName"] ?? raw["trackCensoredName"]),
                  bundleID: plistString(raw["bundleId"]), version: plistString(raw["version"]),
@@ -757,7 +725,21 @@ enum StoreService {
                  currency: plistString(raw["currency"]).isEmpty ? nil : plistString(raw["currency"]),
                  rating: (raw["averageUserRating"] as? NSNumber)?.doubleValue ?? 0,
                  minimumOS: plistString(raw["minimumOsVersion"]),
-                 developerURL: MacInstallerService.safeWebsite(plistString(raw["sellerUrl"])))
+                 developerURL: Self.safeWebsite(plistString(raw["sellerUrl"])))
+    }
+
+    static func safeWebsite(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              !url.isFileURL, !host.lowercased().hasSuffix(".local"),
+              host.lowercased() != "localhost",
+              !host.hasPrefix("127."), !host.hasPrefix("10."),
+              !host.hasPrefix("192.168."), !host.hasPrefix("169.254."),
+              !host.hasPrefix("172.16."), !host.hasPrefix("172.17."),
+              !host.hasPrefix("172.18."), !host.hasPrefix("172.19."),
+              !host.hasPrefix("172.2"), !host.hasPrefix("172.30."), !host.hasPrefix("172.31."),
+              !host.contains(":") else { return nil }
+        return url
     }
 
     /// The lookup APIs return English genre names in every storefront.
@@ -794,124 +776,6 @@ enum StoreService {
         guard last.range(of: #"^\d+x\d+[a-z]*(-\d+)?\.(jpg|jpeg|png|webp)$"#, options: [.regularExpression, .caseInsensitive]) != nil,
               let size = Int(last.prefix { $0.isNumber }), size < 512 else { return url }
         return url.deletingLastPathComponent().appendingPathComponent("512x512bb.png")
-    }
-}
-
-// Only direct download links published on a developer website supplied by
-// Apple's catalog are offered. Mac App Store does not publish DMG/PKG URLs.
-enum MacInstallerService {
-    struct Installer: Identifiable, Hashable {
-        let url: URL
-        var id: String { url.absoluteString }
-        var format: String { url.pathExtension.lowercased() }
-        var title: String { url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent }
-    }
-
-    static func safeWebsite(_ text: String) -> URL? {
-        guard let url = URL(string: text), url.scheme?.lowercased() == "https",
-              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
-              !url.isFileURL, !host.lowercased().hasSuffix(".local"),
-              host.lowercased() != "localhost",
-              !host.hasPrefix("127."), !host.hasPrefix("10."),
-              !host.hasPrefix("192.168."), !host.hasPrefix("169.254."),
-              !host.hasPrefix("172.16."), !host.hasPrefix("172.17."),
-              !host.hasPrefix("172.18."), !host.hasPrefix("172.19."),
-              !host.hasPrefix("172.2"), !host.hasPrefix("172.30."), !host.hasPrefix("172.31."),
-              !host.contains(":") else { return nil }
-        return url
-    }
-
-    static func directPackage(_ url: URL) -> Bool {
-        guard safeWebsite(url.absoluteString) != nil else { return false }
-        return ["dmg", "pkg", "zip"].contains(url.pathExtension.lowercased())
-    }
-
-    static func links(in html: String, from website: URL) -> [Installer] {
-        guard let regex = try? NSRegularExpression(pattern: #"<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive]) else { return [] }
-        let text = html as NSString
-        let matches = regex.matches(in: html, range: NSRange(location: 0, length: text.length))
-        var results: [Installer] = []
-        var seen = Set<String>()
-        for match in matches {
-            guard match.numberOfRanges > 1 else { continue }
-            let ref = text.substring(with: match.range(at: 1))
-                .replacingOccurrences(of: "&amp;", with: "&")
-                .replacingOccurrences(of: "&#38;", with: "&")
-            guard let url = URL(string: ref, relativeTo: website)?.absoluteURL,
-                  directPackage(url), seen.insert(url.absoluteString).inserted else { continue }
-            results.append(Installer(url: url))
-            if results.count == 12 { break }
-        }
-        return results
-    }
-
-    static func find(on website: URL) async throws -> [Installer] {
-        guard safeWebsite(website.absoluteString) != nil else { return [] }
-        let (data, response) = try await HTTPClient.shared.request(website)
-        guard data.count <= 2 * 1024 * 1024,
-              response.mimeType?.lowercased().contains("html") == true,
-              let html = String(data: data, encoding: .utf8) else { return [] }
-        return links(in: html, from: website)
-    }
-}
-
-// Preflight for native Mac App Store packages. Apple's iOS MDM catalog may
-// return the iOS offer for a universal app even if the requested platform is
-// macOS. This parser only resolves a Mac *offer*, not a downloadable .pkg.
-// Store packages require a separate, device-compatible processing pipeline.
-enum MacStoreOfferService {
-    static func versionID(fromHTML html: String, appID: String, bundleID: String) -> String? {
-        let markers = ["id=\"serialized-server-data\"", "id='serialized-server-data'"]
-        guard let marker = markers.compactMap({ html.range(of: $0) }).first,
-              html[..<marker.lowerBound].range(of: "<script", options: .backwards) != nil,
-              let start = html[marker.upperBound...].firstIndex(of: ">"),
-              let closing = html[html.index(after: start)...].range(of: "</script>") else { return nil }
-        let json = Data(html[html.index(after: start)..<closing.lowerBound].utf8)
-        guard json.count < 3 * 1024 * 1024,
-              let data = try? JSONSerialization.jsonObject(with: json) else { return nil }
-
-        var ids = Set<String>()
-        var visited = 0
-        func visit(_ value: Any, depth: Int) {
-            visited += 1
-            guard depth < 40, visited < 50_000 else { return }
-            if let object = value as? [String: Any] {
-                if let offer = object["purchaseConfiguration"] as? [String: Any] {
-                    let platforms = offer["appPlatforms"] as? [String] ?? []
-                    let bundle = plistString(offer["bundleId"])
-                    let params = plistString(offer["buyParams"])
-                    let query = URLComponents(string: "https://example.invalid/?" + params)?.queryItems ?? []
-                    let values = Dictionary(query.map { ($0.name, $0.value ?? "") },
-                                            uniquingKeysWith: { first, _ in first })
-                    let version = values["appExtVrsId"] ?? ""
-                    if platforms.contains("mac"), values["salableAdamId"] == appID,
-                       bundleID.isEmpty || bundle == bundleID,
-                       let number = UInt64(version), number > 0 {
-                        ids.insert(version)
-                    }
-                }
-                for child in object.values { visit(child, depth: depth + 1) }
-            } else if let items = value as? [Any] {
-                for item in items { visit(item, depth: depth + 1) }
-            }
-        }
-        visit(data, depth: 0)
-        return ids.count == 1 ? ids.first : nil
-    }
-
-    static func latestVersionID(appID: String, bundleID: String, country: String) async throws -> String? {
-        guard let appNumber = UInt64(appID), appNumber > 0,
-              country.count == 2, country.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
-        let url = URL(string: "https://apps.apple.com/\(country.lowercased())/app/id\(appNumber)?platform=mac")!
-        let data: Data, response: HTTPURLResponse
-        do { (data, response) = try await HTTPClient.shared.request(url) }
-        // A delisted app has no product page; the caller then lets Apple
-        // pick the latest Mac version the account is entitled to.
-        catch let error as HTTPStatusError where error.code == 404 { return nil }
-        guard data.count <= 3 * 1024 * 1024,
-              response.mimeType?.lowercased().contains("html") == true,
-              let html = String(data: data, encoding: .utf8) else { return nil }
-        return versionID(fromHTML: html, appID: appID, bundleID: bundleID)
     }
 }
 

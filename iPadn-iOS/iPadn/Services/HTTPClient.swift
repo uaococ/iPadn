@@ -1,29 +1,10 @@
 import Foundation
 
-/// Recent failed requests for diagnostics: time, host, endpoint name and
-/// status only. No query strings, headers, bodies or account details.
-enum RequestFailureLog {
-    private static let entries = NSLockedValue<[String]>([])
-    static func record(_ url: URL?, status: Int? = nil, error: Error? = nil, stage: String? = nil) {
-        let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        var parts = [time]
-        if let stage { parts.append("stage=" + stage) }
-        if let host = url?.host { parts.append("host=" + host) }
-        if let last = url?.lastPathComponent, endpointName(last) { parts.append("endpoint=" + last) }
-        if let status { parts.append("http=\(status)") }
-        if let error = error as NSError? { parts.append("error=\(error.domain)#\(error.code)") }
-        let line = parts.joined(separator: "; ")
-        entries.withLock { list in list.append(line); if list.count > 20 { list.removeFirst(list.count - 20) } }
-    }
-    /// Apple endpoint names (buyProduct, volumeStoreDownloadProduct); never
-    /// file names or tokens.
-    static func endpointName(_ value: String) -> Bool {
-        !value.isEmpty && value.count <= 40 && value.allSatisfy { $0.isLetter && $0.isASCII }
-    }
+/// Allowlist filters for Apple failure metadata shown in alerts.
+enum FailureCodeFilter {
     /// Strict ASCII allowlist for Apple plist diagnostic metadata (failureType,
-    /// jingleDocType, metrics.dialogId). Kept <= 36 chars so safe metadata
-    /// never trips DiagnosticRedactor's 40-char opaque-token filter and
-    /// free-form server messages can never be logged.
+    /// jingleDocType, metrics.dialogId), so free-form server messages are
+    /// never shown.
     static func safeDiagnosticToken(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 36 else { return nil }
@@ -41,30 +22,6 @@ enum RequestFailureLog {
         guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return trimmed
     }
-    /// Records redacted metadata for HTTP 200 Apple plist business failures
-    /// (`failureType`, `jingleDocType`, `metrics.dialogId`, non-zero `status`).
-    /// Never records `customerMessage`, URLs, headers, cookies, or account data.
-    static func recordAppleFailure(_ url: URL?, response: [String: Any], stage: String? = nil) {
-        let code = safeDiagnosticToken(plistString(response["failureType"]))
-        let doc = safeDiagnosticToken(plistString(response["jingleDocType"]))
-        let metrics = response["metrics"] as? [String: Any]
-        let dialogID = metrics.flatMap { safeDiagnosticToken(plistString($0["dialogId"])) }
-        let statusVal = (response["status"] as? NSNumber)?.intValue
-        let nonZeroStatus = statusVal.flatMap { $0 != 0 ? $0 : nil }
-        guard code != nil || doc != nil || dialogID != nil || nonZeroStatus != nil else { return }
-        let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        var parts = [time]
-        if let stage, let safeStage = safeDiagnosticToken(stage) { parts.append("stage=" + safeStage) }
-        if let host = url?.host { parts.append("host=" + host) }
-        if let last = url?.lastPathComponent, endpointName(last) { parts.append("endpoint=" + last) }
-        if let code { parts.append("code=" + code) }
-        if let doc { parts.append("doc=" + doc) }
-        if let dialogID { parts.append("dialog=" + dialogID) }
-        if let nonZeroStatus { parts.append("status=\(nonZeroStatus)") }
-        let line = parts.joined(separator: "; ")
-        entries.withLock { list in list.append(line); if list.count > 20 { list.removeFirst(list.count - 20) } }
-    }
-    static var text: String { entries.withLock { $0.isEmpty ? "(none)" : $0.joined(separator: "\n") } }
 }
 
 final class HTTPClient: Sendable {
@@ -196,7 +153,6 @@ final class HTTPClient: Sendable {
             guard status == 206, http.value(forHTTPHeaderField: "Content-Range") != nil else {
                 transfer.failure = HTTPStatusError(code: status)
                 transfer.lock.unlock()
-                RequestFailureLog.record(http.url, status: status, stage: "range")
                 completionHandler(.cancel)
                 return
             }
@@ -345,7 +301,6 @@ final class HTTPClient: Sendable {
                 if response.statusCode == 403, current.host == "downloaddispatch.itunes.apple.com" {
                     if data.isEmpty, refreshHeaders != nil, !authentication,
                        AppleAuthentication.isDownloadProofChallenge(response, method: activeMethod) {
-                        RequestFailureLog.record(current, status: 403, stage: "download-device-proof")
                         throw DownloadProofChallenge(response: response)
                     }
                     // Preserve only the response format and allowlisted error codes.
@@ -360,13 +315,10 @@ final class HTTPClient: Sendable {
                         }
                     } else if data.count <= 65536, let raw = try? ApplePropertyList.dictionary(data) {
                         format = "plist"
-                        RequestFailureLog.recordAppleFailure(current, response: raw, stage: "download")
                     } else {
                         format = response.mimeType == "text/html" ? "html" : "other"
                     }
-                    RequestFailureLog.record(current, status: 403, stage: "download-" + format)
                 } else {
-                    RequestFailureLog.record(current, status: response.statusCode)
                 }
                 throw HTTPStatusError(code: response.statusCode)
             }
@@ -508,7 +460,7 @@ final class HTTPClient: Sendable {
         // response codes, or English diagnostic text; never show it in the UI.
         // For unmapped failures, surface only a strictly validated numeric code
         // so reports identify the Apple rejection without leaking server text.
-        if let numericCode = RequestFailureLog.safeFailureCode(code) {
+        if let numericCode = FailureCodeFilter.safeFailureCode(code) {
             return .message(AppText.text("Apple 暂时无法完成该操作，请稍后重试（代码 \(numericCode)）。"))
         }
         return .message(AppText.text("Apple 暂时无法完成该操作，请稍后重试。"))

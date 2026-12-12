@@ -313,13 +313,11 @@ final class SAPSigner: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
             }
             if !disableWasmJIT, let runtimeError = error as? SAPRuntimeError, runtimeError.shouldRetryWithoutWasmJIT {
                 disableWasmJIT = true
-                InstallLog.shared.add("sap: retrying in interpreter mode (sapWasmJit=false) after \(runtimeError.diagnosticCode)")
                 discardIdleRuntime()
                 return try await executeAttempt(title: title, script: script, arguments: arguments, timeoutSeconds: timeoutSeconds, reuseRuntime: false)
             }
             let ns = error as NSError
             if ns.domain == NSURLErrorDomain && (ns.code == NSURLErrorCannotConnectToHost || ns.code == NSURLErrorNetworkConnectionLost) {
-                InstallLog.shared.add("SAPSigner loopback error (\(ns.code)), resetting server and retrying")
                 await server.reset()
                 discardIdleRuntime()
                 return try await executeAttempt(title: title, script: script, arguments: arguments, timeoutSeconds: timeoutSeconds, reuseRuntime: false)
@@ -399,7 +397,6 @@ final class SAPSigner: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
                     throw RuntimeRetry.coldStart
                 }
                 let classified = SAPRuntimeError.classify(error, stage: stageIndex)
-                InstallLog.shared.add("sap: " + classified.diagnosticCode)
                 throw classified
             }
             try checkActive(id)
@@ -447,7 +444,6 @@ final class SAPSigner: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
         timeout?.cancel()
         timeout = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: seconds * 1_000_000_000) } catch { return }
-            InstallLog.shared.add("sap: " + error.diagnosticCode)
             self?.stop(id: id, error: error)
         }
     }
@@ -520,7 +516,6 @@ final class SAPSigner: NSObject, ObservableObject, WKNavigationDelegate, WKScrip
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard webView === self.webView, let id = operationID else { return }
-        InstallLog.shared.add("sap: " + SAPRuntimeError.webProcessTerminated.diagnosticCode)
         stop(id: id, error: SAPRuntimeError.webProcessTerminated)
     }
 }

@@ -109,13 +109,6 @@ final class FairPlayTests: XCTestCase {
         XCTAssertEqual(Set(scanned), Set(["Demo", "PlugIns/Widget.appex/Widget", "Frameworks/Lib.framework/Lib"]))
     }
 
-    func testDiagnosticRedactorIgnoresShortFlagsAndPreservesSinfStatus() {
-        let log = "UNPACK Claude_1.26.19.ipa (145860236 B)\n[INFO] SINF placed beside 5 nested binaries"
-        let out = DiagnosticRedactor.sanitize(log, secrets: ["1", "3", "/"])
-        XCTAssertEqual(out, log)
-        XCTAssertFalse(DiagnosticRedactor.sanitize("sinf=AAAABBBBCCCC").contains("AAAABBBBCCCC"))
-    }
-
     func testFileReportAcceptsCodeConfirmedHighEntropyTablesAndRejectsHalfDecrypted() {
         // Pure-entropy pass even with zero landmarks (data-only/obfuscated).
         let dataOnly = FairPlayFileReport(

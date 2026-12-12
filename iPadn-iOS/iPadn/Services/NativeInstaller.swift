@@ -365,7 +365,6 @@ enum NativeInstaller {
             return try await runWithPortRetry { port in
                 try Task.checkCancellation()
                 let body = try request(bundleID: bundleID, package: nil, port: port)
-                InstallLog.shared.add("native lookup (port \(port))")
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let lookupFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -379,7 +378,6 @@ enum NativeInstaller {
             }
         } catch {
             if let failure = error as? Failure {
-                InstallLog.shared.add("native lookup failed at \(failure.stage): \(failure.detail.prefix(200))")
             }
             throw error
         }
@@ -399,7 +397,6 @@ enum NativeInstaller {
             return try await runWithPortRetry { port in
                 try Task.checkCancellation()
                 let body = try request(bundleID: "*", package: nil, port: port)
-                InstallLog.shared.add("native list (port \(port))")
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let listFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -413,7 +410,6 @@ enum NativeInstaller {
             }
         } catch {
             if let failure = error as? Failure {
-                InstallLog.shared.add("native list failed at \(failure.stage): \(failure.detail.prefix(200))")
             }
             throw error
         }
@@ -507,7 +503,6 @@ enum NativeInstaller {
             let outcome = try await runWithPortRetry { port in
                 try Task.checkCancellation()
                 let body = try request(bundleID: bundleID, package: package, port: port, metadata: metadata)
-                InstallLog.shared.add("native install started (port \(port))")
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let installFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -530,11 +525,9 @@ enum NativeInstaller {
                     cancelIfActive(token)
                 }
             }
-            InstallLog.shared.add("native install finished (\(outcome.upgraded ? "upgrade" : "install"))")
             return outcome
         } catch {
             if var failure = error as? Failure {
-                InstallLog.shared.add("native install failed at \(failure.stage): \(failure.detail.prefix(200))")
                 failure.bundleID = bundleID
                 throw failure
             }
@@ -1111,7 +1104,6 @@ enum RemotePairingPort {
             }
             if !loggedRejectedPeer {
                 loggedRejectedPeer = true
-                InstallLog.shared.add("remote pairing port: ignored non-local endpoint (port \(port.rawValue))")
             }
         }
         private func finish(_ port: UInt16?) {
@@ -1134,7 +1126,6 @@ enum RemotePairingPort {
         let report = await Search().runReport(timeout: timeout)
         if !Task.isCancelled {
             cache.store(port: report.port, fromDiscovery: report.fromDiscovery)
-            InstallLog.shared.add("remote pairing port: \(report.port) (\(report.fromDiscovery ? "discovered" : "default"), rejectedPeers=\(report.rejectedRemotePeerCount))")
         }
         return report
     }
@@ -1152,7 +1143,6 @@ enum RemotePairingPort {
             guard !Task.isCancelled else { return (NativeInstaller.fallbackPort, false) }
             let port = found ?? NativeInstaller.fallbackPort
             cache.store(port: port, fromDiscovery: found != nil)
-            InstallLog.shared.add("remote pairing port: " + (found.map { "\($0) (discovered)" } ?? "\(NativeInstaller.fallbackPort) (default)"))
             return (port, false)
         }
         cache.setTask(task)

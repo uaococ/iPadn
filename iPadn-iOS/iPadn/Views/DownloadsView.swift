@@ -402,8 +402,7 @@ struct DownloadsView: View {
         case .running, .queued: manager.pause(job.id)
         case .paused: manager.resume(job.id)
         case .failed:
-            let isRetryableOfficialMacPkg = job.rawFormat == "pkg" && UInt64(job.app.id) != nil && store.apple.active != nil
-            if job.asset != nil || isRetryableOfficialMacPkg {
+            if job.asset != nil {
                 perform { try await store.refreshDownload(job) }
             } else {
                 manager.resume(job.id)
@@ -555,7 +554,7 @@ struct DownloadTaskRow: View {
     /// Identity of the status line and trailing control: a change swaps them
     /// with the sequential transition below instead of a cross-fade.
     private var controlKey: String {
-        "\(job.status.rawValue)-\(manager.cancelling.contains(job.id))"
+        job.status.rawValue
     }
     @ViewBuilder private var statusLine: some View {
         switch job.status {
@@ -573,7 +572,7 @@ struct DownloadTaskRow: View {
             Text([job.status.title, progressText].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         case .processing:
-            Text(manager.cancelling.contains(job.id) ? AppText.text("正在取消…") : manager.processingDetail[job.id] ?? job.status.title)
+            Text(manager.processingDetail[job.id] ?? job.status.title)
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
         case .completed:
             if dynamicTypeSize.isAccessibilitySize {
@@ -645,10 +644,6 @@ struct DownloadTaskRow: View {
             return job.expected > 0 ? .downloading(job.progress) : .loading
         case .queued:
             return .loading
-        case .processing where manager.cancelling.contains(job.id):
-            return .processing
-        case .processing where job.protectedMacPackage == true:
-            return .capsule(title: "取消", filled: false, enabled: true)
         case .pausing:
             return .loading
         case .processing:
@@ -678,8 +673,6 @@ struct DownloadTaskRow: View {
         switch job.status {
         case .running: return AppText.text("暂停")
         case .queued: return AppText.text("等待下载，点按暂停")
-        case .processing where manager.cancelling.contains(job.id): return AppText.text("正在取消")
-        case .processing where job.protectedMacPackage == true: return AppText.text("取消处理")
         case .pausing: return job.status.title
         case .processing: return AppText.text("正在处理")
         case .paused: return AppText.text("继续")
@@ -698,10 +691,6 @@ struct DownloadTaskRow: View {
     }
     private func handleTrailingTap() {
         switch job.status {
-        case .processing where manager.cancelling.contains(job.id):
-            break
-        case .processing where job.protectedMacPackage == true:
-            manager.cancelProcessing(job.id)
         case .pausing, .processing:
             break
         case .completed where celebrating:

@@ -132,7 +132,6 @@ final class OnDevicePairing: ObservableObject {
         if Self.shouldSendFallbackNotification(hasActiveLiveActivity: liveActivityActive) {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
-        InstallLog.shared.add("on-device pairing started (live activity: \(liveActivityActive ? "on" : "off"))")
         pairTask = Task { [weak self] in
             do {
                 let data = try await NativeInstaller.pair(name: Self.hostName) { [weak self] event in
@@ -148,7 +147,6 @@ final class OnDevicePairing: ObservableObject {
                 guard let self else { return }
                 await self.eventTask?.value
                 try NativeInstaller.importPairingFile(data)
-                InstallLog.shared.add("on-device pairing finished")
                 let hadLiveActivity = hasActiveLiveActivity
                 finish(.finished)
                 if Self.shouldSendFallbackNotification(hasActiveLiveActivity: hadLiveActivity) {
@@ -157,7 +155,6 @@ final class OnDevicePairing: ObservableObject {
             } catch is CancellationError {
                 self?.finish(.idle)
             } catch {
-                InstallLog.shared.add("on-device pairing failed: \(error.localizedDescription)")
                 self?.finish(.failed(error.localizedDescription))
             }
         }
@@ -282,7 +279,6 @@ final class OnDevicePairing: ObservableObject {
         service.publish()
         self.service = service
         cleanup.track(service: service)
-        InstallLog.shared.add("pairable host advertised on port \(port)")
     }
 
     private func finish(_ phase: Phase) {
@@ -339,7 +335,6 @@ final class OnDevicePairing: ObservableObject {
             }
         } catch {
             activity = nil
-            InstallLog.shared.add("pairing live activity unavailable: \(error.localizedDescription)")
         }
     }
 
@@ -370,7 +365,6 @@ final class OnDevicePairing: ObservableObject {
             await current.update(content, alertConfiguration: alert)
             if step == 3, let code {
                 let liveState = current.activityState
-                InstallLog.shared.add("pairing code live activity updated (state: \(liveState), bg: \(UIApplication.shared.applicationState != .active))")
                 if liveState != .active {
                     let display = Self.formattedCode(code)
                     self.notify(AppText.text("iPadn 配对码：\(display)"), body: AppText.text("在「设置」中输入这个配对码。"))
@@ -475,7 +469,6 @@ final class BackgroundKeepAlive {
             player.play()
             self.player = player
         } catch {
-            InstallLog.shared.add("pairing keep-alive unavailable: \(error.localizedDescription)")
         }
     }
 
@@ -565,7 +558,6 @@ final class BackgroundKeepAlive {
                 resumedInBackground = true
             }
         } catch {
-            InstallLog.shared.add("pairing keep-alive resume failed: \(error.localizedDescription)")
         }
         endBackgroundTask()
     }

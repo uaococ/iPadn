@@ -33,18 +33,15 @@ final class LocalHostRecord: @unchecked Sendable {
                                          UInt16(bytes.count), bytes.baseAddress, 60,
                                          { _, _, _, error, _ in
                                              if error != DNSServiceErrorType(kDNSServiceErr_NoError) {
-                                                 InstallLog.shared.add("ipadn.local record error \(error)")
                                              }
                                          }, nil)
             }
             guard status == DNSServiceErrorType(kDNSServiceErr_NoError) else {
-                InstallLog.shared.add("ipadn.local record not registered (\(status))")
                 DNSServiceRefDeallocate(connection)
                 return false
             }
             DNSServiceSetDispatchQueue(connection, queue)
             self.connection = connection; self.record = record
-            InstallLog.shared.add("ipadn.local record registered")
             return true
         }
     }

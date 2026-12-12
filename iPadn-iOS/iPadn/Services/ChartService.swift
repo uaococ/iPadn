@@ -16,13 +16,10 @@ enum ChartService {
         switch (kind, platform) {
         case (.grossing, .iOS): return "topgrossingapplications"
         case (.grossing, .iPadOS): return "topgrossingipadapplications"
-        case (.grossing, .macOS): return "topgrossingmacapps"
         case (.free, .iOS): return "topfreeapplications"
         case (.free, .iPadOS): return "topfreeipadapplications"
-        case (.free, .macOS): return "topfreemacapps"
         case (.paid, .iOS): return "toppaidapplications"
         case (.paid, .iPadOS): return "toppaidipadapplications"
-        case (.paid, .macOS): return "toppaidmacapps"
         case (_, .tvOS): return nil
         }
     }
@@ -55,7 +52,7 @@ enum ChartService {
     static func apps(kind: ChartKind, platform: AppPlatform, country: String) async throws -> [StoreApp] {
         let ids = try await ids(kind: kind, platform: platform, country: country)
         guard !ids.isEmpty else { return [] }
-        let found = try await StoreService.lookup(ids: ids, country: country).apps
+        let found = try await StoreService.lookup(ids: ids, country: country)
         return ids.compactMap { found[$0] }
     }
 }

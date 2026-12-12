@@ -35,7 +35,6 @@ final class FairPlayService: ObservableObject {
     }
 
     private static let stripMetadataKey = "fairplay.stripStoreMetadata"
-    private static let logQueue = DispatchQueue(label: "iPadn.fairplay-log", qos: .utility)
     private var cancelFlag = CancelFlag()
     private var task: Task<Void, Never>?
     init() {
@@ -51,10 +50,6 @@ final class FairPlayService: ObservableObject {
                origin: DecryptRecord.Origin = .manual) {
         guard !isRunning else { return }
         reset()
-        let logURL = FairPlayEnvironment.documentsDirectory.appendingPathComponent("fairplay-last.log")
-        Self.logQueue.async {
-            try? FileManager().removeItem(at: logURL)
-        }
         phase = .running
         sourceName = displayName
         step = "准备中"
@@ -250,22 +245,6 @@ final class FairPlayService: ObservableObject {
     private func append(_ line: FairPlayLine) {
         lines.append(line)
         if lines.count > 400 { lines.removeFirst(lines.count - 400) }
-        // Mirror to a file so a run started by hand can be inspected afterwards
-        // without a debugger. Always sanitize and use throwing Swift FileHandle APIs
-        // so ENOSPC or file-protection locks never raise an uncatchable NSException.
-        let text = DiagnosticRedactor.sanitize(line.rendered) + "\n"
-        guard let data = text.data(using: .utf8) else { return }
-        let url = FairPlayEnvironment.documentsDirectory.appendingPathComponent("fairplay-last.log")
-        Self.logQueue.async {
-            if let handle = try? FileHandle(forWritingTo: url) {
-                defer { try? handle.close() }
-                if (try? handle.seekToEnd()) != nil {
-                    try? handle.write(contentsOf: data)
-                }
-            } else {
-                try? data.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
-            }
-        }
     }
 }
 

@@ -37,7 +37,6 @@ final class DownloadManager: NSObject, ObservableObject {
     /// Stage text for Mac App Store packages being processed on device.
     @Published private(set) var processingDetail: [UUID: String] = [:]
     /// Mac tasks the user asked to cancel and that have not stopped yet.
-    @Published private(set) var cancelling: Set<UUID> = []
     var backgroundCompletion: (() -> Void)?
 
     /// Connects the background `URLSession` synchronously during `handleEventsForBackgroundURLSession`
@@ -83,7 +82,6 @@ final class DownloadManager: NSObject, ObservableObject {
     private var iconSizeChecked = Set<UUID>()
     private var olderIconRetried = Set<UUID>()
     private var packageIconCache: [UUID: Bool] = [:]
-    private var removalAfterCancel = Set<UUID>()
     private let persistQueue = DispatchQueue(label: "iPadn.download-jobs", qos: .utility)
     private var artworkCountry = "CN"
     private var notifications = true
@@ -140,11 +138,10 @@ final class DownloadManager: NSObject, ObservableObject {
             && hasActiveRegularDownload
         let busy = liveActivityBusy || (silentInstall && (silentRunning || !silentQueue.isEmpty || !externalSilentTargets.isEmpty || jobs.contains { job in
             [.running, .queued, .processing].contains(job.status)
-                && job.rawFormat == nil && job.protectedMacPackage != true && job.asset != nil
+                && job.rawFormat == nil && job.asset != nil
         }))
         guard busy != keepingAlive else { return }
         keepingAlive = busy
-        InstallLog.shared.add(busy ? "keeping iPadn running for background download/install" : "background download/install keep-alive ended")
         if busy { installKeepAlive.start() } else { installKeepAlive.stop() }
     }
     /// A line for iPadn's top notice while it is open (notifications only
@@ -434,7 +431,6 @@ final class DownloadManager: NSObject, ObservableObject {
             let name = job.userFacingTitle
             autoInstallFailed = name
             autoInstallNotice = AppText.text("上次自动安装未完成，请在下载列表中重试 \(name)")
-            InstallLog.shared.add("cleared interrupted silent auto-install on launch: \(name)")
         }
     }
 
@@ -626,60 +622,6 @@ final class DownloadManager: NSObject, ObservableObject {
         requestNotifications(); schedule()
     }
 
-    func enqueueMacInstaller(_ url: URL, for app: StoreApp) throws {
-        guard MacInstallerService.directPackage(url) else {
-            throw ToolError.message(AppText.text("仅支持 DMG、PKG 或 ZIP 安装包链接"))
-        }
-        guard storageError == nil else { throw ToolError.message(storageError!) }
-        guard jobs.filter({ $0.status != .completed && $0.status != .failed }).count < maxQueued else {
-            throw DownloadQueueLimitError(mentionsSettings: false)
-        }
-        guard !jobs.contains(where: { $0.sourceURL == url && ![.completed, .failed].contains($0.status) }) else {
-            throw ToolError.message(AppText.text("此安装包已有下载任务"))
-        }
-        var next = jobs
-        next.insert(DownloadJob(app: app, sourceURL: url, packageIconScanned: true,
-                                rawFormat: url.pathExtension.lowercased()), at: 0)
-        try saveNewJobs(next)
-        requestNotifications(); schedule()
-    }
-
-    // The authorized Mac App Store URL is provided by Apple's account-bound
-    // dispatch. Protected packages are processed by StoreAgent on device after
-    // the download; every finished file is verified as a XAR PKG before the
-    // task completes, and Mac tasks only offer export (never iOS install).
-    func enqueueOfficialMacPackage(_ offer: MacPackageOffer, for app: StoreApp) throws {
-        if offer.protectedByApple {
-            guard MacPackageDecryptor.isAvailable else {
-                throw ToolError.message(AppText.text("当前版本不支持下载此 Mac 安装包"))
-            }
-            guard offer.dpInfo != nil, offer.hardwareID.count == 12 else {
-                throw ToolError.message(AppText.text("暂时无法下载 Mac 安装包，请重试"))
-            }
-        }
-        guard storageError == nil else { throw ToolError.message(storageError!) }
-        guard jobs.filter({ $0.status != .completed && $0.status != .failed }).count < maxQueued else {
-            throw DownloadQueueLimitError(mentionsSettings: false)
-        }
-        guard !jobs.contains(where: { $0.sourceURL == offer.downloadURL &&
-                                      ![.completed, .failed].contains($0.status) }) else {
-            throw ToolError.message(AppText.text("此安装包已有下载任务"))
-        }
-        var macApp = app
-        // The offer's version is the Mac build's; the listing may describe the iPhone app.
-        if !offer.displayVersion.isEmpty, offer.displayVersion != app.version { macApp.version = offer.displayVersion; macApp.size = 0 }
-        let job = DownloadJob(app: macApp, sourceURL: offer.downloadURL, packageIconScanned: true,
-                              rawFormat: "pkg", protectedMacPackage: offer.protectedByApple ? true : nil)
-        if offer.protectedByApple, let dpInfo = offer.dpInfo {
-            try MacPackageSecrets.save(.init(hardwareID: offer.hardwareID, dpInfo: dpInfo), for: job.id)
-        }
-        var next = jobs
-        next.insert(job, at: 0)
-        do { try saveNewJobs(next) }
-        catch { MacPackageSecrets.delete(job.id); throw error }
-        requestNotifications()
-        schedule()
-    }
 
     nonisolated static func isLoopbackHost(_ rawHost: String) -> Bool {
         let host = rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "[] \t\r\n")).lowercased()
@@ -745,41 +687,6 @@ final class DownloadManager: NSObject, ObservableObject {
         requestNotifications(); schedule()
     }
 
-    func refreshFailedMacPackage(_ id: UUID, offer: MacPackageOffer) throws {
-        guard storageError == nil else { throw ToolError.message(storageError!) }
-        guard let index = jobs.firstIndex(where: { $0.id == id }),
-              jobs[index].status == .failed,
-              jobs[index].rawFormat == "pkg" else {
-            throw ToolError.message(AppText.text("此任务无法重试"))
-        }
-        if offer.protectedByApple {
-            guard MacPackageDecryptor.isAvailable else {
-                throw ToolError.message(AppText.text("当前版本不支持下载此 Mac 安装包"))
-            }
-            guard let dpInfo = offer.dpInfo, offer.hardwareID.count == 12 else {
-                throw ToolError.message(AppText.text("暂时无法下载 Mac 安装包，请重试"))
-            }
-            try MacPackageSecrets.save(.init(hardwareID: offer.hardwareID, dpInfo: dpInfo), for: id)
-        } else {
-            MacPackageSecrets.delete(id)
-        }
-        var next = jobs
-        if next[index].foregroundFallback == true || next[index].error?.contains("无法创建") == true {
-            fallbackForegroundIDs.insert(id)
-        }
-        if !offer.displayVersion.isEmpty {
-            next[index].app.version = offer.displayVersion
-        }
-        next[index].sourceURL = offer.downloadURL
-        next[index].protectedMacPackage = offer.protectedByApple ? true : nil
-        next[index].error = nil
-        let staged = FileManager.default.fileExists(atPath: LocalResources.stagingURL(id).path)
-        next[index].status = staged ? .processing : .queued
-        if !staged { next[index].downloaded = 0 }
-        try saveNewJobs(next)
-        try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
-        if staged { process(id) } else { schedule() }
-    }
 
     func refreshFailed(_ id: UUID, asset: DownloadAsset) throws {
         guard storageError == nil else { throw ToolError.message(storageError!) }
@@ -895,22 +802,9 @@ final class DownloadManager: NSObject, ObservableObject {
         jobs.insert(contentsOf: selected, at: max(0, min(adjusted, jobs.count)))
         persist()
     }
-    /// Stops processing a Mac package (queued or running). The download is
-    /// kept and the task becomes paused, so it can be continued later.
-    func cancelProcessing(_ id: UUID) {
-        guard let job = jobs.first(where: { $0.id == id }), job.status == .processing,
-              job.protectedMacPackage == true else { return }
-        guard cancelling.insert(id).inserted else { return } // repeated taps do nothing
-        MacPackageDecryptor.cancel(job: id)
-    }
-
     func remove(_ id: UUID) throws {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         guard let job = jobs.first(where: { $0.id == id }) else { return }
-        if job.status == .processing, job.protectedMacPackage == true {
-            // Deleted once processing has stopped (see process()).
-            removalAfterCancel.insert(id); cancelProcessing(id); return
-        }
         guard job.status != .processing, job.status != .pausing else { throw ToolError.message(AppText.text("请等待当前文件处理或暂停完成后再删除")) }
         switch prepareAutoInstallForRemoval(ids: [id]) {
         case .irreversible:
@@ -940,7 +834,6 @@ final class DownloadManager: NSObject, ObservableObject {
         try? FileManager.default.removeItem(at: PackageIconService.cacheURL(id))
         packageIconCache.removeValue(forKey: id)
         try? FileManager.default.removeItem(at: Self.decryptedURL(id))
-        MacPackageSecrets.delete(id)
         catalogArtworkAttempted.remove(id)
         schedule()
     }
@@ -1014,8 +907,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     try? FileManager.default.removeItem(at: url)
                 }
                 TemporaryExportSweeper.removeShareHardLink(for: id)
-                MacPackageSecrets.delete(id)
-            }
+                    }
         }
     }
 
@@ -1152,8 +1044,7 @@ final class DownloadManager: NSObject, ObservableObject {
                             try? FileManager.default.removeItem(at: url)
                         }
                         TemporaryExportSweeper.removeShareHardLink(for: id)
-                        MacPackageSecrets.delete(id)
-                    }
+                                    }
                 }
                 continuation.resume()
             }
@@ -1207,8 +1098,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     try? fm.removeItem(at: sidecar)
                 }
                 TemporaryExportSweeper.removeShareHardLink(for: id)
-                MacPackageSecrets.delete(id)
-            }
+                    }
         }
         // Sweep orphaned crash-interrupted `.received` and `.working.ipa` temp files.
         for file in files where file.lastPathComponent.hasSuffix(".received") || file.lastPathComponent.hasSuffix(".working.ipa") {
@@ -1388,11 +1278,8 @@ final class DownloadManager: NSObject, ObservableObject {
                 if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid }
             }
         }
-        let monitor: Task<Void, Never>? = job.protectedMacPackage == true
-            ? Task { await self.monitorMacProcessing(id) } : nil
         Task {
             defer {
-                monitor?.cancel()
                 self.processingDetail.removeValue(forKey: id)
                 self.processingIDs.remove(id)
                 if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid }
@@ -1400,19 +1287,6 @@ final class DownloadManager: NSObject, ObservableObject {
             }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    if job.protectedMacPackage == true {
-                        // StoreAgent turns Apple's protected download into the
-                        // real PKG, which must then pass full XAR validation.
-                        let secret = try MacPackageSecrets.load(id)
-                        let decrypted = Self.decryptedURL(id)
-                        defer { try? FileManager.default.removeItem(at: decrypted) }
-                        try await MacPackageDecryptor.process(job: id, hardwareID: secret.hardwareID, dpInfo: secret.dpInfo,
-                                                              from: LocalResources.stagingURL(id), to: decrypted)
-                        return try MacPackageStorage.finish(staging: decrypted, job: job)
-                    }
-                    if job.rawFormat != nil {
-                        return try MacPackageStorage.finish(staging: LocalResources.stagingURL(id), job: job)
-                    }
                     let result = try PackageService.finish(staging: LocalResources.stagingURL(id), id: id, asset: job.asset)
                     _ = try? PackageIconService.save(from: LocalResources.packages.appendingPathComponent(result.0), id: id)
                     return result
@@ -1429,10 +1303,9 @@ final class DownloadManager: NSObject, ObservableObject {
                 self.jobs[index].error = nil
                 try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
                 try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
-                if job.protectedMacPackage == true { MacPackageSecrets.delete(id) }
                 self.persist()
                 // Only downloaded Apple Store iOS/iPadOS app packages auto-install; external URLs, imported files, Mac packages, and Apple TV IPAs require manual action.
-                let installs = self.autoInstall && job.canInstallOnCurrentDevice && job.protectedMacPackage != true && job.asset != nil
+                let installs = self.autoInstall && job.canInstallOnCurrentDevice && job.asset != nil
                     && self.fileURL(self.jobs[index]).map { PackageService.boundAccount(of: $0) != nil } == true
                 // Kept across launches only for the silent install, which iOS can interrupt.
                 if installs && self.silentInstall { self.markWaiting(id, true) }
@@ -1444,20 +1317,15 @@ final class DownloadManager: NSObject, ObservableObject {
                 }
                 Task { await self.loadPackageIcons() }
             } catch is CancellationError {
-                self.cancelling.remove(id)
                 // Cancelled by the user: keep the download, continue later.
                 guard let index = self.jobs.firstIndex(where: { $0.id == id }) else { return }
                 self.jobs[index].status = .paused
                 self.jobs[index].error = nil
                 self.persist(); self.schedule()
-                if self.removalAfterCancel.remove(id) != nil { try? self.remove(id) }
             } catch {
-                self.cancelling.remove(id)
                 // Retrying must download again rather than reprocess the same bad
                 // file (imported files have nothing to download and keep theirs).
-                // A protected Mac package keeps its download: its processing
-                // can fail for transient reasons (component download, network).
-                if job.protectedMacPackage != true, job.sourceURL != nil {
+                if job.sourceURL != nil {
                     try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
                     try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
                     if let index = self.jobs.firstIndex(where: { $0.id == id }) { self.jobs[index].downloaded = 0 }
@@ -1467,23 +1335,6 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
-    private func monitorMacProcessing(_ id: UUID) async {
-        let total = (try? FileManager.default.attributesOfItem(atPath: LocalResources.stagingURL(id).path)[.size] as? NSNumber)?.int64Value ?? 0
-        while !Task.isCancelled {
-            if MacPackageDecryptor.currentJob != id {
-                processingDetail[id] = AppText.text("排队等待处理")
-            } else if let status = MacPackageDecryptor.status() {
-                var text = status.stage.title
-                if status.stage == .decrypting, total > 0 {
-                    text += String(format: " %.0f%%", min(100, Double(status.bytes) * 100 / Double(total)))
-                } else if status.stage == .components {
-                    text += AppText.text("（首次需下载约 47 MB）")
-                }
-                processingDetail[id] = text
-            }
-            try? await Task.sleep(nanoseconds: 500_000_000)
-        }
-    }
 
     /// Processing moves the result into Packages before the job is saved as
     /// completed; if the app was killed in between, finish the job from that file.
@@ -1500,7 +1351,6 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
         try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
-        if jobs[index].protectedMacPackage == true { MacPackageSecrets.delete(id) }
         return true
     }
 
@@ -1530,8 +1380,6 @@ final class DownloadManager: NSObject, ObservableObject {
         transferMetrics.removeValue(forKey: id)
         progressPublishedAt.removeValue(forKey: id)
         updateBackgroundTask()
-        RequestFailureLog.record(nil, status: (error as? HTTPStatusError)?.code,
-                                 error: error is HTTPStatusError || error is ToolError ? nil : error, stage: "download")
         jobs[index].status = .failed; jobs[index].error = error.localizedDescription
         jobs[index].foregroundFallback = Self.cannotCreateFile(error)
         persist(); schedule()
@@ -1772,13 +1620,11 @@ final class DownloadManager: NSObject, ObservableObject {
                     self.autoInstallFailed = nil
                     self.autoInstallCancelled = name
                     self.autoInstallNotice = AppText.text("已取消自动安装 \(name)")
-                    InstallLog.shared.add("silent install cancelled: \(name)")
                 } catch {
                     self.externalSilentTargets.removeValue(forKey: id)
                     self.silentCancelledIDs.remove(id)
                     self.autoInstallNotice = nil
                     self.autoInstallFailed = name
-                    InstallLog.shared.add("silent install not finished: \(error.localizedDescription.prefix(160))")
                     if UIApplication.shared.applicationState == .active, self.autoInstall {
                         // In front and still failing (e.g. LocalDevVPN
                         // not connected). No install sheet while
@@ -1812,65 +1658,6 @@ final class DownloadManager: NSObject, ObservableObject {
         // The app may be suspended right after this: finish pending saves first.
         persistQueue.sync {}
         completion()
-    }
-}
-
-// Mac downloads are exported as original files. Never feed them to the IPA
-// parser or iOS system installer. Reject encrypted or truncated fake PKGs.
-enum MacPackageStorage {
-    static func plausibleXARHeader(_ header: Data, fileSize: Int64) -> Bool {
-        guard header.count >= 28, fileSize >= 29,
-              header.prefix(4) == Data("xar!".utf8) else { return false }
-        func number(_ offset: Int, length: Int) -> UInt64 {
-            header[offset..<(offset + length)].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
-        }
-        let headerSize = number(4, length: 2)
-        let version = number(6, length: 2)
-        let compressedTOC = number(8, length: 8)
-        let uncompressedTOC = number(16, length: 8)
-        // Cheap header sanity check; XARValidator performs the full TOC and
-        // checksum verification afterwards.
-        return headerSize >= 28 && headerSize <= 4096 && version == 1 &&
-            compressedTOC > 0 && uncompressedTOC > 0 &&
-            uncompressedTOC <= 32 * 1024 * 1024 &&
-            headerSize < UInt64(fileSize) &&
-            compressedTOC <= UInt64(fileSize) - headerSize
-    }
-
-    static func finish(staging: URL, job: DownloadJob) throws -> (String, StoreApp) {
-        guard let format = job.rawFormat, ["dmg", "pkg", "zip"].contains(format),
-              let length = (try FileManager.default.attributesOfItem(atPath: staging.path)[.size] as? NSNumber)?.int64Value,
-              length >= 8 else { throw ToolError.message(AppText.text("下载的 Mac 文件不完整")) }
-        let file = try FileHandle(forReadingFrom: staging)
-        defer { try? file.close() }
-        let prefix = try file.read(upToCount: 4) ?? Data()
-        let valid: Bool
-        switch format {
-        case "pkg":
-            try file.seek(toOffset: 0)
-            let header = try file.read(upToCount: 28) ?? Data()
-            guard plausibleXARHeader(header, fileSize: length) else { valid = false; break }
-            // Inflate the TOC and verify every checksum before export, so an
-            // encrypted or damaged package can never be offered as a PKG.
-            _ = try XARValidator.validate(staging)
-            valid = true
-        case "zip": valid = prefix.starts(with: [0x50, 0x4B, 0x03, 0x04])
-        default:
-            guard length >= 512 else { throw ToolError.message(AppText.text("DMG 文件不完整")) }
-            try file.seek(toOffset: UInt64(length - 512))
-            valid = (try file.read(upToCount: 4) ?? Data()) == Data("koly".utf8)
-        }
-        guard valid else { throw ToolError.message(AppText.text("文件内容不是有效的 \(format.uppercased()) 安装包")) }
-        let filename = try PackageService.moveWithUniquePackageFilename(
-            from: staging,
-            baseName: job.app.name,
-            version: job.app.version,
-            ext: format,
-            in: LocalResources.packages
-        )
-        var app = job.app
-        app.size = length
-        return (filename, app)
     }
 }
 

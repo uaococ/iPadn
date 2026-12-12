@@ -131,7 +131,6 @@ struct AppBackup: Codable {
         } catch let backupError as AccountBackupError {
             throw backupError
         } catch {
-            RequestFailureLog.record(nil, status: nil, error: error, stage: "backup-decode")
             throw ToolError.message(AppText.text("这不是有效的 iPadn 备份文件。"))
         }
         guard backup.format >= 1 else {
@@ -1537,7 +1536,7 @@ final class ToolStore: ObservableObject {
         var listings: [String: [String: StoreApp]] = [:]
         await withTaskGroup(of: (String, [String: StoreApp]?).self) { group in
             for country in countries {
-                group.addTask { (country, try? await StoreService.lookup(ids: Array(ids), country: country).apps) }
+                group.addTask { (country, try? await StoreService.lookup(ids: Array(ids), country: country)) }
             }
             // A failed request says nothing about the apps: that storefront's records stay as they are.
             for await (country, found) in group { if let found { listings[country] = found } }
@@ -1552,7 +1551,7 @@ final class ToolStore: ObservableObject {
         }
         var unsure = Set<String>()
         if !missing.isEmpty {
-            if let again = try? await StoreService.lookup(ids: missing, country: primary).apps {
+            if let again = try? await StoreService.lookup(ids: missing, country: primary) {
                 found.merge(again) { first, _ in first }
             } else {
                 // No answer: those records stay as they are this time.
@@ -1704,12 +1703,6 @@ final class ToolStore: ObservableObject {
             officialVersionCache[key] = (Date(), list)
             return list
         }
-        if context.platform == .macOS {
-            // Only the latest version is public; the full list needs the account.
-            guard let id = try await MacStoreOfferService.latestVersionID(appID: app.id, bundleID: app.bundleID, country: context.country)
-            else { return [] }
-            return [AppVersion(id: id, version: app.version.isEmpty ? AppVersion.unknown : app.version, source: "App Store")]
-        }
         if context.platform == .tvOS {
             guard let listing = try await StoreService.platformApp(app.id, store: context),
                   let id = listing.externalVersionID, !id.isEmpty else { return [] }
@@ -1804,13 +1797,6 @@ final class ToolStore: ObservableObject {
     /// Every version Apple lists for the active account. Never claims a license.
     private func appleVersions(for app: StoreApp, context: StoreContext, force: Bool) async throws -> [AppVersion] {
         var seen = Set<String>()
-        if context.platform == .macOS {
-            let offer = try await apple.macPackageOffer(app, useCache: settings.useSignerCache, allowLicenseAcquisition: false)
-            let ids = offer.externalVersionIDs.isEmpty ? [offer.versionID] : Array(offer.externalVersionIDs.reversed())
-            return ids.filter { !$0.isEmpty && seen.insert($0).inserted }.map { id in
-                AppVersion(id: id, version: id == offer.versionID && !offer.displayVersion.isEmpty ? offer.displayVersion : AppVersion.unknown, source: "Apple")
-            }
-        }
         let asset = try await apple.asset(appID: app.id, versionID: nil, store: context,
                                           useCache: settings.useSignerCache, allowLicenseAcquisition: false)
         if let ticketIcon = asset.app.iconURL {
@@ -1943,8 +1929,8 @@ final class ToolStore: ObservableObject {
         let previousWasStale = previousCached.map { !allowCachedMeta($0) } ?? false
         let loaded = try await metadataStore.load(
             key,
-            requiringPackageSize: platform.supportsIPA,
-            requiringIcon: includingIcon && platform.supportsIPA,
+            requiringPackageSize: true,
+            requiringIcon: includingIcon,
             knownVersion: baselineKnown == AppVersion.unknown ? nil : baselineKnown,
             allowCached: allowCachedMeta
         ) { [apple] in
@@ -1988,14 +1974,6 @@ final class ToolStore: ObservableObject {
         metadataStore: VersionMetadataStore,
         onMetadata: (@MainActor @Sendable (VersionMetadata) -> Void)?
     ) async throws -> VersionMetadata {
-        if platform == .macOS {
-            // A Mac package cannot be read in part; Apple's ticket names the version.
-            let offer = try await apple.macPackageOffer(app, versionID: versionID, useCache: useCache,
-                                                        allowLicenseAcquisition: false)
-            guard !offer.displayVersion.isEmpty else { throw RemoteZip.Failure.notFound }
-            return VersionMetadata(version: VersionService.preferredVersion(offer.displayVersion, over: baselineKnown, rejectingID: versionID),
-                                   released: nil, ticketChecked: true, metadataSchema: VersionMetadata.currentSchema)
-        }
         let ticket = try await apple.versionTicketDetails(appID: app.id, versionID: versionID, useCache: useCache)
         var ticketVersion = ticket.displayVersion
         if VersionService.isLikelyStaleLatestFallback(
@@ -2074,8 +2052,8 @@ final class ToolStore: ObservableObject {
         let platform = settings.store.platform
         let result = await metadataStore.satisfiedCached(
             VersionMetadataStore.key(platform: platform, appID: app.id, versionID: versionID),
-            requiringPackageSize: platform.supportsIPA,
-            requiringIcon: requiringIcon && platform.supportsIPA
+            requiringPackageSize: true,
+            requiringIcon: requiringIcon
         )
         if app.iconURL == nil, result?.iconAvailable == true {
             promoteCachedVersionIconIfNeeded(appID: app.id, platform: platform, versionIDs: [versionID])
@@ -2144,7 +2122,6 @@ final class ToolStore: ObservableObject {
     }
 
     private func jobMatchesPlatform(_ job: DownloadJob, platform: AppPlatform) -> Bool {
-        if platform == .macOS { return job.rawFormat != nil }
         guard job.rawFormat == nil else { return false }
         return (job.updatePlatform ?? .iOS) == platform
     }
@@ -2280,7 +2257,6 @@ final class ToolStore: ObservableObject {
                 downloads.pause(job.id)
                 return
             case .pausing, .processing:
-                if job.protectedMacPackage == true { downloads.cancelProcessing(job.id) }
                 return
             case .paused:
                 downloads.resume(job.id)
@@ -2345,18 +2321,8 @@ final class ToolStore: ObservableObject {
             onRequireReauthentication: onRequireReauthentication,
             retry: retryAction,
             operation: {
-                if targetPlatform.supportsIPA {
-                    try await self.startDownload(app: app, versionID: targetVersionID, marketingVersion: marketingVersion,
-                                                 switchToDownloadsTab: false)
-                } else {
-                    let offer = try await SAPSigner.$userInitiated.withValue(true) {
-                        try await self.apple.macPackageOffer(app, versionID: targetVersionID, useCache: self.settings.useSignerCache,
-                                                             selectedCountry: self.settings.store.country)
-                    }
-                    try Task.checkCancellation()
-                    try self.downloads.enqueueOfficialMacPackage(offer, for: app)
-                    self.invalidateOfficialVersionCache(for: app.id)
-                }
+                try await self.startDownload(app: app, versionID: targetVersionID, marketingVersion: marketingVersion,
+                                             switchToDownloadsTab: false)
                 onEnqueued?()
             }
         )
@@ -2485,14 +2451,11 @@ final class ToolStore: ObservableObject {
         func ids(_ platform: AppPlatform) -> [String] {
             (byPlatform[platform.rawValue] ?? []).compactMap { $0.split(separator: "|").last.map(String.init) }
         }
-        let lookupIDs = Set(ids(.iOS) + ids(.iPadOS) + ids(.macOS))
-        if let found = try? await StoreService.lookup(ids: Array(lookupIDs), country: country) {
-            for platform in [AppPlatform.iOS, .iPadOS, .macOS] {
+        let lookupIDs = Set(ids(.iOS) + ids(.iPadOS))
+        if let foundApps = try? await StoreService.lookup(ids: Array(lookupIDs), country: country) {
+            for platform in [AppPlatform.iOS, .iPadOS] {
                 for id in ids(platform) {
-                    guard let app = found.apps[id] else { continue }
-                    // A Mac download sharing an iPhone App ID: the listing is the
-                    // iPhone version, so it says nothing about the Mac one.
-                    if platform == .macOS && !found.nativeMac.contains(id) { continue }
+                    guard let app = foundApps[id] else { continue }
                     listings["\(platform.rawValue)|\(id)"] = app
                 }
             }
@@ -2678,16 +2641,11 @@ final class ToolStore: ObservableObject {
         guard apple.active != nil else { throw ToolError.message(AppText.text("请先在「账号」中登录 Apple 账号")) }
         var app = latest
         if app.iconURL == nil { app.iconURL = job.app.iconURL }
-        if platform == .macOS {
-            let offer = try await apple.macPackageOffer(app, useCache: settings.useSignerCache)
-            try downloads.enqueueOfficialMacPackage(offer, for: app)
-        } else {
-            var asset = try await apple.asset(appID: job.app.id, versionID: nil,
-                store: StoreContext(country: settings.store.country, platform: platform), useCache: settings.useSignerCache)
-            if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
-            try downloads.enqueue(asset)
-            invalidateOfficialVersionCache(for: app.id)
-        }
+        var asset = try await apple.asset(appID: job.app.id, versionID: nil,
+            store: StoreContext(country: settings.store.country, platform: platform), useCache: settings.useSignerCache)
+        if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
+        try downloads.enqueue(asset)
+        invalidateOfficialVersionCache(for: app.id)
         return true
     }
 
@@ -2702,16 +2660,11 @@ final class ToolStore: ObservableObject {
         for (index, app) in apps.enumerated() {
             if Task.isCancelled { break }
             do {
-                if effectivePlatform == .macOS {
-                    let offer = try await apple.macPackageOffer(app, useCache: settings.useSignerCache)
-                    try downloads.enqueueOfficialMacPackage(offer, for: app)
-                } else {
-                    var asset = try await apple.asset(appID: app.id, versionID: nil, store: effectiveStore,
-                                                      useCache: settings.useSignerCache)
-                    if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
-                    try downloads.enqueue(asset)
-                    invalidateOfficialVersionCache(for: app.id)
-                }
+                var asset = try await apple.asset(appID: app.id, versionID: nil, store: effectiveStore,
+                                                  useCache: settings.useSignerCache)
+                if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
+                try downloads.enqueue(asset)
+                invalidateOfficialVersionCache(for: app.id)
                 added += 1
             } catch AppleLoginError.verificationRequired {
                 // Verify, then carry on with this app and the rest.
@@ -2740,15 +2693,6 @@ final class ToolStore: ObservableObject {
 
     func refreshDownload(_ job: DownloadJob, switchToDownloadsTab: Bool = true) async throws {
         guard job.status == .failed else { throw ToolError.message(AppText.text("此任务无法重试")) }
-        if job.asset == nil, job.rawFormat == "pkg", UInt64(job.app.id) != nil {
-            guard apple.active != nil else {
-                throw ToolError.message(AppText.text("请先在「账号」中登录 Apple 账号"))
-            }
-            let offer = try await apple.macPackageOffer(job.app, useCache: settings.useSignerCache)
-            try downloads.refreshFailedMacPackage(job.id, offer: offer)
-            if switchToDownloadsTab { selectTab(.downloads) }
-            return
-        }
         guard job.asset != nil else { throw ToolError.message(AppText.text("此任务无法重试")) }
         guard apple.activeID == job.account else { throw ToolError.message(AppText.text("请先切换至原下载账号：\(job.account ?? "")")) }
         let platform: AppPlatform

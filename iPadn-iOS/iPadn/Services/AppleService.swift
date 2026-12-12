@@ -125,12 +125,11 @@ final class AppleService: ObservableObject {
             throw error
         }
         if let failure = AppleLoginResponse.failure(raw, submittedCode: !code.isEmpty) {
-            if let codeToken = RequestFailureLog.safeDiagnosticToken(plistString(raw["failureType"])) {
+            if let codeToken = FailureCodeFilter.safeDiagnosticToken(plistString(raw["failureType"])) {
                 loginDiagnostic += "; code=" + codeToken
             }
             loginDiagnostic += "; result=apple-rejected-or-verification-required"
             if (failure as? AppleLoginError) != .verificationRequired {
-                RequestFailureLog.recordAppleFailure(response.url, response: raw, stage: "login")
             }
             throw failure
         }
@@ -776,11 +775,9 @@ final class AppleService: ObservableObject {
 
         if let primaryOutcome {
             if case .amount(let formatted) = primaryOutcome.state {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ","))")
                 return (.amount(formatted), activePod)
             }
             if case .none = primaryOutcome.state {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")) -> none")
                 return (.none, activePod)
             }
         }
@@ -804,12 +801,10 @@ final class AppleService: ObservableObject {
                 if let storeCredit = attributes["storeCredit"] {
                     if let display = (storeCredit as? [String: Any])?["formattedAmountForDisplay"] as? String,
                        case .amount(let formatted) = Self.classifyFormattedBalance(display) {
-                        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),paymentInfos=amount")
                         return (.amount(formatted), activePod)
                     }
                     if let nested = Self.extractFormattedBalance(from: storeCredit),
                        case .amount(let formatted) = Self.classifyFormattedBalance(nested) {
-                        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),paymentInfos=nested-amount")
                         return (.amount(formatted), activePod)
                     }
                 }
@@ -825,7 +820,6 @@ final class AppleService: ObservableObject {
         }
 
         if confirmedZero {
-            InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")) -> none")
             return (.none, activePod)
         }
 
@@ -845,23 +839,19 @@ final class AppleService: ObservableObject {
             if let json = try? JSONSerialization.jsonObject(with: res.data),
                let found = Self.extractFormattedBalance(from: json),
                case .amount(let formatted) = Self.classifyFormattedBalance(found) {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=json-amount")
                 return (.amount(formatted), activePod)
             }
             if let plist = try? ApplePropertyList.dictionary(res.data),
                let found = Self.extractFormattedBalance(from: plist),
                case .amount(let formatted) = Self.classifyFormattedBalance(found) {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=plist-amount")
                 return (.amount(formatted), activePod)
             }
             let html = String(decoding: res.data, as: UTF8.self)
             if let found = Self.extractBalanceFromHTML(html),
                case .amount(let formatted) = Self.classifyFormattedBalance(found) {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=html-amount")
                 return (.amount(formatted), activePod)
             }
             if Self.isAuthenticatedAccountSummaryHTML(html) {
-                InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")),legacy=html-none")
                 return (.none, activePod)
             }
             trace.append("legacy=unauth(\(res.status))")
@@ -869,7 +859,6 @@ final class AppleService: ObservableObject {
             trace.append("legacy=fail")
         }
 
-        InstallLog.shared.add("balance-check: \(trace.joined(separator: ",")) -> unavailable")
         return (.unavailable, activePod)
     }
 
@@ -1013,9 +1002,6 @@ final class AppleService: ObservableObject {
             guard let version = UInt64(versionID), version > 0,
                   versionID.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw ToolError.message(AppText.text("版本 ID 只能包含数字")) }
         }
-        guard store.platform.supportsIPA else {
-            throw ToolError.message(AppText.text("Mac 应用请使用「获取 PKG」下载"))
-        }
         let account = try requireSignedInAccount()
         var targetVersion = versionID
         var tvListing: StoreApp?
@@ -1154,12 +1140,10 @@ final class AppleService: ObservableObject {
         }
         let failure = plistString(raw["failureType"])
         if AppleAuthError.requiresReauthentication(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? requestURL, response: raw, stage: stage)
             throw AppleAuthError.reauthenticationRequired
         }
         // Still expired right after a refresh: only signing in again can help.
         if Self.isSessionExpiredFailure(failure), refreshed {
-            RequestFailureLog.recordAppleFailure(response.url ?? requestURL, response: raw, stage: stage)
             throw AppleAuthError.reauthenticationRequired
         }
         if Self.isSessionExpiredFailure(failure), !refreshed {
@@ -1209,11 +1193,9 @@ final class AppleService: ObservableObject {
         if allowLicenseAcquisition,
            let regionalError = await diagnoseStorefrontFailure(failure, appID: appID, platform: platform,
                                                                account: account, selectedCountry: selectedCountry) {
-            RequestFailureLog.recordAppleFailure(response.url ?? requestURL, response: raw, stage: stage)
             throw regionalError
         }
         if let error = HTTPClient.appleFailure(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? requestURL, response: raw, stage: stage)
             throw error
         }
         guard let song = (raw["songList"] as? [[String: Any]])?.first else {
@@ -1297,12 +1279,10 @@ final class AppleService: ObservableObject {
             body: HTTPClient.encodePlist(payload), headers: authHeaders(account), guid: guid, useCache: useCache)
         let failure = plistString(raw["failureType"])
         if AppleAuthError.requiresReauthentication(raw) || Self.isSessionExpiredFailure(failure) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "version-ticket")
             throw AppleAuthError.reauthenticationRequired
         }
         if failure == "9610" { throw AppleLicenseError.notOwned }
         if let error = HTTPClient.appleFailure(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "version-ticket")
             throw error
         }
         guard let song = (raw["songList"] as? [[String: Any]])?.first,
@@ -1548,19 +1528,19 @@ final class AppleService: ObservableObject {
     /// `arcade` false first; an iOS app that Apple reports unavailable (2059)
     /// is retried as an Apple Arcade game, as ipatool does.
     @discardableResult
-    private func acquireFreeApp(_ id: String, account: AppleAccount, mac: Bool = false, arcade: Bool = false,
+    private func acquireFreeApp(_ id: String, account: AppleAccount, arcade: Bool = false,
                                 storefrontRecovered: Bool = false,
                                 platform: AppPlatform = .iOS, selectedCountry: String? = nil,
                                 useCache: Bool = true) async throws -> AppleAccount {
         try await acquireFreeAppOutcome(
-            id, account: account, mac: mac, arcade: arcade,
+            id, account: account, arcade: arcade,
             storefrontRecovered: storefrontRecovered,
             platform: platform, selectedCountry: selectedCountry,
             useCache: useCache
         ).account
     }
 
-    private func acquireFreeAppOutcome(_ id: String, account: AppleAccount, mac: Bool = false, arcade: Bool = false,
+    private func acquireFreeAppOutcome(_ id: String, account: AppleAccount, arcade: Bool = false,
                                        storefrontRecovered: Bool = false,
                                        platform: AppPlatform = .iOS, selectedCountry: String? = nil,
                                        useCache: Bool = true) async throws -> (account: AppleAccount, alreadyOwned: Bool) {
@@ -1602,184 +1582,54 @@ final class AppleService: ObservableObject {
                 storeFront: correction.storeFront, fullStoreFront: correction.fullStoreFront,
                 firstName: account.firstName, lastName: account.lastName
             )
-            return try await acquireFreeAppOutcome(id, account: updatedAccount, mac: mac, arcade: arcade,
+            return try await acquireFreeAppOutcome(id, account: updatedAccount, arcade: arcade,
                                                    storefrontRecovered: true,
                                                    platform: platform, selectedCountry: selectedCountry,
                                                    useCache: useCache)
         }
         if Self.isPurchaseTermsAction(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy-terms")
             throw ToolError.message(AppText.text("Apple 需要您先同意最新的 App Store 条款与条件，请先在系统 App Store 中同意后再试。"))
         }
         if Self.isPurchaseDelinquentBillingAction(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy-billing")
             throw ToolError.message(AppText.text("此 Apple 账号存在未结清的账单或付款问题（代码 2021），Apple 暂时限制了应用获取。请先前往系统「设置 › Apple 账户 › 付款与配送」或系统 App Store 完成付款验证后再试。"))
         }
         if Self.isPurchaseStoreSetupAction(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy-setup")
             throw ToolError.message(AppText.text("Apple 需要您先在系统 App Store 中完成账号确认（如同意条款、完善付款信息或首次启用检查）。请先用该账号在系统 App Store 点击一次「获取」任意免费应用，完成后再回 iPadn 下载。"))
         }
         // A license acquisition can independently require a new trusted-device
         // approval, even when the previous download token was accepted.
         if AppleAuthError.requiresReauthentication(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw AppleAuthError.reauthenticationRequired
         }
         let failure = plistString(raw["failureType"])
         // The account already holds the license (ipatool): nothing to claim.
         if failure == "5002" { return (account, true) }
         if plistString(raw["customerMessage"]) == "Subscription Required" {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw ToolError.message(AppText.text("此应用属于 Apple Arcade，需要此账号订阅 Apple Arcade 后才能下载。"))
         }
-        if failure == "2059" && !mac && !arcade {
-            return try await acquireFreeAppOutcome(id, account: account, mac: mac, arcade: true,
+        if failure == "2059" && !arcade {
+            return try await acquireFreeAppOutcome(id, account: account, arcade: true,
                                                    storefrontRecovered: storefrontRecovered,
                                                    platform: platform, selectedCountry: selectedCountry,
                                                    useCache: useCache)
         }
         if Self.isSessionExpiredFailure(failure) ||
            plistString(raw["customerMessage"]) == "MZFinance.BadLogin.Configurator_message" {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw AppleLoginError.verificationRequired
         }
-        if let regionalError = await diagnoseStorefrontFailure(failure, appID: id, platform: mac ? .macOS : platform,
+        if let regionalError = await diagnoseStorefrontFailure(failure, appID: id, platform: platform,
                                                                account: account, selectedCountry: selectedCountry) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw regionalError
         }
         if let error = HTTPClient.appleFailure(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw error
         }
         let docType = plistString(raw["jingleDocType"])
         let statusCode = (raw["status"] as? NSNumber)?.intValue ?? 0
         guard docType == "purchaseSuccess", statusCode == 0 else {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "buy")
             throw ToolError.message(AppText.text("未能获取免费应用许可，请先在 App Store 获取后重试"))
         }
         return (account, false)
-    }
-
-    // Official Apple Mac App Store authorization preflight.
-    // This deliberately does NOT create a download task: Mac Store packages
-    // can require StoreAgent/dpInfo processing before they become valid XAR.
-    // Exposing the encrypted response as a .pkg would corrupt the export.
-    /// `versionID` nil asks for the latest version on the Mac product page.
-    /// A free app the account has never got is claimed first, as for iOS,
-    /// unless `allowLicenseAcquisition` is false (version lists).
-    func macPackageOffer(_ app: StoreApp, versionID requested: String? = nil, useCache: Bool,
-                         allowLicenseAcquisition: Bool = true, licenseAcquired: Bool = false,
-                         refreshed: Bool = false,
-                         selectedCountry: String? = nil,
-                         postPurchaseRetries: Int = 0) async throws -> MacPackageOffer {
-        let account = try requireSignedInAccount()
-        guard let appNumber = UInt64(app.id), appNumber > 0 else {
-            throw ToolError.message(AppText.text("请输入有效的 Mac 应用 ID"))
-        }
-        let initialID = account.id
-        guard let country = StoreService.country(forStorefront: account.storeFront) else {
-            throw ToolError.message(AppText.text("无法识别此账号的商店地区，请重新登录后重试"))
-        }
-        if let requested, UInt64(requested).map({ $0 > 0 }) != true {
-            throw ToolError.message(AppText.text("版本 ID 只能包含数字"))
-        }
-        // nil when the app is delisted (no product page): the request then
-        // omits externalVersionId and the response must still be macOS.
-        let versionID: String?
-        if let requested { versionID = requested }
-        else { versionID = try await MacStoreOfferService.latestVersionID(appID: app.id, bundleID: app.bundleID, country: country) }
-        try Task.checkCancellation()
-        guard activeID == initialID else { throw ToolError.message(AppText.text("账号已切换，请重新获取 Mac 下载信息")) }
-        let deviceID = guid
-        guard let serial = MacPackageOffer.serialNumber(guid: deviceID) else {
-            throw ToolError.message(AppText.text("登录已过期，请重新登录"))
-        }
-        let sync = try await signer.kbsync(guid: deviceID, dsid: account.dsid, useCache: useCache)
-        // Same ent/download request as ipatool's Mac path: the serial number is
-        // derived from the GUID that also seeds kbsync and later the StoreAgent
-        // dpInfo session, so all three refer to one hardware identity.
-        var payload: [String: Any] = [
-            "guid": deviceID, "salableAdamId": String(appNumber),
-            "serialNumber": serial, "creditDisplay": "", "kbsync": sync
-        ]
-        if let versionID { payload["externalVersionId"] = versionID }
-        var headers = authHeaders(account)
-        headers["Content-Type"] = "application/x-www-form-urlencoded; charset=utf-8"
-        let macStoreFront = account.fullStoreFront.isEmpty ? account.storeFront : account.fullStoreFront
-        if !macStoreFront.isEmpty { headers["X-Apple-Store-Front"] = macStoreFront }
-        if !account.passwordToken.isEmpty { headers["X-Token"] = account.passwordToken }
-        let endpoint = URL(string:
-            "https://downloaddispatch.itunes.apple.com/WebObjects/DownloadDispatch.woa/wa/ent/download?guid=" + deviceID)!
-        let (raw, response) = try await storePlist(endpoint,
-            body: HTTPClient.encodePlist(payload), headers: headers, guid: deviceID, useCache: useCache)
-        try Task.checkCancellation()
-        guard activeID == initialID else { throw ToolError.message(AppText.text("账号已切换，请重新获取 Mac 下载信息")) }
-        if AppleAuthError.requiresReauthentication(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "mac-offer")
-            throw AppleAuthError.reauthenticationRequired
-        }
-        let macFailure = plistString(raw["failureType"])
-        if Self.isSessionExpiredFailure(macFailure), refreshed {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "mac-offer")
-            throw AppleAuthError.reauthenticationRequired
-        }
-        if Self.isSessionExpiredFailure(macFailure), !refreshed {
-            do { _ = try await refresh(account, useCache: useCache) }
-            catch {
-                if error is AppleLoginError || error is AppleAuthError || error is CancellationError
-                    || error is ToolError || error is HTTPStatusError
-                    || (error as NSError).domain == NSURLErrorDomain { throw error }
-                throw AppleAuthError.reauthenticationRequired
-            }
-            return try await macPackageOffer(app, versionID: versionID, useCache: useCache,
-                                             allowLicenseAcquisition: allowLicenseAcquisition,
-                                             licenseAcquired: licenseAcquired,
-                                             refreshed: true,
-                                             selectedCountry: selectedCountry,
-                                             postPurchaseRetries: postPurchaseRetries)
-        }
-        if macFailure == "9610" && !licenseAcquired {
-            guard allowLicenseAcquisition else { throw AppleLicenseError.notOwned }
-            _ = try await acquireFreeApp(app.id, account: account, mac: true,
-                                         platform: .macOS, selectedCountry: selectedCountry, useCache: useCache)
-            try Task.checkCancellation()
-            guard activeID == initialID else { throw ToolError.message(AppText.text("账号已切换，请重新获取 Mac 下载信息")) }
-            return try await macPackageOffer(app, versionID: versionID, useCache: useCache,
-                                             allowLicenseAcquisition: false, licenseAcquired: true,
-                                             refreshed: refreshed,
-                                             selectedCountry: selectedCountry,
-                                             postPurchaseRetries: Self.maxPostPurchaseRetries)
-        }
-        if Self.shouldRetryPostPurchase(failure: macFailure, purchased: licenseAcquired, retriesRemaining: postPurchaseRetries) {
-            try await Task.sleep(nanoseconds: Self.postPurchaseRetryDelayNanoseconds(retriesRemaining: postPurchaseRetries))
-            try Task.checkCancellation()
-            guard activeID == initialID else { throw ToolError.message(AppText.text("账号已切换，请重新获取 Mac 下载信息")) }
-            return try await macPackageOffer(app, versionID: versionID, useCache: useCache,
-                                             allowLicenseAcquisition: false, licenseAcquired: true,
-                                             refreshed: refreshed,
-                                             selectedCountry: selectedCountry,
-                                             postPurchaseRetries: postPurchaseRetries - 1)
-        }
-        if allowLicenseAcquisition,
-           let regionalError = await diagnoseStorefrontFailure(macFailure, appID: app.id, platform: .macOS,
-                                                               account: account, selectedCountry: selectedCountry) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "mac-offer")
-            throw regionalError
-        }
-        if let error = HTTPClient.appleFailure(raw) {
-            RequestFailureLog.recordAppleFailure(response.url ?? endpoint, response: raw, stage: "mac-offer")
-            throw error
-        }
-        var offer: MacPackageOffer
-        do {
-            offer = try MacPackageOffer.validate(raw, appID: app.id,
-                                                 bundleID: app.bundleID, versionID: versionID)
-        } catch where versionID == nil {
-            throw ToolError.message(AppText.text("该应用已从商店下架，Apple 没有为此账号提供 Mac 版安装包（可能只购买过 iOS 版本，或该应用没有 Mac 版）。"))
-        }
-        offer.hardwareID = deviceID
-        return offer
     }
 
     private func diagnoseStorefrontFailure(_ code: String, appID: String, platform: AppPlatform,
@@ -2161,8 +2011,6 @@ final class AppleService: ObservableObject {
                 }
                 return rawName
             }.joined(separator: ",")
-            InstallLog.shared.add("commerce-purchases HTTP \(http.statusCode) host=\(currentURL.host ?? "?") pod=\(pod.isEmpty ? "-" : pod) cookies=[\(cookieNames)] bytes=\(data.count)")
-            RequestFailureLog.record(currentURL, status: http.statusCode, stage: "commerce-purchases")
             throw HTTPStatusError(code: http.statusCode)
         }
         return (data, pod, cookie)
@@ -2357,87 +2205,6 @@ final class AppleService: ObservableObject {
     }
 }
 
-
-// Trusted metadata only. The URL is obtained from an authenticated Apple
-// response; passwords/tokens/dpInfo are never exposed to the UI or logged.
-struct MacPackageOffer {
-    let downloadURL: URL
-    let versionID: String
-    let displayVersion: String
-    let protectedByApple: Bool
-    /// Every version Apple lists for this app, oldest first.
-    var externalVersionIDs: [String] = []
-    /// Account- and device-bound key material for StoreAgent. Kept in memory
-    /// only; never persisted with download jobs, logged or shown in the UI.
-    var dpInfo: Data? = nil
-    /// The GUID whose kbsync authorized this offer; StoreAgent must use it too.
-    var hardwareID = ""
-
-    /// ipatool's ent/download serial: a fixed prefix plus the last four bytes
-    /// of the six-byte GUID.
-    static func serialNumber(guid: String) -> String? {
-        guard guid.count == 12, guid.allSatisfy(\.isHexDigit) else { return nil }
-        var bytes: [UInt8] = [0x54, 0xc8, 0xb0, 0xa9, 0x88]
-        var index = guid.index(guid.startIndex, offsetBy: 4)
-        while index < guid.endIndex {
-            let next = guid.index(index, offsetBy: 2)
-            guard let value = UInt8(guid[index..<next], radix: 16) else { return nil }
-            bytes.append(value)
-            index = next
-        }
-        return Data(bytes).base64EncodedString()
-    }
-
-    /// `versionID` nil accepts whichever version Apple returns (delisted
-    /// apps), still requiring macOS metadata and a numeric version ID.
-    static func validate(_ raw: [String: Any], appID: String, bundleID: String,
-                         versionID: String?) throws -> MacPackageOffer {
-        guard let songs = raw["songList"] as? [[String: Any]], songs.count == 1,
-              let item = songs.first,
-              let metadata = item["metadata"] as? [String: Any] else {
-            throw ToolError.message(AppText.text("此账号没有该应用 Mac 版的下载授权"))
-        }
-        let itemID = plistString(metadata["itemId"] ?? item["songId"])
-        let actualVersionID = plistString(metadata["softwareVersionExternalIdentifier"])
-        let actualBundleID = plistString(metadata["softwareVersionBundleId"])
-        let platform = plistString(metadata["software-platform"]).lowercased()
-        let type = plistString(metadata["product-type"]).lowercased()
-        // Universal app product-type can still be ios-app. Explicit macOS
-        // software-platform is authoritative, never trust the filename.
-        guard itemID == appID,
-              versionID.map({ actualVersionID == $0 }) ?? (UInt64(actualVersionID).map { $0 > 0 } ?? false),
-              !actualBundleID.isEmpty,
-              bundleID.isEmpty || actualBundleID == bundleID,
-              platform == "macos", type == "mac-os-app" || type == "ios-app" || type.isEmpty else {
-            throw ToolError.message(AppText.text("该应用没有可下载的 Mac 版本"))
-        }
-        guard let text = item["URL"] as? String,
-              let url = URL(string: text), url.scheme?.lowercased() == "https",
-              url.host != nil, url.user == nil, url.password == nil else {
-            throw ToolError.message(AppText.text("暂时无法下载 Mac 安装包，请稍后重试"))
-        }
-        func bytes(_ value: Any?) -> Data? {
-            if let value = value as? Data { return value.isEmpty ? nil : value }
-            if let encoded = value as? String, let data = Data(base64Encoded: encoded), !data.isEmpty { return data }
-            return nil
-        }
-        let sinfs = item["sinfs"] as? [[String: Any]] ?? []
-        let dpInfos = sinfs.compactMap { bytes($0["dpInfo"]) }
-        if let first = dpInfos.first, dpInfos.contains(where: { $0 != first }) {
-            throw ToolError.message(AppText.text("暂时无法下载 Mac 安装包，请稍后重试"))
-        }
-        // An iOS-style sinf without dpInfo is evidence of a mobile package,
-        // which contradicts the macOS metadata checked above (as in ipatool).
-        guard !sinfs.contains(where: { bytes($0["sinf"]) != nil && bytes($0["dpInfo"]) == nil }) else {
-            throw ToolError.message(AppText.text("该应用没有可下载的 Mac 版本"))
-        }
-        return MacPackageOffer(downloadURL: url, versionID: actualVersionID,
-                               displayVersion: plistString(metadata["bundleShortVersionString"]),
-                               protectedByApple: !dpInfos.isEmpty,
-                               externalVersionIDs: (metadata["softwareVersionExternalIdentifiers"] as? [Any] ?? []).map { plistString($0) },
-                               dpInfo: dpInfos.first)
-    }
-}
 
 struct AppleStorefrontDownloadError: LocalizedError, Equatable {
     enum Reason: Equatable {

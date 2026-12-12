@@ -143,7 +143,7 @@ enum PriceComparison {
     /// Nil when the request failed, rather than showing "not listed".
     private static func regionPrice(appID: String, country: String) async -> RegionPrice? {
         guard let found = try? await StoreService.lookup(ids: [appID], country: country) else { return nil }
-        return RegionPrice(country: country, listing: found.apps[appID])
+        return RegionPrice(country: country, listing: found[appID])
     }
 
     /// Cheapest first in the base currency; unconvertible prices after

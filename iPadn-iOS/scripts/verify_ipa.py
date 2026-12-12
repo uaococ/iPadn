@@ -148,15 +148,7 @@ with zipfile.ZipFile(ipa) as archive:
     executable = archive.read(prefix + info['CFBundleExecutable'])
     assert b'fp_decrypt_file' in executable, 'FairPlayCore C symbol missing (fp_decrypt_file)'
 
-    macpkg_symbols = [b'_iPadnMacPKGDecrypt', b'_iPadnMacPKGStatus', b'_uc_emu_start']
-    has_macpkg_symbols = any(symbol in executable for symbol in macpkg_symbols)
-    macpkg = has_macpkg_symbols or (prefix + 'Unicorn-GPL-2.0.txt') in namelist
-    if macpkg or os.environ.get('IPADN_REQUIRE_MACPKG') == '1':
-        for symbol in macpkg_symbols:
-            assert symbol in executable, 'Mac PKG bridge symbol missing: ' + symbol.decode()
-        assert (prefix + 'Unicorn-GPL-2.0.txt') in namelist and (prefix + 'ipatool-MIT.txt') in namelist, (
-            'Missing Mac PKG bridge license notices (Unicorn-GPL-2.0.txt / ipatool-MIT.txt)'
-        )
+    assert b'_iPadnMacPKGDecrypt' not in executable, 'Mac PKG bridge must not be linked'
     native_symbols = [b'_iPadnNativeInstall', b'_iPadnNativeLookup', b'_iPadnNativeCancel', b'_iPadnNativeFree',
                       b'_iPadnNativePair', b'_iPadnNativePairCancel']
     has_native_symbols = any(symbol in executable for symbol in native_symbols)
@@ -222,7 +214,6 @@ report = {
                'standard mode',
                'Mach-O LC_BUILD_VERSION sdk >= ' + args.min_sdk if args.min_sdk else 'Mach-O LC_BUILD_VERSION present',
                'CADisableMinimumFrameDurationOnPhone=true' if args.require_high_refresh else 'high refresh opt-in checked',
-               'Mac PKG bridge linked' if macpkg else 'Mac PKG bridge not linked',
                'native installation linked' if native else 'native installation not linked'],
     'not_run': ['Apple authorization', 'real-device installation', 'launch animation'],
 }

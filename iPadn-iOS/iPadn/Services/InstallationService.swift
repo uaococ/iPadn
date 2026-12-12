@@ -84,7 +84,6 @@ final class InstallationService: ObservableObject {
             // answered on this device and proxy apps leave *.local alone.
             let proxied = LocalHostRecord.proxyOrVPNActive
             let coversLocal = (try? certificate.validate(host: LocalHostRecord.host)) != nil
-            InstallLog.shared.add("proxy or VPN: \(proxied ? "on" : "off"), certificate covers ipadn.local: \(coversLocal)")
             if proxied, coversLocal, host == ManifestBuilder.defaultLocalHost, LocalHostRecord.shared.publish() {
                 candidates.insert(LocalHostRecord.host, at: 0)
             }
@@ -99,7 +98,6 @@ final class InstallationService: ObservableObject {
             // let the system try, and the check after opening the link
             // reports it if it couldn't connect.
             found = setup.candidates.first { $0 != LocalHostRecord.host } ?? host
-            InstallLog.shared.add("no loopback answer behind the proxy; trying \(found ?? host)")
         }
         guard let reachable = found else {
             throw ToolError.message(AppText.text("当前网络下无法连接本机安装服务，请检查网络后重试，或改用一键安装。"))
@@ -116,7 +114,6 @@ final class InstallationService: ObservableObject {
         }
         let data = try ManifestBuilder.manifest(app: job.app, packageURL: packageURL, images: images)
         let manifestURL = try server.register(data: data, contentType: "application/xml")
-        InstallLog.shared.add("local install link created (host \(reachable), port \(manifestURL.port ?? 0), chain \(setup.certificate.certificates.count))")
         keepHosting(server)
         return try ManifestBuilder.systemURL(manifestURL: manifestURL)
     }
@@ -152,7 +149,6 @@ final class InstallationService: ObservableObject {
         }
         let page = Data(ManifestBuilder.browserPage(installURL: installURL, name: app.name.isEmpty ? app.bundleID : app.name).utf8)
         let url = try server.register(data: page, contentType: "text/html; charset=utf-8")
-        InstallLog.shared.add("browser install page created")
         return url
     }
 
@@ -322,7 +318,6 @@ enum ManifestBuilder {
                     DispatchQueue.global(qos: .userInitiated).async {
                         if active.isCancelled { return }
                         let addresses = ManifestBuilder.addresses(of: host)
-                        InstallLog.shared.add("\(host) resolves to \(addresses.isEmpty ? "nothing" : addresses.joined(separator: ", "))")
                         active.record(index, loopback: addresses.contains { $0.hasPrefix("127.") })
                     }
                 }

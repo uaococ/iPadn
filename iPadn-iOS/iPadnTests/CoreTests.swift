@@ -364,11 +364,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(AppPlatform.iOS.searchEntity, "software")
         XCTAssertEqual(AppPlatform.iPadOS.searchEntity, "iPadSoftware")
         XCTAssertEqual(AppPlatform.tvOS.searchEntity, "software,tvSoftware")
-        XCTAssertEqual(AppPlatform.macOS.searchEntity, "macSoftware")
         XCTAssertEqual(AppPlatform.iPadOS.catalogPlatform, AppPlatform.iOS.rawValue)
-        XCTAssertFalse(AppPlatform.macOS.supportsIPA)
-        XCTAssertTrue(AppPlatform.iPadOS.supportsIPA)
-        XCTAssertTrue(AppPlatform.tvOS.supportsIPA)
     }
 
     func testVersionSourcesMergeWithoutDependingOnResponseOrder() {
@@ -448,7 +444,6 @@ final class CoreTests: XCTestCase {
         let id = AppleService.randomGUID()
         XCTAssertEqual(id.count, 12)
         XCTAssertTrue(id.allSatisfy(\.isHexDigit))
-        XCTAssertNotNil(MacPackageOffer.serialNumber(guid: id))
     }
     func testActualIPAFamilyMustMatchRequestedPlatform() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -501,177 +496,6 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try PackageService.finish(staging: tvIPA, id: UUID(), asset: iPadAsset))
     }
 
-    func testAppleMacPKGOfferRejectsMobileAndIncorrectVersions() throws {
-        let metadata: [String: Any] = [
-            "itemId": "6503940939",
-            "softwareVersionExternalIdentifier": "112233",
-            "softwareVersionBundleId": "test.native.mac",
-            "bundleShortVersionString": "1.2.3",
-            "software-platform": "macos",
-            "product-type": "mac-os-app"
-        ]
-        let url = "https://cdn.example.org/authorized-file"
-        func response(_ fields: [String: Any] = [:], sinfs: [[String: Any]] = [],
-                      downloadURL: String? = nil) -> [String: Any] {
-            var values = metadata
-            for (key, value) in fields { values[key] = value }
-            return ["songList": [["metadata": values, "URL": downloadURL ?? url, "sinfs": sinfs]]]
-        }
-        let plain = try MacPackageOffer.validate(response(), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: "112233")
-        XCTAssertFalse(plain.protectedByApple)
-        XCTAssertEqual(plain.displayVersion, "1.2.3")
-        XCTAssertEqual(plain.downloadURL.absoluteString, url)
-        let protected = try MacPackageOffer.validate(
-            response(sinfs: [["dpInfo": Data([1, 2, 3])]]),
-            appID: "6503940939", bundleID: "test.native.mac", versionID: "112233")
-        XCTAssertTrue(protected.protectedByApple)
-        XCTAssertEqual(protected.dpInfo, Data([1, 2, 3]))
-        XCTAssertNil(plain.dpInfo)
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(sinfs: [["sinf": Data([9, 9]), "id": 0]]), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: "112233"))
-        XCTAssertEqual(MacPackageOffer.serialNumber(guid: "AABBCCDDEEFF"), "VMiwqYjM3e7/")
-        XCTAssertNil(MacPackageOffer.serialNumber(guid: "AABBCCDDEE"))
-        XCTAssertNil(MacPackageOffer.serialNumber(guid: "AABBCCDDEEFG"))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(["software-platform": "iphoneos"]), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: "112233"))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(["softwareVersionExternalIdentifier": "998877"]),
-            appID: "6503940939", bundleID: "test.native.mac", versionID: "112233"))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(["softwareVersionBundleId": "other.app"]),
-            appID: "6503940939", bundleID: "test.native.mac", versionID: "112233"))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(downloadURL: "http://example.org/pkg"),
-            appID: "6503940939", bundleID: "test.native.mac", versionID: "112233"))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(sinfs: [["dpInfo": Data([1])], ["dpInfo": Data([2])]]),
-            appID: "6503940939", bundleID: "test.native.mac", versionID: "112233"))
-        // Delisted apps have no product page to read the version from: any
-        // numeric version is accepted, but it must still be macOS.
-        let delisted = try MacPackageOffer.validate(response(), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: nil)
-        XCTAssertEqual(delisted.versionID, "112233")
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(["software-platform": "iphoneos"]), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: nil))
-        XCTAssertThrowsError(try MacPackageOffer.validate(
-            response(["softwareVersionExternalIdentifier": ""]), appID: "6503940939",
-            bundleID: "test.native.mac", versionID: nil))
-    }
-
-    @MainActor
-    func testOfficialMacPKGOnlyEnqueuesUnprotectedAuthorizedOffer() throws {
-        let app = StoreApp(id: "6503940939", name: "Native Mac", version: "1")
-        let url = URL(string: "https://cdn.example.org/authorized-file")!
-        let manager = DownloadManager(previewJobs: [])
-        // Simulator builds never link the StoreAgent bridge, so a protected
-        // package must be refused instead of being saved as a fake PKG.
-        XCTAssertFalse(MacPackageDecryptor.isAvailable)
-        let encrypted = MacPackageOffer(downloadURL: url, versionID: "112233",
-                                        displayVersion: "1.2.3", protectedByApple: true, dpInfo: Data([1]),
-                                        hardwareID: "AABBCCDDEEFF")
-        XCTAssertThrowsError(try manager.enqueueOfficialMacPackage(encrypted, for: app))
-        XCTAssertTrue(manager.jobs.isEmpty)
-        let plain = MacPackageOffer(downloadURL: url, versionID: "112233",
-                                    displayVersion: "1.2.3", protectedByApple: false)
-        try manager.enqueueOfficialMacPackage(plain, for: app)
-        XCTAssertNil(manager.jobs.first?.protectedMacPackage)
-        XCTAssertEqual(manager.jobs.count, 1)
-        XCTAssertEqual(manager.jobs.first?.rawFormat, "pkg")
-        XCTAssertEqual(manager.jobs.first?.platformLabel, "Mac")
-        XCTAssertEqual(manager.jobs.first?.app.version, "1.2.3")
-        XCTAssertEqual(manager.jobs.first?.sourceURL, url)
-    }
-
-    func testMacPKGRejectsTruncatedAndFakeXARHeaders() {
-        var header = Data(repeating: 0, count: 28)
-        header.replaceSubrange(0..<4, with: Data("xar!".utf8))
-        header[5] = 28            // XAR header is 28 bytes
-        header[7] = 1             // XAR version 1
-        header[15] = 8            // 8-byte compressed TOC
-        header[23] = 16           // 16-byte uncompressed TOC
-        XCTAssertTrue(MacPackageStorage.plausibleXARHeader(header, fileSize: 100))
-        XCTAssertFalse(MacPackageStorage.plausibleXARHeader(header, fileSize: 28))
-        var fake = header
-        fake[7] = 99
-        XCTAssertFalse(MacPackageStorage.plausibleXARHeader(fake, fileSize: 100))
-        fake = header
-        fake[15] = 120
-        XCTAssertFalse(MacPackageStorage.plausibleXARHeader(fake, fileSize: 100))
-        fake = header
-        fake[0] = 0
-        XCTAssertFalse(MacPackageStorage.plausibleXARHeader(fake, fileSize: 100))
-        XCTAssertFalse(MacPackageStorage.plausibleXARHeader(Data("xar!".utf8), fileSize: 100))
-    }
-
-    // Minimal XAR as written by xar(1): zlib TOC, SHA-1 TOC checksum at heap
-    // offset 0, then each file stored uncompressed with an archived checksum.
-    static func syntheticXAR(files: [Data], tocChecksum: Data? = nil) -> Data {
-        func hex(_ data: Data) -> String {
-            Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        }
-        var heapFiles = Data()
-        var entries = ""
-        for (index, content) in files.enumerated() {
-            entries += """
-            <file id="\(index + 1)"><name>file\(index)</name><type>file</type><data>\
-            <length>\(content.count)</length><offset>\(20 + heapFiles.count)</offset>\
-            <size>\(content.count)</size><encoding style="application/octet-stream"/>\
-            <archived-checksum style="sha1">\(hex(content))</archived-checksum>\
-            <extracted-checksum style="sha1">\(hex(content))</extracted-checksum></data></file>
-            """
-            heapFiles += content
-        }
-        let xml = Data("""
-        <?xml version="1.0" encoding="UTF-8"?>
-        <xar><toc><creation-time>2026-10-13T00:00:00</creation-time>\
-        <checksum style="sha1"><offset>0</offset><size>20</size></checksum>\(entries)</toc></xar>
-        """.utf8)
-        let deflated = try! (xml as NSData).compressed(using: .zlib) as Data
-        let adler = XARValidator.adler32(xml)
-        var toc = Data([0x78, 0x9c]) + deflated
-        toc += Data([UInt8(adler >> 24), UInt8(adler >> 16 & 0xff), UInt8(adler >> 8 & 0xff), UInt8(adler & 0xff)])
-        func bigEndian<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
-        var archive = Data("xar!".utf8) + bigEndian(UInt16(28)) + bigEndian(UInt16(1))
-        archive += bigEndian(UInt64(toc.count)) + bigEndian(UInt64(xml.count)) + bigEndian(UInt32(1))
-        archive += toc
-        archive += tocChecksum ?? Data(Insecure.SHA1.hash(data: toc))
-        archive += heapFiles
-        return archive
-    }
-
-    func testXARValidatorVerifiesTOCAndEveryFileChecksum() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        func check(_ data: Data) throws -> XARValidator.Report {
-            let url = root.appendingPathComponent(UUID().uuidString + ".pkg")
-            try data.write(to: url)
-            return try XARValidator.validate(url)
-        }
-        let files = [Data("Distribution".utf8), Data(repeating: 0x5a, count: 70_000)]
-        let valid = Self.syntheticXAR(files: files)
-        XCTAssertEqual(try check(valid).files, 2)
-        // Corrupt payload byte (as from a still-encrypted package).
-        var corrupted = valid
-        corrupted[corrupted.count - 10] ^= 0xff
-        XCTAssertThrowsError(try check(corrupted))
-        // Wrong stored TOC checksum.
-        XCTAssertThrowsError(try check(Self.syntheticXAR(files: files, tocChecksum: Data(repeating: 0, count: 20))))
-        // Truncated download.
-        XCTAssertThrowsError(try check(valid.prefix(valid.count - 100)))
-        // Valid header followed by unreadable (encrypted-looking) TOC bytes.
-        var scrambled = valid
-        for index in 28..<60 { scrambled[index] ^= 0xa5 }
-        XCTAssertThrowsError(try check(scrambled))
-        // Archive without any file entries.
-        XCTAssertThrowsError(try check(Self.syntheticXAR(files: [])))
-        XCTAssertEqual(XARValidator.adler32(Data("Wikipedia".utf8)), 0x11E60398)
-    }
-
     func testAppIDLookupKeepsOnlyTheRequestedApp() {
         let rows: [[String: Any]] = [
             ["trackId": 414478124, "kind": "software", "trackName": "WeChat"],
@@ -680,79 +504,6 @@ final class CoreTests: XCTestCase {
         ]
         XCTAssertEqual(StoreService.idLookupMatches(rows, id: "414478124", platform: .iOS).count, 1)
         XCTAssertEqual(StoreService.idLookupMatches(rows, id: "414478124", platform: .iPadOS).count, 1)
-        XCTAssertTrue(StoreService.idLookupMatches(rows, id: "414478124", platform: .macOS).isEmpty)
-        XCTAssertEqual(StoreService.idLookupMatches(
-            [["trackId": 6503940939, "kind": "mac-software"]], id: "6503940939", platform: .macOS).count, 1)
-    }
-
-    func testNativeMacSearchAndAppStoreOfferExtraction() {
-        XCTAssertTrue(StoreService.supportsNativeMac(["kind": "mac-software"]))
-        XCTAssertTrue(StoreService.supportsNativeMac(["supportedDevices": ["Mac14,6"]]))
-        XCTAssertFalse(StoreService.supportsNativeMac(["kind": "software", "supportedDevices": ["iPhone15,2"]]))
-        let html = """
-        <html><script type="application/json" id="serialized-server-data">
-        {"data":[{"purchaseConfiguration":{"appPlatforms":["mac"],"bundleId":"test.mac.app",
-        "buyParams":"salableAdamId=6503940939&appExtVrsId=112233"}},{"purchaseConfiguration":{
-        "appPlatforms":["ios"],"bundleId":"test.mac.app",
-        "buyParams":"salableAdamId=6503940939&appExtVrsId=998877"}}]}</script></html>
-        """
-        XCTAssertEqual(MacStoreOfferService.versionID(
-            fromHTML: html, appID: "6503940939", bundleID: "test.mac.app"), "112233")
-        XCTAssertNil(MacStoreOfferService.versionID(
-            fromHTML: html, appID: "6503940939", bundleID: "wrong.bundle"))
-        XCTAssertNil(MacStoreOfferService.versionID(
-            fromHTML: html, appID: "123", bundleID: "test.mac.app"))
-        let conflicting = html.replacingOccurrences(
-            of: "\"appPlatforms\":[\"ios\"],\"bundleId\":\"test.mac.app\"",
-            with: "\"appPlatforms\":[\"mac\"],\"bundleId\":\"test.mac.app\"")
-        XCTAssertNil(MacStoreOfferService.versionID(
-            fromHTML: conflicting, appID: "6503940939", bundleID: "test.mac.app"))
-        XCTAssertNil(MacStoreOfferService.versionID(
-            fromHTML: "<html>unrelated content</html>", appID: "6503940939", bundleID: ""))
-    }
-
-    func testMacDeveloperInstallerLinksAndRawPackagePreservation() throws {
-        let website = URL(string: "https://developer.example.org/products/")!
-        let html = """
-        <a href="/downloads/Sample.dmg?version=2&amp;platform=mac">DMG</a>
-        <a href="https://cdn.example.org/installer.pkg">PKG</a>
-        <a href="http://example.org/insecure.dmg">Unsafe</a>
-        <a href="javascript:alert('x')">Script</a>
-        <a href="/downloads/Sample.dmg?version=2&amp;platform=mac">Duplicate</a>
-        """
-        let links = MacInstallerService.links(in: html, from: website)
-        XCTAssertEqual(links.count, 2)
-        XCTAssertEqual(links.map(\.format), ["dmg", "pkg"])
-        XCTAssertEqual(links.first?.url.absoluteString,
-                       "https://developer.example.org/downloads/Sample.dmg?version=2&platform=mac")
-        XCTAssertNil(MacInstallerService.safeWebsite("http://developer.example.org"))
-        XCTAssertNil(MacInstallerService.safeWebsite("https://127.0.0.1/secret.pkg"))
-        XCTAssertFalse(MacInstallerService.directPackage(URL(string: "https://example.org/a.ipa")!))
-
-        let app = StoreApp(id: "mac-test", name: "Mac Test", version: "1.0")
-        let id = UUID()
-        let staging = LocalResources.stagingURL(id)
-        defer { try? FileManager.default.removeItem(at: staging) }
-        let package = Self.syntheticXAR(files: [Data("<installer-gui-script/>".utf8)])
-        try package.write(to: staging)
-        let job = DownloadJob(id: id, app: app, rawFormat: "pkg")
-        let (filename, result) = try MacPackageStorage.finish(staging: staging, job: job)
-        let finalURL = try XCTUnwrap(LocalResources.packageURL(filename))
-        defer { try? FileManager.default.removeItem(at: finalURL) }
-        XCTAssertTrue(filename.hasSuffix(".pkg"))
-        XCTAssertEqual(result.name, app.name)
-        XCTAssertEqual(result.size, Int64(package.count))
-        XCTAssertEqual(try Data(contentsOf: finalURL), package)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: staging.path))
-
-        let invalidID = UUID()
-        let invalid = LocalResources.stagingURL(invalidID)
-        defer { try? FileManager.default.removeItem(at: invalid) }
-        try Data("<html>not a dmg</html>".utf8).write(to: invalid)
-        XCTAssertThrowsError(try MacPackageStorage.finish(
-            staging: invalid,
-            job: DownloadJob(id: invalidID, app: app, rawFormat: "dmg")))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: invalid.path))
     }
 
     func testAccountStorefrontRegionsAndCrossRegionSearchMerge() {
@@ -877,18 +628,6 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(DownloadManager.isPermissionError(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)))
     }
 
-    func testRequestFailuresKeepOnlyEndpointNames() {
-        XCTAssertTrue(RequestFailureLog.endpointName("buyProduct"))
-        XCTAssertTrue(RequestFailureLog.endpointName("volumeStoreDownloadProduct"))
-        XCTAssertFalse(RequestFailureLog.endpointName("mzps2486598912345.signed.dpkg.ipa"))
-        XCTAssertFalse(RequestFailureLog.endpointName("1234567"))
-        XCTAssertFalse(RequestFailureLog.endpointName(""))
-        let saved = AppText.locale
-        defer { AppText.locale = saved }
-        AppText.locale = Locale(identifier: "zh-Hans")
-        XCTAssertTrue(HTTPStatusError(code: 401).localizedDescription.contains("重新登录"))
-    }
-
     func testBackupRoundTripsAndMergesFollowedApps() throws {
         var settings = ToolSettings()
         settings.baseCurrency = "USD"
@@ -1008,15 +747,6 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ChartService.parse(Data(#"{"feed":{}}"#.utf8)).isEmpty)
         XCTAssertEqual(ChartService.feed(.iPadOS), "topgrossingipadapplications")
         XCTAssertNil(ChartService.feed(.tvOS))
-    }
-
-    func testMacListingOfUniversalAppHidesIPhoneVersion() {
-        let universal: [String: Any] = ["trackId": 6747369377, "trackName": "EplayerX", "kind": "software", "version": "1.9.5", "fileSizeBytes": "130503680"]
-        let macOnly: [String: Any] = ["trackId": 497799835, "trackName": "Xcode", "kind": "mac-software", "version": "27.2", "fileSizeBytes": "3000000000"]
-        XCTAssertEqual(StoreService.mapMacLookup(universal).version, "")
-        XCTAssertEqual(StoreService.mapMacLookup(universal).size, 0)
-        XCTAssertEqual(StoreService.mapMacLookup(macOnly).version, "27.2")
-        XCTAssertEqual(StoreService.mapLookup(universal).version, "1.9.5")
     }
 
     func testOlderVersionIsRecognisedFromTheVersionList() throws {
@@ -1480,26 +1210,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(result[0].id, "414478124")
         XCTAssertEqual(result[0].name, "微信")
         XCTAssertEqual(result[0].purchaseDate, Date(timeIntervalSince1970: 1_700_000_000))
-    }
-
-    func testMacPackageQueueCancelsWaitingJobAndReportsNoCurrentJob() async {
-        let job = UUID()
-        let source = URL(fileURLWithPath: "/nonexistent.pkg"), output = URL(fileURLWithPath: "/nonexistent.out")
-        // Cancelled before its turn: never processed, reported as a cancellation.
-        MacPackageDecryptor.cancel(job: job)
-        do {
-            try await MacPackageDecryptor.process(job: job, hardwareID: "AABBCCDDEEFF", dpInfo: Data([1]), from: source, to: output)
-            XCTFail("A cancelled job must not be processed")
-        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
-        XCTAssertNil(MacPackageDecryptor.currentJob)
-        // The cancellation is consumed: the next run of the same job proceeds
-        // (and fails here only because the simulator has no bridge).
-        for _ in 0..<20 {
-            do {
-                try await MacPackageDecryptor.process(job: job, hardwareID: "AABBCCDDEEFF", dpInfo: Data([1]), from: source, to: output)
-            } catch { XCTAssertFalse(error is CancellationError) }
-            XCTAssertNil(MacPackageDecryptor.currentJob)
-        }
     }
 
     func testDMAPFirstIntegerStopsAtFirstMatchOnSlices() throws {
@@ -2040,7 +1750,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(job(id: "123", platform: "ios").updatePlatform, .iOS)
         XCTAssertEqual(job(id: "123", platform: "appletvos").updatePlatform, .tvOS)
         XCTAssertEqual(job(id: "123", platform: "ipad").updateKey, "ipad|123")
-        XCTAssertEqual(job(id: "123", platform: nil, raw: "pkg", source: "https://osxapps.itunes.apple.com/a.pkg").updatePlatform, .macOS)
+        XCTAssertNil(job(id: "123", platform: nil, raw: "pkg", source: "https://osxapps.itunes.apple.com/a.pkg").updatePlatform)
         XCTAssertNil(job(id: "123", platform: nil, raw: "dmg", source: "https://developer.example.com/a.dmg").updatePlatform)
         XCTAssertNil(job(id: "com.example.app", platform: "ios").updatePlatform)
         // The store's version wins over the package's own numbering.
@@ -2102,10 +1812,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(phone.developer, "Example Studio")
         XCTAssertEqual(StoreService.listingExtras(row, platform: .iPadOS).screenshots.first?.url.lastPathComponent, "1104x1104bb.png")
         XCTAssertTrue(StoreService.listingExtras(row, platform: .tvOS).screenshots.isEmpty)
-        // A shared iPhone App ID has no Mac screenshots; iPhone ones are not shown instead.
-        XCTAssertTrue(StoreService.listingExtras(row, platform: .macOS).screenshots.isEmpty)
-        var mac = row; mac["kind"] = "mac-software"
-        XCTAssertEqual(StoreService.listingExtras(mac, platform: .macOS).screenshots.count, 1)
         var phoneOnly = row; phoneOnly["ipadScreenshotUrls"] = []
         XCTAssertTrue(StoreService.listingExtras(phoneOnly, platform: .iPadOS).screenshots.isEmpty)
         XCTAssertEqual(StoreService.screenshot("https://example.com/shot.jpg")?.url.lastPathComponent, "shot.jpg")
@@ -2836,7 +2542,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(store.matchingDownloadJob(for: searchListing, platform: .iOS)?.id, runningLatest.id)
         XCTAssertEqual(store.matchingDownloadJob(for: searchListing, platform: .iOS, versionID: "849000001")?.id, older.id)
         XCTAssertNil(store.matchingDownloadJob(for: searchListing, platform: .iOS, versionID: "853114367"))
-        XCTAssertNil(store.matchingDownloadJob(for: searchListing, platform: .macOS))
         XCTAssertEqual(
             ToolStore.DownloadTargetKey(appID: "385907472", platform: .iOS, versionID: " "),
             ToolStore.DownloadTargetKey(appID: "385907472", platform: .iOS, versionID: nil)
@@ -2952,11 +2657,7 @@ final class CoreTests: XCTestCase {
         let mapped = DecryptFailureMapper.map(error: error, logLines: logLines)
         XCTAssertEqual(mapped.kind, .fairplayDenied)
         XCTAssertEqual(mapped.errno, EACCES)
-        let sanitizedReason = DiagnosticRedactor.sanitize(mapped.reason)
-        let sanitizedAdvice = DiagnosticRedactor.sanitize(mapped.advice)
-        XCTAssertFalse(sanitizedReason.contains(DiagnosticRedactor.replacement))
-        XCTAssertFalse(sanitizedAdvice.contains(DiagnosticRedactor.replacement))
-        XCTAssertTrue(sanitizedAdvice.contains("App Store"))
+        XCTAssertTrue(mapped.advice.contains("App Store"))
     }
 
     func testDeduplicationForRegionsSourcesScreenshotsExtensionsAndLiveDelistedFlag() throws {
@@ -3280,16 +2981,6 @@ final class CoreTests: XCTestCase {
             "action": ["kind": "Goto", "url": "https://evil-buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/com.apple.jingle.app.finance.DirectAction/termsPage"]
         ]))
 
-        // RequestFailureLog records HTTP 200 Apple failures cleanly without DiagnosticRedactor collision.
-        let buyURL = URL(string: "https://buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/buyProduct")!
-        RequestFailureLog.recordAppleFailure(buyURL, response: mismatch, stage: "buy")
-        let lastLine = RequestFailureLog.text.components(separatedBy: .newlines).last ?? ""
-        let sanitized = DiagnosticRedactor.sanitize(lastLine)
-        XCTAssertTrue(sanitized.contains("stage=buy"))
-        XCTAssertTrue(sanitized.contains("endpoint=buyProduct"))
-        XCTAssertTrue(sanitized.contains("code=-128"))
-        XCTAssertTrue(sanitized.contains("dialog=MZCommerce.CountryMismatch"))
-        XCTAssertFalse(sanitized.contains("[REDACTED]"))
     }
 
     func testAppleDelinquentBillingCode2021AndNativeInstallCode46() {

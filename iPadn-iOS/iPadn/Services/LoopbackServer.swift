@@ -38,14 +38,7 @@ final class InstallLog: @unchecked Sendable {
         return ProcessInfo.processInfo.environment["LC_HOME_PATH"] != nil
     }()
     private let lock = NSLock()
-    private var lines: [String] = []
     private(set) var manifestServed = 0
-    func add(_ line: String) {
-        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withTime, .withColonSeparatorInTime])
-        lock.lock(); lines.append(stamp + " " + line)
-        if lines.count > 80 { lines.removeFirst(lines.count - 80) }
-        lock.unlock()
-    }
     func servedManifest() { lock.lock(); manifestServed += 1; progress.readManifest = true; lock.unlock() }
     var manifestCount: Int { lock.lock(); defer { lock.unlock() }; return manifestServed }
     /// How far the system has got with the current installation, as seen by
@@ -67,7 +60,6 @@ final class InstallLog: @unchecked Sendable {
         lock.lock(); progress.total = size; progress.sent = start == 0 ? 0 : max(progress.sent, start); lock.unlock()
     }
     func packageSent(_ count: Int) { lock.lock(); progress.sent += UInt64(count); lock.unlock() }
-    var text: String { lock.lock(); defer { lock.unlock() }; return lines.joined(separator: "\n") }
 }
 
 final class LoopbackServer: @unchecked Sendable {
@@ -122,7 +114,6 @@ final class LoopbackServer: @unchecked Sendable {
                 }
                 if let url = self.baseURL, let port = url.port.flatMap({ UInt16(exactly: $0) }) {
                     if await Self.isListening(port: port) { return }
-                    InstallLog.shared.add((self.identity == nil ? "http" : "https") + " server unreachable, restarting")
                     await self.reset()
                     do { try await self.startListener() }
                     catch {
@@ -230,13 +221,11 @@ final class LoopbackServer: @unchecked Sendable {
                             self.lock.unlock()
                             self.finishStart(.success(()))
                         case .failed(let error):
-                            InstallLog.shared.add((self.identity == nil ? "http" : "https") + " server stopped: \(error)")
                             self.lock.lock(); self.readyURL = nil; self.lock.unlock()
                             self.listener = nil
                             self.finishStart(.failure(error))
                             listener.cancel()
                         case .cancelled:
-                            InstallLog.shared.add((self.identity == nil ? "http" : "https") + " server closed")
                             self.lock.lock(); self.readyURL = nil; self.lock.unlock()
                             self.listener = nil
                             self.finishStart(.failure(ToolError.message(AppText.text("安装已中断，请重试"))))
@@ -255,13 +244,11 @@ final class LoopbackServer: @unchecked Sendable {
                         let id = ObjectIdentifier(connection)
                         let secure = self.identity != nil
                         let kind = secure ? "https" : "http"
-                        if secure { InstallLog.shared.add("https connection accepted") }
                         connection.stateUpdateHandler = { [weak self] state in
                             switch state {
-                            case .ready: if secure { InstallLog.shared.add("https connection ready (TLS done)") }
-                            case .waiting(let error): InstallLog.shared.add(kind + " connection waiting: \(error)")
+                            case .ready: break
+                            case .waiting: break
                             case .failed(let error):
-                                InstallLog.shared.add(kind + " connection failed: \(error)")
                                 self?.lastActivity.removeValue(forKey: id)
                             case .cancelled: self?.lastActivity.removeValue(forKey: id)
                             default: break
@@ -315,7 +302,6 @@ final class LoopbackServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, ended, error in
             guard let self else { connection.cancel(); return }
             if let error {
-                InstallLog.shared.add((self.identity == nil ? "http" : "https") + " receive error: \(error)")
                 connection.cancel(); return
             }
             self.touch(connection)
@@ -357,7 +343,7 @@ final class LoopbackServer: @unchecked Sendable {
                 sendFile(connection, url: file, range: headers["range"], head: method == "HEAD", package: true); return
             }
         }
-        guard components.path.hasPrefix("/\(token)/") else { InstallLog.shared.add("\(method) unknown path: 404"); reply(connection, status: 404); return }
+        guard components.path.hasPrefix("/\(token)/") else { reply(connection, status: 404); return }
         let path = String(components.path.dropFirst(token.count + 2))
         if method == "OPTIONS" { reply(connection, status: 204); return }
         if path == "proxy" {
@@ -400,8 +386,7 @@ final class LoopbackServer: @unchecked Sendable {
         let parts = path.split(separator: "/").map(String.init)
         if parts.count == 2, parts[0] == "data" {
             lock.lock(); let resource = registeredData[parts[1]]; lock.unlock()
-            guard let resource else { InstallLog.shared.add("\(method) data: 404"); reply(connection, status: 404); return }
-            InstallLog.shared.add("\(method) data (\(resource.1)): 200")
+            guard let resource else { reply(connection, status: 404); return }
             if resource.1 == "application/xml" { InstallLog.shared.servedManifest() }
             let header = responseHeader(status: 200, length: UInt64(resource.0.count), contentType: resource.1, extra: [:])
             var response = header
@@ -413,8 +398,7 @@ final class LoopbackServer: @unchecked Sendable {
             sendFile(connection, url: root.appendingPathComponent(parts[1]), range: headers["range"], head: method == "HEAD")
         } else if parts.count == 3, parts[0] == "files" {
             lock.lock(); let file = registeredFiles[parts[1]]; lock.unlock()
-            guard let file = file, file.lastPathComponent == parts[2] else { InstallLog.shared.add("\(method) package: 404"); reply(connection, status: 404); return }
-            InstallLog.shared.add("\(method) package" + (headers["range"] == nil ? "" : " (range)"))
+            guard let file = file, file.lastPathComponent == parts[2] else { reply(connection, status: 404); return }
             sendFile(connection, url: file, range: headers["range"], head: method == "HEAD", package: true)
         } else { reply(connection, status: 404) }
     }

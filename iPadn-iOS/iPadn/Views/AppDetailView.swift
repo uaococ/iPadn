@@ -38,7 +38,6 @@ struct AppDetailView: View {
     /// The rows on screen belong to the previous region, platform or source
     /// and are replaced as soon as the new list arrives.
     @State private var versionsStale = false
-    @State private var showsMacSpinner = false
     /// The latest version-list load; an earlier, cancelled one must not end
     /// its loading state.
     @State private var versionsLoadID = UUID()
@@ -57,11 +56,6 @@ struct AppDetailView: View {
     private var versionsKey: String {
         "\(usesApple)-\(reloadID)-\(store.settings.store.country)-\(store.settings.store.platform.rawValue)-\(apple.activeID ?? "")"
     }
-    @State private var macWebsite: URL?
-    @State private var macInstallers: [MacInstallerService.Installer] = []
-    @State private var macLoading = false
-    @State private var enteringMacDownloadURL = false
-    @State private var macDownloadURL = ""
     @StateObject private var headerObserver = DetailHeaderScrollObserver()
     @State private var extras: StoreService.ListingExtras?
     /// Until the store listing arrives, the preview keeps its place with
@@ -267,9 +261,6 @@ struct AppDetailView: View {
                 }
                 .padding(.bottom, 24)
                 versionSection
-                if store.settings.store.platform == .macOS {
-                    macSection.padding(.bottom, 24)
-                }
                 if !app.description.isEmpty {
                     let displayed = translatedDescription ?? app.description
                     let truncated = fullDescriptionHeight - collapsedDescriptionHeight > 2
@@ -347,10 +338,8 @@ struct AppDetailView: View {
                         }
                     }
                     if let developer = extras?.developer, !developer.isEmpty { LabeledContent("开发者", value: developer) }
-                    if store.settings.store.platform != .macOS {
-                        if let storeURL {
-                            Link(destination: storeURL) { Label("在 App Store 中查看", systemImage: "arrow.up.forward.square") }
-                        }
+                    if let storeURL {
+                        Link(destination: storeURL) { Label("在 App Store 中查看", systemImage: "arrow.up.forward.square") }
                     }
                 } header: { sectionTitle("信息") }
                 .padding(.bottom, developerApps.isEmpty ? 0 : 24)
@@ -388,23 +377,6 @@ struct AppDetailView: View {
                 }
                 .accessibilityLabel(store.isFavorite(app) ? AppText.text("取消关注") : AppText.text("关注应用"))
             }
-        }
-        .alert("下载 Mac 安装包", isPresented: $enteringMacDownloadURL) {
-            TextField("https://example.com/App.dmg", text: $macDownloadURL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("加入下载") {
-                let value = macDownloadURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let url = URL(string: value), MacInstallerService.directPackage(url) else {
-                    store.errorMessage = AppText.text("请输入有效的 HTTPS 下载链接，文件需要是 DMG、PKG 或 ZIP。")
-                    return
-                }
-                enqueueMacInstaller(MacInstallerService.Installer(url: url))
-                macDownloadURL = ""
-            }
-            Button("取消", role: .cancel) { }
-        } message: {
-            Text("输入 DMG、PKG 或 ZIP 安装包的下载链接。")
         }
         .navigationDestination(isPresented: $showLogin) {
             LoginView(initialAccountID: reauthenticationID, onSignedIn: {
@@ -464,9 +436,6 @@ struct AppDetailView: View {
             if loaded { loadedVersionsKey = versionsKey; loadedReloadID = reloadID }
             else if versionsStale, !Task.isCancelled { versions = [] }
             if !Task.isCancelled { versionsStale = false }
-        }
-        .task(id: "\(app.id)-\(store.settings.store.platform.rawValue)-\(store.settings.store.country)") {
-            await loadMacInstallers()
         }
         .task(id: "notes-\(app.id)-\(store.settings.store.country)-\(reloadID)") {
             guard !LocalResources.isPreview, !app.isDelisted else { return }
@@ -548,7 +517,7 @@ struct AppDetailView: View {
                         .accessibilityLabel("分享商店链接")
                     }
                 }
-                if let account = apple.active, store.settings.store.platform.supportsIPA || store.settings.store.platform == .macOS {
+                if let account = apple.active {
                     Text("使用 \(account.id)").font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                 }
             }
@@ -565,14 +534,14 @@ struct AppDetailView: View {
                 app: app,
                 versionID: app.externalVersionID,
                 marketingVersion: app.version,
-                idleTitle: store.settings.store.platform.supportsIPA ? (owned ? "下载" : "获取") : "获取 PKG",
-                showsInstalledState: store.settings.store.platform.supportsIPA,
+                idleTitle: owned ? "下载" : "获取",
+                showsInstalledState: true,
                 filled: true,
                 alignment: .center,
                 minSlotHeight: 30,
                 onEnqueued: reloadIfLicenseWasMissing
             )
-            .accessibilityIdentifier(store.settings.store.platform.supportsIPA ? "detail.get" : "mac.official-pkg")
+            .accessibilityIdentifier("detail.get")
         }
     }
 
@@ -692,7 +661,6 @@ struct AppDetailView: View {
                     isVisualPreview: isVisualPreview,
                     translatedNote: translatedNotes[version.id],
                     showHistoryIcons: showIcons,
-                    supportsIPA: platform.supportsIPA,
                     readsMetadata: allowMetadata,
                     versionsKey: versionsKey,
                     versionsStale: versionsStale,
@@ -928,203 +896,6 @@ struct AppDetailView: View {
         }
     }
 
-    @ViewBuilder private var macSection: some View {
-        CardSection {
-            Text(MacPackageDecryptor.isAvailable
-                 ? "下载完成后可导出到 Mac 安装。"
-                 : "仅支持下载未加密的 Mac 安装包。")
-                .font(.footnote).foregroundStyle(.secondary)
-            ForEach(macInstallers) { installer in
-                HStack(spacing: 12) {
-                    Image(systemName: "shippingbox").foregroundStyle(.secondary).frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(installer.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                        Text("来自开发者网站 · \(installer.format.uppercased())").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    RowCapsule(title: "下载") { enqueueMacInstaller(installer) }
-                        .accessibilityIdentifier("mac.download." + installer.format)
-                }
-            }
-            Button("通过链接下载", systemImage: "link") { enteringMacDownloadURL = true }
-                .accessibilityIdentifier("mac.manual-download")
-            if let website = macWebsite {
-                Link(destination: website) { Label("开发者网站", systemImage: "safari") }
-            }
-        } header: {
-            // Looking for the developer's installers shows here rather than
-            // as a row that comes and goes.
-            HStack(alignment: .firstTextBaseline) {
-                sectionTitle("Mac 安装包")
-                Spacer()
-                if showsMacSpinner { ProgressView().controlSize(.small).transition(.opacity) }
-            }
-            .revealAfterDelay(macLoading, into: $showsMacSpinner)
-        }
-    }
-
-    private func copy(_ text: String) { UIPasteboard.general.string = text; store.infoMessage = AppText.text("已复制到剪贴板"); UX.feedback() }
-    /// Returns whether the list was loaded. The previous list stays visible
-    /// until the new one arrives.
-    @discardableResult
-    private func fetchVersions(force: Bool) async -> Bool {
-        // An earlier error stays until this attempt settles, instead of
-        // disappearing and coming back.
-        let loadID = UUID(); versionsLoadID = loadID
-        versionsLoading = true
-        defer { if versionsLoadID == loadID { versionsLoading = false } }
-        do {
-            var result: [AppVersion]
-            do {
-                let hadLicenseRetry = retryOfficialAfterLicense
-                retryOfficialAfterLicense = false
-                do {
-                    result = try await store.loadVersions(for: app, force: force || hadLicenseRetry, official: usesApple)
-                } catch is AppleLicenseError where hadLicenseRetry && usesApple {
-                    // Entitlement propagation can briefly lag behind free-app acquisition; retry once.
-                    try await Task.sleep(nanoseconds: 1_200_000_000)
-                    try Task.checkCancellation()
-                    result = try await store.loadVersions(for: app, force: true, official: usesApple)
-                }
-                versionNote = nil
-            } catch let licenseError as AppleLicenseError {
-                // Not got by this account yet: show public versions if available,
-                // otherwise surface the real license error instead of a misleading
-                // third-party "turn on Apple version list" message.
-                if let publicVersions = try? await store.loadVersions(for: app, force: force, official: false),
-                   !publicVersions.isEmpty {
-                    result = publicVersions
-                    versionNote = AppText.text("此账号还没有获取这个应用，下面是公开的版本资料。获取后可查看完整列表。")
-                } else {
-                    throw licenseError
-                }
-            } catch {
-                if usesApple, let publicVersions = try? await store.loadVersions(for: app, force: force, official: false), !publicVersions.isEmpty {
-                    result = publicVersions
-                    versionNote = AppText.text("Apple 版本服务暂时未返回，已为你显示公开版本列表。可稍后点击刷新重试。")
-                } else {
-                    throw error
-                }
-            }
-            try Task.checkCancellation()
-            var sanitizedResult = result
-            if versionsStale { showAllVersions = false }
-            if force { metadataStopped = false; metadataFailures = 0 }
-            let cached = await store.cachedVersionMetadata(app: app, versionIDs: sanitizedResult.map(\.id))
-            try Task.checkCancellation()
-            let platform = store.settings.store.platform
-            if iconURL == nil {
-                let iconReadyIDs = sanitizedResult.map(\.id).filter { cached[$0]?.iconAvailable == true }
-                if !iconReadyIDs.isEmpty {
-                    store.promoteCachedVersionIconIfNeeded(appID: app.id, platform: platform, versionIDs: iconReadyIDs)
-                }
-            }
-            let currentApp = self.app
-            for index in sanitizedResult.indices {
-                let rowID = sanitizedResult[index].id
-                let rawVersion = sanitizedResult[index].version
-                if VersionService.versionPreference(rawVersion, rejectingID: rowID) < 2,
-                   VersionService.isLikelyStaleLatestFallback(
-                       rawVersion, versionID: rowID, appVersion: currentApp.version,
-                       versions: sanitizedResult, cachedMetadata: cached, rowIndex: index
-                   ) {
-                    sanitizedResult[index].version = AppVersion.unknown
-                    Task {
-                        await store.reconcileVersionNumber(
-                            platform: platform, appID: currentApp.id, versionID: rowID,
-                            version: AppVersion.unknown, replaceStaleDotless: true
-                        )
-                    }
-                }
-            }
-            versions = sanitizedResult; versionError = nil
-            metadataBox.replaceAll([:])
-            metadataBox.versionsSnapshot = sanitizedResult
-            metadataBox.releaseNotesSnapshot = releaseNotes
-            let rowVersions = Dictionary(sanitizedResult.map { ($0.id, $0.version) }, uniquingKeysWith: { first, _ in first })
-            let rowIndices = Dictionary(sanitizedResult.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for (id, entry) in cached {
-                let rowIndex = rowIndices[id]
-                if Self.isLegacyStaleFallback(entry.version, versionID: id, schema: entry.metadataSchema,
-                                              released: entry.released, appVersion: currentApp.version,
-                                              in: sanitizedResult, cachedMetadata: cached,
-                                              rowIndex: rowIndex) {
-                    continue
-                }
-                reconcileVersionDisplay(entry, for: id)
-                if let rowVersion = rowVersions[id],
-                   VersionService.versionPreference(rowVersion, rejectingID: id) >
-                   VersionService.versionPreference(entry.version, rejectingID: id) {
-                    Task { await store.reconcileVersionNumber(platform: platform, appID: currentApp.id, versionID: id, version: rowVersion) }
-                }
-            }
-            reconcileWithReleaseNotes()
-            metadataBox.versionsSnapshot = versions
-            return true
-        } catch is CancellationError { }
-        catch AppleAuthError.reauthenticationRequired {
-            if !Task.isCancelled {
-                reauthenticationID = apple.activeID
-                retryVersionsAfterVerification = false
-                showLogin = true
-            }
-        }
-        catch AppleLoginError.verificationRequired {
-            if !Task.isCancelled {
-                retryVersionsAfterVerification = true
-                showVerification = true
-            }
-        }
-        catch {
-            if !Task.isCancelled {
-                let message = error.localizedDescription
-                if error is VersionListUnavailableError || error is AppleLicenseError {
-                    versionError = message
-                } else if let tool = error as? ToolError, case .message(let text) = tool {
-                    versionError = text
-                } else {
-                    versionError = AppErrorMessage.forSearch(error)
-                }
-            }
-        }
-        return false
-    }
-    /// A download claims a free app's license, so a list that failed for
-    /// lack of one can load now.
-    private func reloadIfLicenseWasMissing() {
-        if versionNote != nil || versionError == AppleLicenseError.notOwned.errorDescription {
-            store.invalidateOfficialVersionCache(for: app.id)
-            retryOfficialAfterLicense = true
-            reloadID += 1
-        }
-    }
-
-    private func enqueueMacInstaller(_ installer: MacInstallerService.Installer) {
-        do {
-            try store.downloads.enqueueMacInstaller(installer.url, for: app)
-            store.selectTab(.downloads)
-        } catch { store.errorMessage = error.localizedDescription }
-    }
-
-    private func loadMacInstallers() async {
-        guard store.settings.store.platform == .macOS else { return }
-        macLoading = true
-        macInstallers = []
-        defer { macLoading = false }
-        var website = app.developerURL
-        if website == nil, app.id.allSatisfy({ $0.isNumber }) {
-            let query = SearchQuery.appID(app.id, versionID: nil)
-            if let matches = try? await StoreService.search(query, store: store.settings.store, limit: 1) {
-                website = matches.first(where: { $0.id == app.id })?.developerURL
-            }
-        }
-        guard !Task.isCancelled else { return }
-        macWebsite = website
-        if let website, let installers = try? await MacInstallerService.find(on: website),
-           !Task.isCancelled {
-            macInstallers = installers
-        }
-    }
 }
 
 /// Where a version row will be while the list loads.
@@ -1368,7 +1139,6 @@ private struct VersionRowView: View {
     let isVisualPreview: Bool
     let translatedNote: String?
     let showHistoryIcons: Bool
-    let supportsIPA: Bool
     let readsMetadata: Bool
     let versionsKey: String
     let versionsStale: Bool
@@ -1397,7 +1167,7 @@ private struct VersionRowView: View {
         let readingSize = size == nil && isLoading
 
         HStack(alignment: .top, spacing: 12) {
-            if supportsIPA && showHistoryIcons {
+            if showHistoryIcons {
                 VersionHistoryIcon(
                     versionID: version.id,
                     cacheKey: cacheKey,
@@ -1484,12 +1254,10 @@ private struct VersionRowView: View {
             Text(LocalizedStringKey("\(date)"))
                 .accessibilityIdentifier("detail.version.date." + version.id)
         }
-        if supportsIPA {
-            Text(verbatim: size ?? (readingSize ? "000 MB" : "—"))
-                .redacted(reason: readingSize ? .placeholder : [])
-                .accessibilityLabel(Text("安装包大小") + Text(verbatim: " " + (size ?? "—")))
-                .accessibilityIdentifier("detail.version.size." + version.id)
-        }
+        Text(verbatim: size ?? (readingSize ? "000 MB" : "—"))
+            .redacted(reason: readingSize ? .placeholder : [])
+            .accessibilityLabel(Text("安装包大小") + Text(verbatim: " " + (size ?? "—")))
+            .accessibilityIdentifier("detail.version.size." + version.id)
     }
 
     @ViewBuilder
@@ -1506,19 +1274,16 @@ private struct VersionRowView: View {
     private static func needsMetadataLoad(
         version: AppVersion,
         info: VersionMetadata?,
-        supportsIPA: Bool,
         showIcons: Bool,
         cacheKey: String,
         isVisualPreview: Bool
     ) -> Bool {
         guard let info else { return true }
-        if supportsIPA {
-            if info.packageSize == nil { return true }
-            if showIcons {
-                if info.iconAvailable == nil || info.hasUnverifiedMissingIcon { return true }
-                if info.iconAvailable == true, !isVisualPreview, VersionIconCache.cached(cacheKey) == nil {
-                    return true
-                }
+        if info.packageSize == nil { return true }
+        if showIcons {
+            if info.iconAvailable == nil || info.hasUnverifiedMissingIcon { return true }
+            if info.iconAvailable == true, !isVisualPreview, VersionIconCache.cached(cacheKey) == nil {
+                return true
             }
         }
         let pref = VersionService.versionPreference(info.version, rejectingID: version.id)
@@ -1563,7 +1328,7 @@ private struct VersionRowView: View {
         guard readsMetadata, !versionsStale else { return }
         let currentInfo = liveMetadata ?? metadataBox.metadata[version.id] ?? initialMetadata
         guard Self.needsMetadataLoad(
-            version: version, info: currentInfo, supportsIPA: supportsIPA,
+            version: version, info: currentInfo,
             showIcons: showHistoryIcons, cacheKey: cacheKey, isVisualPreview: isVisualPreview
         ) else {
             if liveMetadata == nil, let currentInfo { liveMetadata = currentInfo }
@@ -1587,7 +1352,7 @@ private struct VersionRowView: View {
         let latestInfo = liveMetadata ?? metadataBox.metadata[version.id] ?? initialMetadata
         guard !Task.isCancelled,
               Self.needsMetadataLoad(
-                  version: version, info: latestInfo, supportsIPA: supportsIPA,
+                  version: version, info: latestInfo,
                   showIcons: showHistoryIcons, cacheKey: cacheKey, isVisualPreview: isVisualPreview
               ) else { return }
         isLoading = true

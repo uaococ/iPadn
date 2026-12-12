@@ -54,14 +54,13 @@ enum AppErrorMessage {
 }
  
 enum AppPlatform: String, Codable, CaseIterable, Identifiable {
-    case iOS = "itunes", iPadOS = "ipad", tvOS = "atv9", macOS = "mac"
+    case iOS = "itunes", iPadOS = "ipad", tvOS = "atv9"
     var id: String { rawValue }
     var title: String {
         switch self {
         case .iOS: return "iOS"
         case .iPadOS: return "iPad"
         case .tvOS: return "tvOS"
-        case .macOS: return "Mac"
         }
     }
     var symbol: String {
@@ -69,20 +68,21 @@ enum AppPlatform: String, Codable, CaseIterable, Identifiable {
         case .iOS: return "iphone"
         case .iPadOS: return "ipad"
         case .tvOS: return "appletv"
-        case .macOS: return "macbook"
         }
     }
-    var supportsIPA: Bool { self != .macOS }
     var usesIOSStore: Bool { self == .iOS || self == .iPadOS }
     var searchEntity: String {
         switch self {
         case .iOS: return "software"
         case .iPadOS: return "iPadSoftware"
         case .tvOS: return "software,tvSoftware"
-        case .macOS: return "macSoftware"
         }
     }
     var catalogPlatform: String { self == .iPadOS ? AppPlatform.iOS.rawValue : rawValue }
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AppPlatform(rawValue: raw) ?? .iOS
+    }
 }
 
 struct StoreContext: Codable, Equatable {
@@ -336,11 +336,8 @@ struct DownloadJob: Codable, Identifiable {
     var packageIconScanned: Bool?
     // The cached icon of a tvOS job is the Apple TV catalog artwork.
     var appleTVArtwork: Bool?
-    // Non-IPA downloads are saved as raw Mac files, never processed as an IPA.
+    // Legacy non-IPA downloads, kept for old records; never processed as an IPA.
     var rawFormat: String?
-    // Mac App Store package that must be processed by StoreAgent on device;
-    // its dpInfo lives in MacPackageSecrets until processing succeeds.
-    var protectedMacPackage: Bool?
     var localFilename: String?
     var error: String?
     /// The download failed because its staging file could not be created:
@@ -436,9 +433,7 @@ struct DownloadJob: Codable, Identifiable {
     /// developer-site installers and files without an App ID.
     var updatePlatform: AppPlatform? {
         guard UInt64(app.id).map({ $0 > 0 }) == true else { return nil }
-        if rawFormat != nil {
-            return rawFormat == "pkg" && sourceURL?.host?.hasSuffix(".apple.com") == true ? .macOS : nil
-        }
+        if rawFormat != nil { return nil }
         switch platformLabel {
         case "tvOS": return .tvOS
         case "iPad": return .iPadOS
@@ -473,7 +468,7 @@ struct DownloadJob: Codable, Identifiable {
         }
     }
     /// True when the downloaded package can be installed on this iOS/iPadOS device.
-    /// Excludes macOS packages and Apple TV (tvOS) IPAs.
+    /// Excludes legacy raw packages and Apple TV (tvOS) IPAs.
     var canInstallOnCurrentDevice: Bool {
         rawFormat == nil && platformLabel != "tvOS"
     }

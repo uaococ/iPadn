@@ -63,7 +63,6 @@ enum AutoInstall {
                 }
                 InstallLog.shared.beginInstallation()
                 let accepted = await UIApplication.shared.open(url)
-                InstallLog.shared.add("auto install link handed to the system: " + (accepted ? "accepted" : "refused"))
                 guard accepted else {
                     store.installation.stopHosting()
                     store.errorMessage = AppText.text("无法开始安装，请检查安装方式。")

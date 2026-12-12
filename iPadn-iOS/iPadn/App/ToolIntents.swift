@@ -60,7 +60,7 @@ private func storeApp(_ input: String) async throws -> (app: StoreApp, versionID
     }
     let store = AppContainer.shared
     let country = store.settings.store.country
-    guard let app = try await StoreService.lookup(ids: [id], country: country).apps[id] else {
+    guard let app = try await StoreService.lookup(ids: [id], country: country)[id] else {
         throw ToolError.message(AppText.text("在 \(StoreRegions.name(country.uppercased())) 商店找不到这个应用"))
     }
     return (app, versionID)

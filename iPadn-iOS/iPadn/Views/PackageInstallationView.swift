@@ -323,8 +323,6 @@ struct PackageInstallationView: View {
                 InstallLog.shared.beginInstallation()
                 openURL(target) { accepted in
                     guard attempt == current else { return }
-                    InstallLog.shared.add((viaBrowser ? "install page handed to Safari: " : "install link handed to the system: ")
-                                          + (accepted ? "accepted" : "refused"))
                     if accepted {
                         started = true
                         // Until the prompt (or Safari) takes over the screen.
