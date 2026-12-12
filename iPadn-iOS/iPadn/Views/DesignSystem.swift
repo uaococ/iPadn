@@ -352,6 +352,7 @@ struct PillButtonPressStyle: ButtonStyle {
 struct AppStoreActionButton: View {
     let phase: AppStoreActionPhase
     var alignment: Alignment = .center
+    var minSlotHeight: CGFloat = 36
     var insideNavigationLink = false
     var showsStopSquare = true
     var ringSymbol = "pause.fill"
@@ -491,7 +492,7 @@ struct AppStoreActionButton: View {
                     if size.height > 0, abs(nextHeight - pillHeight) > 0.5 { pillHeight = nextHeight }
                 }
         }
-        .frame(minWidth: slotMinWidth, minHeight: 36, alignment: alignment)
+        .frame(minWidth: slotMinWidth, minHeight: minSlotHeight, alignment: alignment)
         .animation(morphAnimation, value: slotMinWidth)
         .contentShape(Rectangle())
         .onAppear { syncCachedCapsule(phase) }
@@ -1293,6 +1294,7 @@ struct VerificationCodeField: View {
                     let current = index == characters.count && focused && !disabled
                     Text(index < characters.count ? String(characters[index]) : "")
                         .font(.title.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(disabled ? .secondary : .primary)
                         .frame(width: 44, height: 56)
                         .background(Color(.secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1312,8 +1314,8 @@ struct VerificationCodeField: View {
         }
         .compatibleOnChange(of: scenePhase) { phase in
             // After dismissing Apple's system 2FA popup on iPadOS, the app scene
-            // transitions back to `.active`; re-assert first responder so the
-            // software keyboard returns automatically.
+            // transitions back to `.active`; re-assert first responder ONLY if the
+            // software keyboard is not already visible (prevents flicker on iPhone).
             if phase == .active { requestActiveRecoveryFocus() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -1323,7 +1325,7 @@ struct VerificationCodeField: View {
 
     private func requestActiveRecoveryFocus() {
         let now = Date().timeIntervalSinceReferenceDate
-        guard now - lastActiveRecovery > 0.3 else { return }
+        guard now - lastActiveRecovery > 0.4 else { return }
         lastActiveRecovery = now
         requestFocus(forceReload: true)
     }
@@ -1347,6 +1349,40 @@ private struct VerificationCodeInputField: UIViewRepresentable {
     final class HiddenCursorTextField: UITextField {
         override func caretRect(for position: UITextPosition) -> CGRect { .zero }
         override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
+
+        var onWindowReady: (() -> Void)?
+        private(set) var keyboardVisible = false
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(keyWindowChanged(_:)), name: UIWindow.didBecomeKeyNotification, object: nil)
+            center.addObserver(self, selector: #selector(keyWindowChanged(_:)), name: UIWindow.didResignKeyNotification, object: nil)
+            center.addObserver(self, selector: #selector(keyboardHidden(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+            center.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            keyboardVisible = false
+            if window?.isKeyWindow == true && traitCollection.userInterfaceIdiom == .pad { onWindowReady?() }
+        }
+
+        @objc private func keyWindowChanged(_ note: Notification) {
+            guard let window, note.object as? UIWindow === window else { return }
+            if note.name == UIWindow.didResignKeyNotification { keyboardVisible = false }
+            else if traitCollection.userInterfaceIdiom == .pad { onWindowReady?() }
+        }
+        @objc private func keyboardHidden(_ note: Notification) { keyboardVisible = false }
+        @objc private func keyboardMoved(_ note: Notification) {
+            guard isFirstResponder, let window, window.isKeyWindow,
+                  let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // Keyboard notifications are process-wide, including other iPad windows.
+            let local = window.convert(frame, from: window.screen.coordinateSpace)
+            keyboardVisible = window.bounds.intersection(local).height > window.safeAreaInsets.bottom
+        }
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -1413,7 +1449,7 @@ private struct VerificationCodeInputField: UIViewRepresentable {
             }
         }
 
-        func focusIfNeeded(_ textField: UITextField, forceReload: Bool) {
+        func focusIfNeeded(_ textField: HiddenCursorTextField, forceReload: Bool) {
             guard !parent.disabled else {
                 pendingRetry?.cancel()
                 if textField.isFirstResponder { textField.resignFirstResponder() }
@@ -1421,42 +1457,46 @@ private struct VerificationCodeInputField: UIViewRepresentable {
             }
             pendingRetry?.cancel()
 
-            let attempt: () -> Void = { [weak textField] in
-                guard let textField, textField.window != nil, textField.isEnabled else { return }
-                if textField.isFirstResponder {
-                    if forceReload {
-                        // On iPadOS Stage Manager, dismissing a system alert can hide the
-                        // software keyboard while keeping `isFirstResponder == true`.
-                        // Cycling responder forces UIKit to present the keyboard again.
-                        textField.resignFirstResponder()
-                        DispatchQueue.main.async { [weak textField] in
-                            guard let textField, textField.window != nil, textField.isEnabled else { return }
-                            textField.becomeFirstResponder()
-                        }
-                    }
-                } else {
-                    textField.becomeFirstResponder()
-                }
-            }
+            scheduleFocus(textField, forceReload: forceReload, attempt: 0)
+        }
 
-            DispatchQueue.main.async(execute: attempt)
-            // Retry once briefly in case the window was still transitioning back from
-            // SpringBoard's 2FA alert when `didBecomeActive` fired.
-            let retry = DispatchWorkItem { [weak textField] in
-                guard let textField, textField.window != nil, textField.isEnabled else { return }
-                if !textField.isFirstResponder {
-                    textField.becomeFirstResponder()
+        private func scheduleFocus(_ field: HiddenCursorTextField, forceReload: Bool, attempt: Int) {
+            let work = DispatchWorkItem { [weak self, weak field] in
+                guard let self, let field, field.isEnabled, !self.parent.disabled else { return }
+                if let window = field.window, window.isKeyWindow,
+                   window.windowScene?.activationState == .foregroundActive {
+                    if field.isFirstResponder {
+                        guard forceReload, !field.keyboardVisible else { return }
+                        // Give UIKit a chance to restore the keyboard before cycling focus.
+                        if attempt > 0 {
+                            field.resignFirstResponder()
+                            self.scheduleFocus(field, forceReload: false, attempt: 0)
+                            return
+                        }
+                    } else if field.becomeFirstResponder() {
+                        if field.traitCollection.userInterfaceIdiom == .pad && forceReload {
+                            self.scheduleFocus(field, forceReload: true, attempt: 1)
+                        }
+                        return
+                    }
+                }
+                if attempt < 3 {
+                    self.scheduleFocus(field, forceReload: forceReload, attempt: attempt + 1)
                 }
             }
-            pendingRetry = retry
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: retry)
+            pendingRetry = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 0 ? 0 : 0.24), execute: work)
         }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextField {
-        let field = HiddenCursorTextField()
+    func makeUIView(context: Context) -> HiddenCursorTextField {
+        let field = HiddenCursorTextField(frame: .zero)
+        field.onWindowReady = { [weak coordinator = context.coordinator, weak field] in
+            guard let field else { return }
+            coordinator?.focusIfNeeded(field, forceReload: true)
+        }
         field.keyboardType = .numberPad
         field.textContentType = .oneTimeCode
         field.autocorrectionType = .no
@@ -1470,7 +1510,7 @@ private struct VerificationCodeInputField: UIViewRepresentable {
         return field
     }
 
-    func updateUIView(_ uiView: UITextField, context: Context) {
+    func updateUIView(_ uiView: HiddenCursorTextField, context: Context) {
         context.coordinator.parent = self
         uiView.isEnabled = !disabled
         if uiView.text != code {

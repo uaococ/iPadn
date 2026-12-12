@@ -95,6 +95,18 @@ enum AppleAuthentication {
         return .provision(challenge)
     }
 
+    /// A response without a body can still request a device proof. Never
+    /// interpret an ordinary HTTP denial as an instruction to retry.
+    static func isDownloadProofChallenge(_ response: HTTPURLResponse, method: String) -> Bool {
+        guard response.statusCode == 403, let url = response.url,
+              url.host?.lowercased() == "downloaddispatch.itunes.apple.com",
+              needsStoreProof(url, method: method) else { return false }
+        switch storeMachineAction(raw: [:], response: response) {
+        case .provision, .reset: return true
+        case .invalidChallenge, nil: return false
+        }
+    }
+
     private static let proofHeaderNames: Set<String> = ["x-apple-amd", "x-apple-amd-m"]
 
     @MainActor

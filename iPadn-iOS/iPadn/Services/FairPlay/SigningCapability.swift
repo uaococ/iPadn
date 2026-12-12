@@ -201,6 +201,71 @@ public enum SigningCapability {
         return nil
     }
 
+    // MARK: - Built-in Loopback (NetworkExtension Packet Tunnel) Capability
+
+    public struct LoopbackCapability: Equatable {
+        public let isAvailable: Bool
+        public let extensionBundleID: String?
+    }
+
+    /// Evaluates once per process whether this signed install genuinely bundles
+    /// `PlugIns/iPadnLoopback.appex` AND carries the `packet-tunnel-provider`
+    /// Network Extension entitlement on both the host app and the extension.
+    /// Lite builds, LiveContainer installs, and free/non-NE certs resolve to `false`
+    /// so the UI hides the optional built-in loopback cleanly with zero errors.
+    public static let loopbackCapability: LoopbackCapability = {
+        #if targetEnvironment(simulator)
+        return LoopbackCapability(isAvailable: false, extensionBundleID: nil)
+        #else
+        if ProcessInfo.processInfo.environment["LC_HOME_PATH"] != nil {
+            return LoopbackCapability(isAvailable: false, extensionBundleID: nil)
+        }
+        guard let pluginsURL = Bundle.main.builtInPlugInsURL else {
+            return LoopbackCapability(isAvailable: false, extensionBundleID: nil)
+        }
+        let appexURL = pluginsURL.appendingPathComponent("iPadnLoopback.appex", isDirectory: true)
+        guard let extBundle = Bundle(url: appexURL),
+              let extBundleID = extBundle.bundleIdentifier, !extBundleID.isEmpty,
+              let mainExec = Bundle.main.executableURL,
+              let extExec = extBundle.executableURL else {
+            return LoopbackCapability(isAvailable: false, extensionBundleID: nil)
+        }
+        let mainHasNE = hasPacketTunnelEntitlement(executableURL: mainExec, bundle: Bundle.main)
+        let extHasNE = hasPacketTunnelEntitlement(executableURL: extExec, bundle: extBundle)
+        return LoopbackCapability(isAvailable: mainHasNE && extHasNE, extensionBundleID: extBundleID)
+        #endif
+    }()
+
+    public static var supportsBuiltInLoopback: Bool { loopbackCapability.isAvailable }
+    public static var loopbackExtensionBundleID: String? { loopbackCapability.extensionBundleID }
+
+    private static func hasPacketTunnelEntitlement(executableURL: URL, bundle: Bundle) -> Bool {
+        if let xmlData = extractEmbeddedEntitlementsXML(from: executableURL),
+           let dict = try? PropertyListSerialization.propertyList(from: xmlData, format: nil) as? [String: Any],
+           entitlementsGrantPacketTunnel(dict) {
+            return true
+        }
+        if let profileURL = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let raw = try? Data(contentsOf: profileURL),
+           let start = raw.range(of: Data("<?xml".utf8)),
+           let end = raw.range(of: Data("</plist>".utf8), options: .backwards),
+           start.lowerBound < end.upperBound,
+           let plist = try? PropertyListSerialization.propertyList(
+                from: raw.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
+           let entitlements = plist["Entitlements"] as? [String: Any],
+           entitlementsGrantPacketTunnel(entitlements) {
+            return true
+        }
+        return false
+    }
+
+    private static func entitlementsGrantPacketTunnel(_ entitlements: [String: Any]) -> Bool {
+        guard let ne = entitlements["com.apple.developer.networking.networkextension"] as? [String] else {
+            return false
+        }
+        return ne.contains("packet-tunnel-provider")
+    }
+
     // MARK: - Mach-O LC_CODE_SIGNATURE embedded entitlements parser
 
     private static func extractEmbeddedEntitlementsXML(from executableURL: URL) -> Data? {

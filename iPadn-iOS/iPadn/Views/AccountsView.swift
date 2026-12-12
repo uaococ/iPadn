@@ -44,8 +44,14 @@ private struct AccountsListContent: View {
     @State private var loadingAvatarImage = false
     @State private var avatarLoadGeneration = 0
     @State private var avatarLoadTask: Task<Void, Never>?
+    private struct StatusCheckAlertContent {
+        let title: String
+        let message: String
+    }
+
     @State private var checkingAccountID: String?
-    @State private var statusCheckAlert: AppleService.AccountStatusCheckResult?
+    @State private var checkingAllAccounts = false
+    @State private var statusCheckAlert: StatusCheckAlertContent?
     @State private var nameOrder: AccountNameOrder
     @State private var accountsExpanded = false
 
@@ -343,11 +349,12 @@ private struct AccountsListContent: View {
         }
         .onDisappear { cancelAvatarLoad() }
         .toolPage().rootTabBar("设置", headerScrolledAway: headerAway)
-        .alert("账号状态", isPresented: Binding(get: { statusCheckAlert != nil }, set: { if !$0 { statusCheckAlert = nil } })) {
+        .alert(statusCheckAlert?.title ?? AppText.text("账号状态"),
+               isPresented: Binding(get: { statusCheckAlert != nil }, set: { if !$0 { statusCheckAlert = nil } })) {
             Button("好", role: .cancel) { statusCheckAlert = nil }
         } message: {
-            if let result = statusCheckAlert {
-                Text(statusAlertMessage(for: result))
+            if let alert = statusCheckAlert {
+                Text(verbatim: alert.message)
             }
         }
     }
@@ -441,7 +448,15 @@ private struct AccountsListContent: View {
             } label: {
                 Label("检查状态与余额", systemImage: "checkmark.shield")
             }
-            .disabled(checkingAccountID != nil)
+            .disabled(checkingAccountID != nil || checkingAllAccounts)
+            if apple.accounts.filter({ !$0.needsReauthentication }).count > 1 {
+                Button {
+                    checkAllAccountBalances()
+                } label: {
+                    Label("检查全部账号余额", systemImage: "arrow.clockwise")
+                }
+                .disabled(checkingAccountID != nil || checkingAllAccounts)
+            }
             Divider()
         }
         Button {
@@ -476,7 +491,7 @@ private struct AccountsListContent: View {
     }
 
     private func checkStatusAndBalance(for account: AppleAccount) {
-        guard checkingAccountID == nil else { return }
+        guard checkingAccountID == nil, !checkingAllAccounts else { return }
         checkingAccountID = account.id
         UX.feedback()
         Task {
@@ -487,7 +502,10 @@ private struct AccountsListContent: View {
                 let result = try await apple.checkAccountStatus(account, useCache: store.settings.useSignerCache)
                 UX.success()
                 await ModalPresentationGate.waitUntilDismissed()
-                statusCheckAlert = result
+                statusCheckAlert = StatusCheckAlertContent(
+                    title: AppText.text("账号状态"),
+                    message: statusAlertMessage(for: result)
+                )
             } catch AppleLoginError.verificationRequired {
                 await presentDeferredError(AppText.text("Apple 要求对此账号进行双重认证，请先切换到此账号或重新登录验证。"))
             } catch AppleAuthError.reauthenticationRequired {
@@ -496,6 +514,63 @@ private struct AccountsListContent: View {
             } catch {
                 await presentDeferredError(error.localizedDescription)
             }
+        }
+    }
+
+    private func checkAllAccountBalances() {
+        guard checkingAccountID == nil, !checkingAllAccounts else { return }
+        var targets: [AppleAccount] = []
+        if let active = apple.active, !active.needsReauthentication {
+            targets.append(active)
+        }
+        targets.append(contentsOf: otherAccounts.filter { !$0.needsReauthentication })
+        guard !targets.isEmpty else { return }
+
+        checkingAllAccounts = true
+        UX.feedback()
+        Task {
+            defer {
+                checkingAccountID = nil
+                checkingAllAccounts = false
+            }
+            var lines: [String] = []
+            for (index, target) in targets.enumerated() {
+                if Task.isCancelled { return }
+                checkingAccountID = target.id
+                let label = target.displayName(order: nameOrder)
+                do {
+                    let result = try await apple.checkAccountStatus(target, useCache: store.settings.useSignerCache)
+                    let regionPrefix = result.storeCountry.map { "[\($0)] " } ?? ""
+                    let balanceLabel: String
+                    switch result.balance {
+                    case .amount(let formatted):
+                        balanceLabel = formatted
+                    case .none:
+                        balanceLabel = AppText.text("暂无余额")
+                    case .unavailable:
+                        balanceLabel = AppText.text("未返回")
+                    }
+                    lines.append("\(regionPrefix)\(label)：\(balanceLabel)")
+                } catch AppleLoginError.verificationRequired {
+                    lines.append("\(label)：\(AppText.text("需双重认证"))")
+                } catch AppleAuthError.reauthenticationRequired {
+                    lines.append("\(label)：\(AppText.text("需重新登录"))")
+                } catch is CancellationError {
+                    return
+                } catch {
+                    lines.append("\(label)：\(AppText.text("检查失败"))")
+                }
+                if index + 1 < targets.count {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+            }
+            guard !Task.isCancelled, !lines.isEmpty else { return }
+            UX.success()
+            await ModalPresentationGate.waitUntilDismissed()
+            statusCheckAlert = StatusCheckAlertContent(
+                title: AppText.text("全部账号余额"),
+                message: lines.joined(separator: "\n")
+            )
         }
     }
 

@@ -224,6 +224,17 @@ enum FairPlayDecryptor {
             guard let first = encrypted.first else { continue }
             encryptedSlicesByPath[row.path] = Int(first.cryptsize)
         }
+        let sinfFormat = inspectPrimarySinf(appDir: appDir)
+        switch sinfFormat {
+        case .classicSinf(let size):
+            log(FairPlayLine(kind: .info, text: "SINF format: classic sinf (\(size) B)"))
+        case .uuidUniversal(let size):
+            log(FairPlayLine(kind: .warn, text: "SINF format: UUID universal (\(size) B)"))
+        case .other(let tag, let size):
+            log(FairPlayLine(kind: .warn, text: "SINF format: unknown '\(tag)' (\(size) B)"))
+        case .missing:
+            log(FairPlayLine(kind: .warn, text: "SINF format: missing"))
+        }
         let replicated = replicateSinf(appDir: appDir, machos: inventory)
         log(FairPlayLine(kind: replicated > 0 ? .info : .warn,
                          text: "SINF placed beside \(replicated) nested binaries"))
@@ -504,6 +515,38 @@ enum FairPlayDecryptor {
         let candidatePath = resolvedParent.appendingPathComponent(current.lastPathComponent).standardizedFileURL.path
         guard candidatePath.hasPrefix(rootPrefix) else { return nil }
         return current
+    }
+
+    enum SinfContainerFormat: Equatable, Sendable {
+        case classicSinf(Int)
+        case uuidUniversal(Int)
+        case other(String, Int)
+        case missing
+    }
+
+    /// Inspects the top-level MP4 atom tag of the app's primary SINF (`sinf` vs `UUID`).
+    static func inspectPrimarySinf(appDir: URL) -> SinfContainerFormat {
+        guard let manifestURL = safeChildURL(in: appDir, relative: "SC_Info/Manifest.plist"),
+              let manifestData = try? Data(contentsOf: manifestURL),
+              let plist = try? PropertyListSerialization.propertyList(from: manifestData, format: nil),
+              let manifest = plist as? [String: Any],
+              let sources = manifest["SinfPaths"] as? [String],
+              let first = sources.first,
+              let sourceURL = safeChildURL(in: appDir, relative: first),
+              let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path),
+              (attrs[.type] as? FileAttributeType) == .typeRegular,
+              let handle = try? FileHandle(forReadingFrom: sourceURL) else {
+            return .missing
+        }
+        defer { try? handle.close() }
+        let fileSize = (attrs[.size] as? NSNumber)?.intValue ?? 0
+        guard let header = try? handle.read(upToCount: 8), header.count >= 8 else {
+            return .other("short", fileSize)
+        }
+        let tag = String(bytes: header[4..<8], encoding: .isoLatin1) ?? ""
+        if tag == "sinf" { return .classicSinf(fileSize) }
+        if tag == "UUID" { return .uuidUniversal(fileSize) }
+        return .other(tag, fileSize)
     }
 
     /// fairplayd resolves the license as `<dir>/SC_Info/<name>.sinf` next to the

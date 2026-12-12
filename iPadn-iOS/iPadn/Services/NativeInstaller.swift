@@ -55,7 +55,8 @@ enum NativeInstaller {
     struct Failure: LocalizedError, Equatable {
         let stage: String
         let detail: String
-        var errorDescription: String? { NativeInstaller.message(stage: stage, detail: detail) }
+        var bundleID: String? = nil
+        var errorDescription: String? { NativeInstaller.message(stage: stage, detail: detail, bundleID: bundleID) }
     }
 
     /// This device, as seen through the loopback VPN.
@@ -106,6 +107,12 @@ enum NativeInstaller {
 
     /// This build can create a pairing file on the device.
     static var pairingIsAvailable: Bool { isAvailable && pairFunction != nil && pairCancelFunction != nil }
+
+    /// This build can create a pairing file on the device (iOS 27+).
+    static var supportsOnDevicePairing: Bool {
+        if #available(iOS 27.0, *) { return pairingIsAvailable }
+        return false
+    }
 
     static var isAvailable: Bool {
         installFunction != nil && lookupFunction != nil && cancelFunction != nil && freeFunction != nil
@@ -526,7 +533,11 @@ enum NativeInstaller {
             InstallLog.shared.add("native install finished (\(outcome.upgraded ? "upgrade" : "install"))")
             return outcome
         } catch {
-            if let failure = error as? Failure { InstallLog.shared.add("native install failed at \(failure.stage): \(failure.detail.prefix(200))") }
+            if var failure = error as? Failure {
+                InstallLog.shared.add("native install failed at \(failure.stage): \(failure.detail.prefix(200))")
+                failure.bundleID = bundleID
+                throw failure
+            }
             throw error
         }
     }
@@ -608,17 +619,20 @@ enum NativeInstaller {
 
     // MARK: Messages
 
-    static func message(stage: String, detail: String) -> String {
+    static func message(stage: String, detail: String, bundleID: String? = nil) -> String {
         let lowered = detail.lowercased()
         switch stage {
         case "connect":
-            return AppText.text("无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。")
+            return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。")
         case "pairing_file":
-            return AppText.text("无法读取配对文件，请重新导入。")
+            return AppText.text("无法读取当前配对凭证，请重新配对或重新导入。")
         case "pairing" where lowered.contains("pair-verify") || lowered.contains("auth") || lowered.contains("srp"):
             return AppText.text("配对没有完成。请确认输入的配对码正确，然后重试。")
         case "pairing":
-            return AppText.text("系统没有接受这份配对文件。配对文件可能已失效（系统更新、还原或重新信任电脑之后），请在电脑上重新生成并导入。")
+            if supportsOnDevicePairing {
+                return AppText.text("系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请点按「重新配对」在本机重新配对。")
+            }
+            return AppText.text("系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新生成并导入。")
         case "tunnel":
             return AppText.text("已连接但无法建立安装通道。请确认设备已解锁，然后重试。")
         case "lookup":
@@ -643,6 +657,14 @@ enum NativeInstaller {
                 return AppText.text("本机缺少该应用的有效描述文件（0xe8008015），系统无法验证签名。\n\n可对该包「解密导出」后用自签工具重签安装。")
             }
             if lowered.contains("applicationverificationfailed") || lowered.contains("verification") {
+                // Apple's namespace also contains standalone apps like TestFlight.
+                // Limit the system update advice to known built-in apps.
+                if let id = bundleID?.lowercased(),
+                   ["com.apple.music", "com.apple.mobilemail", "com.apple.mobilenotes",
+                    "com.apple.mobilecal", "com.apple.maps", "com.apple.reminders",
+                    "com.apple.weather", "com.apple.podcasts", "com.apple.stocks"].contains(id) {
+                    return AppText.text("系统无法验证此内置应用。请从 App Store 恢复该应用，或在「设置」中检查系统更新。此版本可能与当前系统不兼容。")
+                }
                 return AppText.text("系统无法验证这个安装包。请确认它是用当前登录设备 App Store 的账号获取的，或重新下载。")
             }
             if lowered.contains("downgrade") { return AppText.text("设备上已安装更新的版本，系统不允许降级覆盖。") }
@@ -652,6 +674,191 @@ enum NativeInstaller {
         default:
             return detail.isEmpty ? AppText.text("原生安装失败（\(stage)）")
                 : AppText.text("原生安装失败（\(stage)）：\(String(detail.prefix(160)))")
+        }
+    }
+
+    // MARK: Preflight Diagnostics
+
+    struct ConnectionDiagnostic: Equatable, Sendable {
+        enum Status: Equatable, Sendable {
+            case ready(port: UInt16, discovered: Bool)
+            case loopbackReadyNeedsPairing(port: UInt16, discovered: Bool)
+            case loopbackUnreachable(port: UInt16, sawRemotePeersOnly: Bool)
+            case pairingInvalid
+            case tunnelFailed
+            case systemUnsupported
+        }
+
+        let status: Status
+        let title: String
+        let summary: String
+        let advice: String
+
+        var isHealthy: Bool {
+            if case .ready = status { return true }
+            return false
+        }
+    }
+
+    private static let cachedPortLock = NSLock()
+    private static var lastKnownLocalPort: UInt16?
+
+    private static func rememberLocalPort(_ port: UInt16) {
+        cachedPortLock.lock()
+        lastKnownLocalPort = port
+        cachedPortLock.unlock()
+    }
+
+    private static func cachedLocalPort() -> UInt16? {
+        cachedPortLock.lock()
+        defer { cachedPortLock.unlock() }
+        return lastKnownLocalPort
+    }
+
+    /// Lightweight live probe of `10.7.0.1` loopback reachability (works identically
+    /// for iPadn's built-in loopback and external proxy/VPN tools such as Stash, Loon,
+    /// Surge, or LocalDevVPN). Fast-paths the last known local `remoted` port (~5ms)
+    /// before falling back to a full 2.2s Bonjour discovery so mDNS jitter never
+    /// causes false-negative "Disconnected" flips.
+    static func probeLiveLoopback() async -> (reachable: Bool, port: UInt16) {
+        let result = await checkedLoopback()
+        return (result.reachable, result.port)
+    }
+
+    private static func checkedLoopback() async -> (reachable: Bool, port: UInt16, fromDiscovery: Bool, rejectedRemotePeerCount: Int) {
+        let cached = cachedLocalPort()
+        if let cached, await probeLoopbackReachability(port: cached, timeout: 0.9) {
+            if !Task.isCancelled { RemotePairingPort.rememberVerifiedPort(cached) }
+            return (true, cached, false, 0)
+        }
+        guard !Task.isCancelled else { return (false, fallbackPort, false, 0) }
+        let report = await RemotePairingPort.discoverReport(timeout: 2.2)
+        guard !Task.isCancelled else { return (false, report.port, false, 0) }
+        let ok = await probeLoopbackReachability(port: report.port, timeout: 1.6)
+        if ok && !Task.isCancelled {
+            rememberLocalPort(report.port)
+            RemotePairingPort.rememberVerifiedPort(report.port)
+        }
+        return (ok, report.port, report.fromDiscovery, report.rejectedRemotePeerCount)
+    }
+
+    /// Lightweight TCP reachability check against the loopback address `10.7.0.1:<port>`.
+    static func probeLoopbackReachability(port: UInt16, timeout: TimeInterval = 1.6) async -> Bool {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
+        return await withCheckedContinuation { continuation in
+            let queue = DispatchQueue(label: "app.local.iPadn.loopback-probe")
+            let lock = NSLock()
+            var finished = false
+            let connection = NWConnection(host: NWEndpoint.Host(deviceAddress), port: nwPort, using: .tcp)
+            let complete: (Bool) -> Void = { ok in
+                lock.lock()
+                guard !finished else { lock.unlock(); return }
+                finished = true
+                lock.unlock()
+                connection.cancel()
+                continuation.resume(returning: ok)
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    complete(true)
+                case .failed:
+                    complete(false)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) {
+                complete(false)
+            }
+        }
+    }
+
+    /// Runs a staged preflight check separating:
+    /// 1) `10.7.0.1` loopback unreachable vs 2) only remote LAN peers discovered vs 3) pairing invalid/mismatched.
+    static func diagnoseConnection() async -> ConnectionDiagnostic {
+        guard isSystemVersionSupported else {
+            return ConnectionDiagnostic(
+                status: .systemUnsupported,
+                title: AppText.text("系统版本不支持原生安装"),
+                summary: AppText.text("原生安装需要 iOS 17.4 及以上系统。"),
+                advice: AppText.text("请改用「一键安装」或「本机证书」。")
+            )
+        }
+        let report = await checkedLoopback()
+        if Task.isCancelled {
+            return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
+        }
+        let effectivePort = report.port
+        if !report.reachable {
+            let sawRemoteOnly = !report.fromDiscovery && report.rejectedRemotePeerCount > 0
+            if sawRemoteOnly {
+                return ConnectionDiagnostic(
+                    status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: true),
+                    title: AppText.text("仅扫描到局域网其他设备"),
+                    summary: AppText.text("附近发现了 \(report.rejectedRemotePeerCount) 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。"),
+                    advice: AppText.text("请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。")
+                )
+            }
+            return ConnectionDiagnostic(
+                status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
+                title: AppText.text("10.7.0.1 回环未连通"),
+                summary: AppText.text("本机回环地址 10.7.0.1:\(String(effectivePort)) 暂无响应，安装服务无法到达这台设备。"),
+                advice: AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。")
+            )
+        }
+        guard hasPairingFile else {
+            return ConnectionDiagnostic(
+                status: .loopbackReadyNeedsPairing(port: effectivePort, discovered: report.fromDiscovery),
+                title: AppText.text("10.7.0.1 回环已连通，尚需完成配对"),
+                summary: AppText.text("已成功探测到本机回环通道（端口 \(String(effectivePort))），但尚未导入本机配对凭证。"),
+                advice: supportsOnDevicePairing
+                    ? AppText.text("点按上方「在本机配对」完成一次配对即可使用原生安装。")
+                    : AppText.text("请导入这台设备的远程配对文件后即可使用原生安装。")
+            )
+        }
+        do {
+            _ = try await lookup(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn")
+            return ConnectionDiagnostic(
+                status: .ready(port: effectivePort, discovered: report.fromDiscovery),
+                title: AppText.text("连接正常，可以使用原生安装"),
+                summary: AppText.text("本机回环（端口 \(String(effectivePort))）与配对凭证均已通过校验。"),
+                advice: ""
+            )
+        } catch let failure as Failure {
+            switch failure.stage {
+            case "pairing", "pairing_file":
+                return ConnectionDiagnostic(
+                    status: .pairingInvalid,
+                    title: AppText.text("本机配对已失效或不匹配"),
+                    summary: AppText.text("10.7.0.1 回环已连通，但系统拒绝了当前配对凭证（常见于系统升级、修改锁屏密码或还原后）。"),
+                    advice: supportsOnDevicePairing
+                        ? AppText.text("请直接点按上方「重新配对」生成新的本机配对。")
+                        : AppText.text("请在电脑上重新生成这台设备的远程配对文件后导入。")
+                )
+            case "connect":
+                return ConnectionDiagnostic(
+                    status: .loopbackUnreachable(port: report.port, sawRemotePeersOnly: !report.fromDiscovery && report.rejectedRemotePeerCount > 0),
+                    title: AppText.text("10.7.0.1 回环连接中断"),
+                    summary: failure.localizedDescription,
+                    advice: AppText.text("请重新开启回环连接后再点按检查。")
+                )
+            default:
+                return ConnectionDiagnostic(
+                    status: .tunnelFailed,
+                    title: AppText.text("无法建立本机安装通道"),
+                    summary: failure.localizedDescription,
+                    advice: AppText.text("请保持设备处于解锁状态、确认回环稳定后重试。")
+                )
+            }
+        } catch {
+            return ConnectionDiagnostic(
+                status: .tunnelFailed,
+                title: AppText.text("连接检查未完成"),
+                summary: error.localizedDescription,
+                advice: AppText.text("请保持设备解锁并确认回环稳定后重试。")
+            )
         }
     }
 }
@@ -727,6 +934,10 @@ enum RemotePairingPort {
 
     static func invalidateCache() { cache.invalidate() }
 
+    static func rememberVerifiedPort(_ port: UInt16) {
+        cache.store(port: port, fromDiscovery: port != NativeInstaller.fallbackPort)
+    }
+
     static func normalizedAddress(_ raw: String) -> String {
         var candidate = raw.split(separator: "%", maxSplits: 1).first.map(String.init) ?? raw
         candidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -791,6 +1002,12 @@ enum RemotePairingPort {
         }
     }
 
+    struct DiscoveryReport: Equatable, Sendable {
+        let port: UInt16
+        let fromDiscovery: Bool
+        let rejectedRemotePeerCount: Int
+    }
+
     private final class Search: @unchecked Sendable {
         private let queue = DispatchQueue(label: "app.local.iPadn.remote-pairing-port")
         private let localAddresses = RemotePairingPort.localInterfaceAddresses()
@@ -799,17 +1016,21 @@ enum RemotePairingPort {
         private var activeEndpointKey: String?
         private var rejectedEndpoints: Set<String> = []
         private var loggedRejectedPeer = false
-        private var continuation: CheckedContinuation<UInt16?, Never>?
+        private var continuation: CheckedContinuation<DiscoveryReport, Never>?
         private var cancelled = false
         private var finished = false
         private var loopbackChosen = false
 
-        func run(timeout: TimeInterval) async -> UInt16? {
+        func runReport(timeout: TimeInterval) async -> DiscoveryReport {
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     queue.async {
                         if self.cancelled {
-                            continuation.resume(returning: nil)
+                            continuation.resume(returning: DiscoveryReport(
+                                port: NativeInstaller.fallbackPort,
+                                fromDiscovery: false,
+                                rejectedRemotePeerCount: self.rejectedEndpoints.count
+                            ))
                             return
                         }
                         self.continuation = continuation
@@ -823,6 +1044,11 @@ enum RemotePairingPort {
                     self.finish(nil)
                 }
             }
+        }
+
+        func run(timeout: TimeInterval) async -> UInt16? {
+            let report = await runReport(timeout: timeout)
+            return report.fromDiscovery ? report.port : nil
         }
         private func start() {
             let parameters = NWParameters.tcp
@@ -893,9 +1119,24 @@ enum RemotePairingPort {
             finished = true
             let pending = continuation
             self.continuation = nil
+            let rejectedCount = rejectedEndpoints.count
             browser?.cancel(); connection?.cancel()
-            pending?.resume(returning: port)
+            pending?.resume(returning: DiscoveryReport(
+                port: port ?? NativeInstaller.fallbackPort,
+                fromDiscovery: port != nil,
+                rejectedRemotePeerCount: rejectedCount
+            ))
         }
+    }
+
+    static func discoverReport(timeout: TimeInterval = 2.5) async -> DiscoveryReport {
+        cache.invalidate()
+        let report = await Search().runReport(timeout: timeout)
+        if !Task.isCancelled {
+            cache.store(port: report.port, fromDiscovery: report.fromDiscovery)
+            InstallLog.shared.add("remote pairing port: \(report.port) (\(report.fromDiscovery ? "discovered" : "default"), rejectedPeers=\(report.rejectedRemotePeerCount))")
+        }
+        return report
     }
 
     static func resolveWithStatus(timeout: TimeInterval = 2.5, forceRefresh: Bool = false) async -> (port: UInt16, fromCache: Bool) {

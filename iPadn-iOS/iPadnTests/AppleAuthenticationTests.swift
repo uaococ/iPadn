@@ -151,6 +151,25 @@ final class AppleAuthenticationTests: XCTestCase {
         XCTAssertEqual(requests, 1)
     }
 
+    func testDownloadProofRequiresExplicitChallenge() {
+        let endpoint = "https://downloaddispatch.itunes.apple.com/WebObjects/DownloadDispatch.woa/wa/ent/download"
+        func matches(_ fields: [String: String], url: String? = nil, method: String = "POST", status: Int = 403) -> Bool {
+            let response = HTTPURLResponse(url: URL(string: url ?? endpoint)!, statusCode: status,
+                                           httpVersion: nil, headerFields: fields)!
+            return AppleAuthentication.isDownloadProofChallenge(response, method: method)
+        }
+        let valid = ["X-Apple-AMD-Action": "SP", "X-Apple-AMD-Data": Data("challenge".utf8).base64EncodedString()]
+        XCTAssertTrue(matches(valid))
+        XCTAssertTrue(matches(["X-Apple-AMD-Action": "RP"]))
+        XCTAssertFalse(matches([:]))
+        XCTAssertFalse(matches(["X-Apple-AMD-Action": "SP", "X-Apple-AMD-Data": "invalid"]))
+        XCTAssertFalse(matches(valid, method: "GET"))
+        XCTAssertFalse(matches(valid, status: 401))
+        XCTAssertFalse(matches(valid, url: endpoint + "/extra"))
+        XCTAssertFalse(matches(valid, url: "https://example.com/r/redownload"))
+        XCTAssertFalse(matches(valid, url: "https://buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/buyProduct"))
+    }
+
     func testStoreProofAllowlistAndProvisionReplay() async throws {
         let nativeAuth = URL(string: "https://auth.itunes.apple.com/auth/v1/native")!
         let dispatch = URL(string: "https://downloaddispatch.itunes.apple.com/WebObjects/DownloadDispatch.woa/wa/ent/download?guid=AABBCCDDEEFF")!

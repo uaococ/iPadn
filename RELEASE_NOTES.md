@@ -1,59 +1,48 @@
-## iPadn 2.4.2
-
-**目录 / Contents**：[简体中文](#新增与改进) · [分发方式说明](#-分发方式与开源说明) · [English](#english) · [Distribution Notice](#distribution-notice)
-
-本次 **v2.4.2** 为针对赞助群反馈的专项稳定与体验修复版本，重点解决 **「已购项目 › 找出已下架的应用」跨区误报与限流误判**、**多区 Apple ID 账户余额检测不准（改为直连 Apple 官方结构化 JSON / GraphQL 接口）**，并优化 **账号长按浮起预览卡片（全宽圆角无白边闪烁）**、**居中原生账号状态弹窗** 及 **默认头像银灰渐变观感**。安装包均未签名，请使用自用签名工具签名后安装。
+## iPadn 2.4.3（Build 49）
 
 ### 新增与改进
 
-- **修复「已购项目 › 找出已下架的应用」跨区误报与限流误判**
-  - 新增多地区分批核验机制（50 ID/批 × 2 并发 + 429 自动退避重试），依次检查账号主区与全球主流商店地区（含 `tvSoftware` Apple TV 应用），切换过 Apple ID 地区或跨区购买的在售应用不再被误标为「已下架」。
-  - 网络抖动或限流失败的分片标记为未决状态，绝不误判为已下架；重新检测确认 0 个下架应用时自动退出「仅看已下架」筛选态。
-- **从源头重写多区账号余额检测（全区通用、语言无关）**
-  - 「账号 › 检查状态与余额」不再依赖易受地区与页面语言影响的旧版 HTML 抓取，改为直接请求 Apple 官方 App Store 账户页同源的结构化 JSON / GraphQL 接口（`account/v1/summary/graphql`、`commerce/addFunds/info`、`account/stackable/paymentInfos`），同时自动合并认证 Cookie 与 `itspod` 路由，准确区分正余额、暂无余额与未返回状态（覆盖全球各区货币格式）。
-  - 检查结果改用居中原生「账号状态」弹窗展示，检查中指示器移至行尾避免行高跳动，并补齐 11 种语言完整本地化词条。
-- **优化账号长按预览卡片与默认头像观感**
-  - 为账号行新增独立全宽长按预览卡片，与分组行左右边缘 1:1 对齐并修复静止态圆角，彻底消除长按浮起时的四角白边闪烁与卡片缩窄问题。
-  - 适度提亮默认首字母头像的浅色与深色银灰渐变，更贴近系统原生通讯录与 App Store 视觉质感。
+- **原生安装新增可选内置回环，实时显示连接状态，支持一键开启并重测。**
+  - 标准版在签名支持网络扩展时可用。开启内置回环会断开当前 VPN。已有外部回环时请保持关闭。回环仅处理本机 10.7.0.1 的连接。
+  - 自动检测和手动检查共用端口探测逻辑。检查结果会区分回环、配对凭证和安装通道问题。已配对时可展开管理凭证，详细步骤见「安装帮助」。
+- **免费应用可只添加到已购项目，已购列表可筛选仅在其他地区在售的应用。**
+  - 同一版本号有多个构建时显示构建号。第三方版本列表为空时保留 Apple 的许可提示。调整详情页图标、获取按钮长按预览和 LiveContainer 提示布局。
+- **新增「检查全部账号余额」，并行查询以减少等待。**
+- **TestFlight 支持前台监测空位和自动加入，加入后停止该邀请的监测和计时。**
+  - 可设置检测间隔并保持亮屏。切到后台后，实际刷新时间由 iOS 决定。修正网络诊断对 404 的误报。
+- **改善验证码键盘弹出与焦点切换，修复下载页和应用包页导入 IPA 的问题。**
+  - TestFlight 验证期间保留六位验证码。优化 iPad 键盘焦点恢复和文件选择器取消后再次打开的体验。
+- **细化系统应用安装失败和授权文件异常的提示。**
+  - 改进通用 UUID 授权文件识别、授权迁移和处理失败诊断。下载前再次核对账号和设备，避免切换后沿用旧请求。
 
----
+### 分发方式与开源说明
 
-### 📦 分发方式与开源说明
+官方编译版未签名 IPA 及同版本主仓库源码归档统一通过赞助群和 [@ipadn_bot](https://t.me/ipadn_bot) 获取。请自行签名后安装。
 
-- **爱发电获取新版与源码（一次性赞助）**：👉 [**https://afdian.com/a/mengangs**](https://afdian.com/a/mengangs)
-  - 爱发电赞助为**一次性赞助**（非强制按月缴费，仅因爱发电平台限制页面显示为「月」），验证一次后即可长期在赞助群或通过 `@ipadn_bot` 获取后续版本与源码归档；也非常欢迎多选月份多多支持，这会让我更有动力持续更新，后续如有新项目也会优先向高赞助用户开放。
-  - 公开 GitHub 仓库（`mengangs/ipadn`）保持在 **`v2.3.5`** 归档留存，不再推送新版本代码或公开免费安装包。
-  - 自 **`v2.3.6`** 起，本项目继续严格遵循 **GPL-2.0-or-later** 协议，每次更新均统一提供官方编译版未签名 IPA 及同版本主仓库源码归档：
-    - `iPadn-2.4.2-unsigned.ipa`（标准版，含灵动岛实时活动与桌面小组件，有签名证书 / 巨魔 / LiveContainer 推荐直接安装）
-    - `iPadn-2.4.2-lite-unsigned.ipa`（精简版，仅移除扩展以节省个人免费签名 App ID 配额，核心功能与可登录 Apple 账号数量完全一致）
-    - `source-v2.4.2.tar.gz`（同版本主仓库 GPL-2.0 源码归档）
-- **官方 Telegram 公告频道**：👉 [**https://t.me/ipadn_official**](https://t.me/ipadn_official)（仅发布版本更新公告与获取指引）。
-- **验证与海外 USDT 发货 Bot**：👉 [**@ipadn_bot**](https://t.me/ipadn_bot)（爱发电订单自助验证进赞助群；海外 USDT BEP20 赞助提交 TxID 或截图人工审核后直接私聊发包）。
-- **免责声明**：本项目无任何独立官网（`ipadn.cn` 非官方仿冒站点），与 Apple Inc. 无关，仅限个人合法备份、授权测试与技术研究，使用风险由用户自行承担。
+- 标准版 `iPadn-2.4.3-unsigned.ipa` 包含实时活动、小组件和内置回环扩展。扩展可用性取决于签名权限。
+- 精简版 `iPadn-2.4.3-lite-unsigned.ipa` 仅需 1 个 App ID，不含上述扩展，可使用外部回环。
+- 源码归档 `source-v2.4.3.tar.gz` 对应同版本主仓库，遵循 GPL-2.0-or-later。
 
----
+[爱发电](https://afdian.com/a/mengangs) 仅为赞助入口。一次性赞助，非强制按月缴费，仅因爱发电平台限制显示为「月」；也欢迎多选月份多多支持，后续如有新项目会优先向高赞助用户开放。公开仓库保留在 v2.3.5，[官方频道](https://t.me/ipadn_official) 仅发布文字公告。
 
 ### English
 
-**v2.4.2** is a focused reliability and polish release addressing community feedback: **eliminating cross-region & rate-limit false positives in Purchased › Find Delisted Apps**, **rebuilding multi-region Apple Account balance detection on Apple's official structured JSON / GraphQL APIs**, and refining **full-width account context-menu previews**, **centered native Account Status alerts**, and **brighter default monogram avatar gradients**. All packages are unsigned—sign with your own tool before installing.
+#### Fixes & Improvements
 
-#### Fixes & Improvements Since v2.4.1
-
-- **Fixed Cross-Region & Rate-Limit False Positives in Delisted App Detection**
-  - Rebuilt **Purchased › Find Delisted Apps** with throttled batching (50 IDs/batch × 2 concurrent workers + automatic HTTP 429 backoff) across the account's storefront and major global storefronts (including `entity=tvSoftware` for Apple TV apps), so cross-region purchases are no longer falsely marked delisted.
-  - Failed or rate-limited chunks are now recorded as inconclusive rather than delisted, and re-running a check that finds 0 delisted apps automatically exits the delisted-only filter.
-- **Rebuilt Multi-Region Account Balance Detection (Language-Agnostic)**
-  - Replaced legacy HTML scraping with Apple's official App Store Account Settings structured JSON / GraphQL endpoints (`account/v1/summary/graphql`, `commerce/addFunds/info`, and `account/stackable/paymentInfos`), paired with merged session cookies and automatic `itspod` routing so store credit is accurately detected across all storefronts and currencies.
-  - Switched status check output to a centered native **Account Status** alert with a trailing inline spinner (zero row-height jump) and completed 11-language localizations.
-- **Refined Account Long-Press Preview & Default Avatar Gradient**
-  - Added a dedicated full-width context-menu preview card matching the inset-grouped row width 1:1 with symmetric rounded corners, eliminating corner flashes and narrowing on long-press.
-  - Lightened the default initial avatar silver-gray gradient in both Light and Dark modes to better match native iOS Contacts / App Store aesthetics.
+- **Native installation adds optional built-in loopback, live status and a one-tap retest.**
+  - Enabling loopback replaces your active VPN. Leave it off when using an external loopback tool. Automatic and manual checks now use the same port selection. Install Help covers setup and pairing.
+- **Add free apps to Purchased without downloading and filter apps sold only in other regions.**
+  - Build numbers distinguish duplicate versions. Empty third-party lists preserve Apple’s license errors. Detail icons, menu previews and LiveContainer tips have updated layouts.
+- **Check balances for all accounts at once with concurrent requests.**
+- **TestFlight can monitor openings and auto-join. Monitoring stops once you join.**
+  - Choose the foreground interval and keep the screen awake. iOS schedules background checks. A normal 404 response no longer triggers a false network warning.
+- **Improved verification keyboard focus on iPad and IPA imports in Downloads and Packages.**
+  - The six-digit code stays visible during TestFlight verification. The file picker can reopen after cancellation.
+- **Clearer errors for system app installs and license files.**
+  - Improved universal UUID detection, license transfer and processing diagnostics. Download requests recheck the active account and device.
 
 #### Distribution Notice
-- **Get Builds & Matching Source on Afdian (One-Time Sponsorship)**: [**https://afdian.com/a/mengangs**](https://afdian.com/a/mengangs)
-  - Sponsorship on Afdian is a **one-time sponsorship** (not a required monthly subscription — Afdian's platform UI only displays "/month"); once verified, you retain ongoing access to future builds and matching source archives in the sponsor group or via `@ipadn_bot`. Selecting multiple months for extra support is warmly welcome—it keeps updates going strong, and future new projects will be opened first to higher-tier sponsors.
-  - The public GitHub repository (`mengangs/ipadn`) remains archived at **`v2.3.5`**.
-  - Starting with **`v2.3.6`**, official compiled unsigned Standard (`iPadn-2.4.2-unsigned.ipa`) and Lite (`iPadn-2.4.2-lite-unsigned.ipa`) builds together with the matching main-repository GPL-2.0 source archive (`source-v2.4.2.tar.gz`) are distributed together.
-- **Official Telegram Channel**: [**https://t.me/ipadn_official**](https://t.me/ipadn_official) (release announcements only).
-- **Verification & Overseas USDT Delivery Bot**: [**@ipadn_bot**](https://t.me/ipadn_bot) (verify Afdian orders for sponsor group access, or submit overseas USDT BEP20 proof for manual review and direct DM delivery).
-- Released under [GPL-2.0-or-later](LICENSE) for authorized personal backups, testing, and research; iPadn has no standalone official website (`ipadn.cn` is an unauthorized impersonation site) and is unaffiliated with Apple Inc., with all account or data risks assumed by the user.
+
+The sponsor group and [@ipadn_bot](https://t.me/ipadn_bot) provide official unsigned builds and the matching main-repository source archive under GPL-2.0-or-later. Sign the IPA before installing. Standard includes Live Activities, widgets and built-in loopback where signing permits. Lite requires one App ID and supports external loopback.
+
+[Afdian](https://afdian.com/a/mengangs) accepts one-time sponsorships. Its monthly display is a platform limitation. No recurring payment is required. Extra months of support are welcome, with priority access to future projects for higher contributors. The public repository stays archived at v2.3.5. The [official channel](https://t.me/ipadn_official) posts text announcements only.

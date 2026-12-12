@@ -145,6 +145,7 @@ struct StoreDownloadActionButton: View {
     var enabled = true
     var insideNavigationLink = false
     var alignment: Alignment = .center
+    var minSlotHeight: CGFloat = 36
     var idleAccessibilityLabel: String? = nil
     var onEnqueued: (() -> Void)? = nil
     var onRequireVerification: (() -> Void)? = nil
@@ -188,6 +189,7 @@ struct StoreDownloadActionButton: View {
             insideNavigationLink: insideNavigationLink,
             alignment: alignment,
             installedState: installedState,
+            minSlotHeight: minSlotHeight,
             action: { triggerAction(installedState: installedState) }
         )
     }
@@ -289,6 +291,7 @@ private struct StoreActionPhaseHost: View {
     let insideNavigationLink: Bool
     let alignment: Alignment
     var installedState: ToolStore.InstalledButtonState? = nil
+    let minSlotHeight: CGFloat
     let action: () -> Void
 
     private var phase: AppStoreActionPhase {
@@ -364,6 +367,7 @@ private struct StoreActionPhaseHost: View {
         AppStoreActionButton(
             phase: phase,
             alignment: alignment,
+            minSlotHeight: minSlotHeight,
             insideNavigationLink: insideNavigationLink,
             accessibilityLabelText: accessibilityLabelText,
             accessibilityValueText: accessibilityValueText,
@@ -443,11 +447,11 @@ struct RootView: View {
                 // setter runs synchronously on the tap, before any
                 // pop, so the flag still describes the tapped page.
                 if value == .search, tabs.id == .search, store.searchRootVisible {
-                    store.refreshGrossingChart()
+                    store.refreshGrossingChart(showHeaderSpinner: true)
                 }
                 // Same for 已购 (item 124).
                 if value == .purchased, tabs.id == .purchased, store.purchasedRootVisible {
-                    Task { await store.refreshOwned(); await store.refreshInstalledApps() }
+                    Task { await store.refreshOwnedFromTabTap(); await store.refreshInstalledApps() }
                 }
                 store.selectTab(value)
             }
@@ -519,9 +523,9 @@ struct RootView: View {
                             guard atRoot, destinations.indices.contains(index) else { return }
                             switch destinations[index].id {
                             case .search:
-                                store.refreshGrossingChart()
+                                store.refreshGrossingChart(showHeaderSpinner: true)
                             case .purchased:
-                                Task { await store.refreshOwned(); await store.refreshInstalledApps() }
+                                Task { await store.refreshOwnedFromTabTap(); await store.refreshInstalledApps() }
                             default:
                                 break
                             }

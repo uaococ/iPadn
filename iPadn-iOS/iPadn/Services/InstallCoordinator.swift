@@ -186,7 +186,8 @@ final class InstallCoordinator {
             case "upload":
                 stage = AppText.text("安装包传输中断")
             case "install":
-                stage = AppText.text("安装阶段失败")
+                stage = native.detail.lowercased().contains("verification")
+                    ? native.localizedDescription : AppText.text("安装阶段失败")
             default:
                 stage = AppText.text("安装失败")
             }

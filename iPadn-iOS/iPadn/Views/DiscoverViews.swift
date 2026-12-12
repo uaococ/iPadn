@@ -10,6 +10,9 @@ import SwiftUI
 final class GrossingChartState: ObservableObject {
     @Published private(set) var apps: [StoreApp] = []
     @Published private(set) var loading = true
+    /// Item 125: tab-tap refresh shows a small spinner after the
+    /// region label; pull-to-refresh shows only the system spinner.
+    @Published private(set) var headerRefreshing = false
     @Published private(set) var issue: String?
     /// The selected chart (item 103); switching loads that chart.
     @Published private(set) var kind: ChartKind = .grossing
@@ -25,8 +28,9 @@ final class GrossingChartState: ObservableObject {
         start(key: key, country: country, platform: platform)
     }
 
-    func refresh(country: String, platform: AppPlatform) {
-        start(key: "\(country)-\(platform.rawValue)-\(kind.rawValue)", country: country, platform: platform)
+    func refresh(country: String, platform: AppPlatform, showHeaderSpinner: Bool = false) {
+        start(key: "\(country)-\(platform.rawValue)-\(kind.rawValue)", country: country, platform: platform,
+              showHeaderSpinner: showHeaderSpinner)
     }
 
     /// Switching chart type loads the newly selected chart at once;
@@ -36,20 +40,25 @@ final class GrossingChartState: ObservableObject {
         refresh(country: country, platform: platform)
     }
 
-    private func start(key: String, country: String, platform: AppPlatform) {
+    private func start(key: String, country: String, platform: AppPlatform, showHeaderSpinner: Bool = false) {
         attemptedKey = key
         task?.cancel()
-        loading = true; issue = nil; apps = []
+        // Item 125: the displayed list stays in place during any
+        // refresh; the new list replaces it when loading finishes.
+        // Only a first load (nothing shown yet) gets the centred
+        // 正在刷新 placeholder.
+        loading = true; issue = nil
+        headerRefreshing = showHeaderSpinner && !apps.isEmpty
         let kind = kind
         task = Task { [weak self] in
             do {
                 let next = try await ChartService.apps(kind: kind, platform: platform, country: country)
                 guard let self, !Task.isCancelled else { return }
-                apps = next; loading = false
+                apps = next; loading = false; headerRefreshing = false
             } catch is CancellationError {
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                issue = error.localizedDescription; apps = []; loading = false
+                issue = error.localizedDescription; loading = false; headerRefreshing = false
             }
         }
     }
@@ -127,9 +136,13 @@ struct GrossingChartSection: View {
                 // Storefront on the left, chart switcher on the right
                 // (item 103): the same SegmentedBar as the purchased
                 // filter, so both bars share height/font/padding.
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: 8) {
                     Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
                         .textCase(nil)
+                    if chart.headerRefreshing {
+                        ProgressView().controlSize(.small)
+                            .accessibilityIdentifier("chart.refreshing")
+                    }
                     Spacer()
                     SegmentedBar(
                         options: [(.free, "免费榜"), (.paid, "付费榜"), (.grossing, "畅销榜")],

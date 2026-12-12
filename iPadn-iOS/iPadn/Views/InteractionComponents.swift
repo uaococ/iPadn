@@ -67,31 +67,68 @@ extension View {
 }
 
 struct PackageDocumentPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
     let completion: (Result<[URL], Error>) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard isPresented, coordinator.picker == nil else { return }
         // Providers disagree about the IPA UTI. Allow files here, then validate the
         // extension and archive contents in the import service instead of disabling IPAs.
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .archive], asCopy: true)
         picker.allowsMultipleSelection = true
         picker.shouldShowFileExtensions = true
-        picker.delegate = context.coordinator
-        return picker
+        picker.delegate = coordinator
+        coordinator.picker = picker
+        DispatchQueue.main.async {
+            guard coordinator.parent.isPresented, let root = host.view.window?.rootViewController else {
+                coordinator.finish(.failure(ToolError.message(AppText.text("无法打开文件选择器，请重试。"))))
+                return
+            }
+            var presenter = root
+            while let next = presenter.presentedViewController { presenter = next }
+            guard !presenter.isBeingDismissed, !(presenter is UIAlertController),
+                  presenter.viewIfLoaded?.window != nil else {
+                coordinator.finish(.failure(ToolError.message(AppText.text("无法打开文件选择器，请重试。"))))
+                return
+            }
+            presenter.present(picker, animated: true)
+            picker.presentationController?.delegate = coordinator
+        }
     }
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) { }
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let completion: (Result<[URL], Error>) -> Void
-        private var finished = false
-        init(completion: @escaping (Result<[URL], Error>) -> Void) { self.completion = completion }
+
+    @MainActor final class Coordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+        var parent: PackageDocumentPicker
+        var picker: UIDocumentPickerViewController?
+        init(_ parent: PackageDocumentPicker) { self.parent = parent }
+
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard !finished else { return }
-            finished = true
-            completion(.success(urls))
+            guard controller === picker else { return }
+            finish(.success(urls))
         }
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            guard !finished else { return }
-            finished = true
-            completion(.success([]))
+            if controller === picker { finish(nil) }
+        }
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            if presentationController.presentedViewController === picker { finish(nil) }
+        }
+        func finish(_ result: Result<[URL], Error>?) {
+            guard let controller = picker else { return }
+            picker = nil
+            parent.isPresented = false
+            guard let result else { return }
+            // Defer opening details / dismissing the host sheet until UIKit is done.
+            let complete = parent.completion
+            Task { @MainActor in
+                for _ in 0..<40 {
+                    guard controller.presentingViewController != nil else { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                complete(result)
+            }
         }
     }
 }

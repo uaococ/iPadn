@@ -395,6 +395,66 @@
         }
       }
     },
+    "10.7.0.1 回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 回环"
+          }
+        }
+      }
+    },
+    "10.7.0.1 回环已连通，但系统拒绝了当前配对凭证（常见于系统升级、修改锁屏密码或还原后）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 回环已连通，但系统拒绝了当前配对凭证（常见于系统升级、修改锁屏密码或还原后）。"
+          }
+        }
+      }
+    },
+    "10.7.0.1 回环已连通，尚需完成配对": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 回环已连通，尚需完成配对"
+          }
+        }
+      }
+    },
+    "10.7.0.1 回环未连通": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 回环未连通"
+          }
+        }
+      }
+    },
+    "10.7.0.1 回环连接中断": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 回环连接中断"
+          }
+        }
+      }
+    },
+    "10.7.0.1 本机回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.7.0.1 本机回环"
+          }
+        }
+      }
+    },
     "12 位十六进制字符": {
       "localizations": {
         "zh-Hans": {
@@ -612,6 +672,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 未返回完整登录信息，请重试"
+          }
+        }
+      }
+    },
+    "Apple 未返回此 Arcade 游戏的下载信息（403），具体原因未知。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 未返回此 Arcade 游戏的下载信息（403），具体原因未知。"
           }
         }
       }
@@ -1851,6 +1921,16 @@
         }
       }
     },
+    "仅扫描到局域网其他设备": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅扫描到局域网其他设备"
+          }
+        }
+      }
+    },
     "仅支持 DMG、PKG 或 ZIP 安装包链接": {
       "localizations": {
         "zh-Hans": {
@@ -1920,6 +2000,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅账号配置（无 Cookie/令牌）"
+          }
+        }
+      }
+    },
+    "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS。仅在原生安装时按需开启；若正在使用 Stash 等自带回环的代理工具，保持关闭即可（系统同时仅允许一个 VPN 通道）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS。仅在原生安装时按需开启；若正在使用 Stash 等自带回环的代理工具，保持关闭即可（系统同时仅允许一个 VPN 通道）。"
+          }
+        }
+      }
+    },
+    "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。"
+          }
+        }
+      }
+    },
+    "仅路由 10.7.0.1，不接管网络流量或 DNS；需连 Wi-Fi（无 Wi-Fi 时下完包开飞行模式）。使用 Stash 等自带回环的代理工具时保持关闭即可。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅路由 10.7.0.1，不接管网络流量或 DNS；需连 Wi-Fi（无 Wi-Fi 时下完包开飞行模式）。使用 Stash 等自带回环的代理工具时保持关闭即可。"
           }
         }
       }
@@ -2115,6 +2225,16 @@
         }
       }
     },
+    "会话状态": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话状态"
+          }
+        }
+      }
+    },
     "传输安装包 %lld%%": {
       "localizations": {
         "zh-Hans": {
@@ -2201,6 +2321,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用 %@"
+          }
+        }
+      }
+    },
+    "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。"
           }
         }
       }
@@ -2446,6 +2576,16 @@
         }
       }
     },
+    "全部账号余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部账号余额"
+          }
+        }
+      }
+    },
     "关注": {
       "localizations": {
         "zh-Hans": {
@@ -2662,6 +2802,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "内核拒绝了映射参数（EINVAL），该二进制可能不是受支持的加密布局。"
+          }
+        }
+      }
+    },
+    "内核解密输出未通过校验": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核解密输出未通过校验"
+          }
+        }
+      }
+    },
+    "内置回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置回环"
+          }
+        }
+      }
+    },
+    "内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。"
           }
         }
       }
@@ -2978,6 +3148,16 @@
         }
       }
     },
+    "前置检查回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前置检查回环"
+          }
+        }
+      }
+    },
     "剩余 %lld 分钟": {
       "localizations": {
         "zh-Hans": {
@@ -3221,6 +3401,16 @@
         }
       }
     },
+    "原生安装可选的内置回环，不用 LocalDevVPN。开启会断开当前 VPN；已用其他工具连接 10.7.0.1 时请保持关闭。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生安装可选的内置回环，不用 LocalDevVPN。开启会断开当前 VPN；已用其他工具连接 10.7.0.1 时请保持关闭。"
+          }
+        }
+      }
+    },
     "原生安装失败（%@）": {
       "localizations": {
         "zh-Hans": {
@@ -3241,12 +3431,32 @@
         }
       }
     },
+    "原生安装说明": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生安装说明"
+          }
+        }
+      }
+    },
     "原生安装需要 iOS 17.4 及以上系统": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "原生安装需要 iOS 17.4 及以上系统"
+          }
+        }
+      }
+    },
+    "原生安装需要 iOS 17.4 及以上系统。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生安装需要 iOS 17.4 及以上系统。"
           }
         }
       }
@@ -4004,6 +4214,26 @@
         }
       }
     },
+    "在电脑上使用 idevice_pair 为这台设备生成远程配对（RPPairing）文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」即可。系统更新、修改锁屏密码或还原后可能需要重新生成。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上使用 idevice_pair 为这台设备生成远程配对（RPPairing）文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」即可。系统更新、修改锁屏密码或还原后可能需要重新生成。"
+          }
+        }
+      }
+    },
+    "在线安装文档": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在线安装文档"
+          }
+        }
+      }
+    },
     "地区": {
       "localizations": {
         "zh-Hans": {
@@ -4174,6 +4404,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "外接配件"
+          }
+        }
+      }
+    },
+    "外部代理": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部代理"
           }
         }
       }
@@ -5751,6 +5991,16 @@
         }
       }
     },
+    "已开启": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启"
+          }
+        }
+      }
+    },
     "已开启代理：如果无法安装，请为 %@ 添加直连（DIRECT）规则。": {
       "localizations": {
         "zh-Hans": {
@@ -5777,6 +6027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已开始下载新版本"
+          }
+        }
+      }
+    },
+    "已成功探测到本机回环通道（端口 %@），但尚未导入本机配对凭证。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已成功探测到本机回环通道（端口 %@），但尚未导入本机配对凭证。"
           }
         }
       }
@@ -6088,6 +6348,26 @@
         }
       }
     },
+    "已连通（内置）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连通（内置）"
+          }
+        }
+      }
+    },
+    "已连通（外部工具）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连通（外部工具）"
+          }
+        }
+      }
+    },
     "已退出登录": {
       "localizations": {
         "zh-Hans": {
@@ -6306,6 +6586,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。"
+          }
+        }
+      }
+    },
+    "开启内置回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启内置回环"
+          }
+        }
+      }
+    },
+    "开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。"
+          }
+        }
+      }
+    },
+    "开启内置回环并重测": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启内置回环并重测"
           }
         }
       }
@@ -7494,6 +7804,16 @@
         }
       }
     },
+    "无法建立本机安装通道": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法建立本机安装通道"
+          }
+        }
+      }
+    },
     "无法开始安装，请检查安装方式，或导出安装包。": {
       "localizations": {
         "zh-Hans": {
@@ -7530,6 +7850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法打开描述文件，请稍后重试。"
+          }
+        }
+      }
+    },
+    "无法打开文件选择器，请重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开文件选择器，请重试。"
           }
         }
       }
@@ -7684,6 +8014,16 @@
         }
       }
     },
+    "无法读取当前配对凭证，请重新配对或重新导入。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取当前配对凭证，请重新配对或重新导入。"
+          }
+        }
+      }
+    },
     "无法读取所选图片，请换一张重试": {
       "localizations": {
         "zh-Hans": {
@@ -7720,6 +8060,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法读取配对文件，请重新导入。"
+          }
+        }
+      }
+    },
+    "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。"
           }
         }
       }
@@ -7867,6 +8217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂停下载尚未完成，请稍后重试删除"
+          }
+        }
+      }
+    },
+    "暂无余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无余额"
           }
         }
       }
@@ -8262,6 +8622,16 @@
         }
       }
     },
+    "未开启": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未开启"
+          }
+        }
+      }
+    },
     "未检查": {
       "localizations": {
         "zh-Hans": {
@@ -8292,6 +8662,16 @@
         }
       }
     },
+    "未能写入系统 VPN 配置（可能取消了系统授权或当前签名缺少网络扩展权限）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能写入系统 VPN 配置（可能取消了系统授权或当前签名缺少网络扩展权限）。"
+          }
+        }
+      }
+    },
     "未能获取免费应用许可，请先在 App Store 获取后重试": {
       "localizations": {
         "zh-Hans": {
@@ -8318,6 +8698,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "未获取该版本图标"
+          }
+        }
+      }
+    },
+    "未返回": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未返回"
+          }
+        }
+      }
+    },
+    "未连通": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连通"
           }
         }
       }
@@ -8402,12 +8802,62 @@
         }
       }
     },
+    "本机回环": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机回环"
+          }
+        }
+      }
+    },
+    "本机回环地址 10.7.0.1:%@ 暂无响应，安装服务无法到达这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机回环地址 10.7.0.1:%@ 暂无响应，安装服务无法到达这台设备。"
+          }
+        }
+      }
+    },
+    "本机回环（端口 %@）与配对凭证均已通过校验。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机回环（端口 %@）与配对凭证均已通过校验。"
+          }
+        }
+      }
+    },
     "本机证书": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "本机证书"
+          }
+        }
+      }
+    },
+    "本机配对": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机配对"
+          }
+        }
+      }
+    },
+    "本机配对已失效或不匹配": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机配对已失效或不匹配"
           }
         }
       }
@@ -8562,12 +9012,42 @@
         }
       }
     },
+    "检查全部账号余额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查全部账号余额"
+          }
+        }
+      }
+    },
     "检查到包内所有 Mach-O 都没有加密（cryptid = 0）。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "检查到包内所有 Mach-O 都没有加密（cryptid = 0）。"
+          }
+        }
+      }
+    },
+    "检查回环与连接": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查回环与连接"
+          }
+        }
+      }
+    },
+    "检查失败": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查失败"
           }
         }
       }
@@ -8642,6 +9122,16 @@
         }
       }
     },
+    "检测中…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测中…"
+          }
+        }
+      }
+    },
     "检测全部来源": {
       "localizations": {
         "zh-Hans": {
@@ -8658,6 +9148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测到当前签名的 App Group 标识被重签工具重复拼接了 TeamID，系统无法挂载共享容器。"
+          }
+        }
+      }
+    },
+    "检测到该 IPA 的授权文件（SC_Info/*.sinf）为 Apple 非个性化 UUID 通用格式，而非传统的账号绑定 sinf 格式。系统内核在免越狱解密路径下虽返回成功，但输出内容仍为高熵密文，无法还原有效代码。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到该 IPA 的授权文件（SC_Info/*.sinf）为 Apple 非个性化 UUID 通用格式，而非传统的账号绑定 sinf 格式。系统内核在免越狱解密路径下虽返回成功，但输出内容仍为高熵密文，无法还原有效代码。"
           }
         }
       }
@@ -8728,6 +9228,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在保存任务，请稍后重试"
+          }
+        }
+      }
+    },
+    "正在关闭…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在关闭…"
           }
         }
       }
@@ -9294,6 +9804,16 @@
         }
       }
     },
+    "此应用使用 Apple 通用加密授权，暂不支持本机解密": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此应用使用 Apple 通用加密授权，暂不支持本机解密"
+          }
+        }
+      }
+    },
     "此应用在账号地区（%@）不可用，请更换对应地区账号后再试。": {
       "localizations": {
         "zh-Hans": {
@@ -9714,6 +10234,26 @@
         }
       }
     },
+    "点按「在本机配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按「在本机配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。"
+          }
+        }
+      }
+    },
+    "点按上方「在本机配对」完成一次配对即可使用原生安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按上方「在本机配对」完成一次配对即可使用原生安装。"
+          }
+        }
+      }
+    },
     "点按关闭提示": {
       "localizations": {
         "zh-Hans": {
@@ -10126,6 +10666,16 @@
         }
       }
     },
+    "确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）"
+          }
+        }
+      }
+    },
     "确认通过外部链接下载？": {
       "localizations": {
         "zh-Hans": {
@@ -10347,6 +10897,16 @@
         }
       }
     },
+    "系统内核返回了成功并读回全部页面，但解密结果仍为高熵密文（未还原出有效 ARM64 指令），已中止导出以防产出损坏的 IPA。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统内核返回了成功并读回全部页面，但解密结果仍为高熵密文（未还原出有效 ARM64 指令），已中止导出以防产出损坏的 IPA。"
+          }
+        }
+      }
+    },
     "系统安装失败：%@": {
       "localizations": {
         "zh-Hans": {
@@ -10393,6 +10953,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统无法为该授权建立解密上下文"
+          }
+        }
+      }
+    },
+    "系统无法验证此内置应用。请从 App Store 恢复该应用，或在「设置」中检查系统更新。此版本可能与当前系统不兼容。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统无法验证此内置应用。请从 App Store 恢复该应用，或在「设置」中检查系统更新。此版本可能与当前系统不兼容。"
           }
         }
       }
@@ -10447,6 +11017,26 @@
         }
       }
     },
+    "系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新生成并导入。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新生成并导入。"
+          }
+        }
+      }
+    },
+    "系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请点按「重新配对」在本机重新配对。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请点按「重新配对」在本机重新配对。"
+          }
+        }
+      }
+    },
     "系统没有接受这份配对文件。配对文件可能已失效（系统更新、还原或重新信任电脑之后），请在电脑上重新生成并导入。": {
       "localizations": {
         "zh-Hans": {
@@ -10473,6 +11063,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统没能连接到 iPadn 的本机安装服务。请在「设置 › 通用 › 关于本机 › 证书信任设置」中确认已开启 iPadn 本机安装 CA；也可以改用一键安装。"
+          }
+        }
+      }
+    },
+    "系统版本不支持原生安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统版本不支持原生安装"
           }
         }
       }
@@ -10623,6 +11223,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "网络"
+          }
+        }
+      }
+    },
+    "网络条件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络条件"
           }
         }
       }
@@ -11376,6 +11986,16 @@
         }
       }
     },
+    "该应用可能使用了本机免越狱静态解密暂不支持的 FairPlay 授权或加密模式；展开技术详情可查看内核返回与熵值记录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该应用可能使用了本机免越狱静态解密暂不支持的 FairPlay 授权或加密模式；展开技术详情可查看内核返回与熵值记录。"
+          }
+        }
+      }
+    },
     "该应用尚未在这个账号所属地区上架。": {
       "localizations": {
         "zh-Hans": {
@@ -11516,6 +12136,26 @@
         }
       }
     },
+    "请保持设备处于解锁状态、确认回环稳定后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持设备处于解锁状态、确认回环稳定后重试。"
+          }
+        }
+      }
+    },
+    "请保持设备解锁并确认回环稳定后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持设备解锁并确认回环稳定后重试。"
+          }
+        }
+      }
+    },
     "请先切换至原下载账号：%@": {
       "localizations": {
         "zh-Hans": {
@@ -11596,6 +12236,16 @@
         }
       }
     },
+    "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。"
+          }
+        }
+      }
+    },
     "请先登录 Apple 账号": {
       "localizations": {
         "zh-Hans": {
@@ -11666,6 +12316,16 @@
         }
       }
     },
+    "请在电脑上重新生成这台设备的远程配对文件后导入。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上重新生成这台设备的远程配对文件后导入。"
+          }
+        }
+      }
+    },
     "请在系统弹窗中确认安装。": {
       "localizations": {
         "zh-Hans": {
@@ -11726,12 +12386,32 @@
         }
       }
     },
+    "请导入这台设备的远程配对文件后即可使用原生安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请导入这台设备的远程配对文件后即可使用原生安装。"
+          }
+        }
+      }
+    },
     "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "请打开「设置 › 隐私与安全性 › 开发者模式」，点按「与 iPadn 配对」（注意不是设置首页的「开发者」）。"
+          }
+        }
+      }
+    },
+    "请改用「一键安装」或「本机证书」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请改用「一键安装」或「本机证书」。"
           }
         }
       }
@@ -11752,6 +12432,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "请用下载该应用时所用的 Apple 账号在系统 App Store 登录一次（App Store → 头像 → 登录），然后重试解密；若是 Apple Arcade 游戏，请先确认订阅有效并在系统 App Store 或启动一次该游戏刷新本机授权后再试。"
+          }
+        }
+      }
+    },
+    "请直接点按上方「重新配对」生成新的本机配对。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请直接点按上方「重新配对」生成新的本机配对。"
+          }
+        }
+      }
+    },
+    "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。"
           }
         }
       }
@@ -11853,6 +12553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "请选择 IPA 安装包"
+          }
+        }
+      }
+    },
+    "请重新开启回环连接后再点按检查。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新开启回环连接后再点按检查。"
           }
         }
       }
@@ -12473,6 +13183,16 @@
         }
       }
     },
+    "这是部分免费应用（如 Google 系列等）采用的特殊 FairPlay 授权机制导致的系统级限制，重试通常无法解决；该原始 IPA 本身完整，若已配置本机配对，仍可直接通过「原生安装」使用（无需解密）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是部分免费应用（如 Google 系列等）采用的特殊 FairPlay 授权机制导致的系统级限制，重试通常无法解决；该原始 IPA 本身完整，若已配置本机配对，仍可直接通过「原生安装」使用（无需解密）。"
+          }
+        }
+      }
+    },
     "这次产物可能无法直接安装使用；重试，或换一个完整的原始 IPA。": {
       "localizations": {
         "zh-Hans": {
@@ -12539,6 +13259,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接本机通道…"
+          }
+        }
+      }
+    },
+    "连接检查未完成": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接检查未完成"
+          }
+        }
+      }
+    },
+    "连接正常，可以使用原生安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接正常，可以使用原生安装"
           }
         }
       }
@@ -12684,6 +13424,16 @@
         }
       }
     },
+    "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并开启 10.7.0.1 环回（如 Stash「设置 › 隧道」开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN；降级旧版代理后记得开启「阻止 App Store 更新」）。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并开启 10.7.0.1 环回（如 Stash「设置 › 隧道」开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN；降级旧版代理后记得开启「阻止 App Store 更新」）。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。"
+          }
+        }
+      }
+    },
     "通过系统自带的安装服务安装，效果与用电脑安装相同。\n1. 点按「在本机配对」，然后打开「设置 › 隐私与安全性 › 开发者模式」（注意：不是设置首页里的「开发者」），点按「与 iPadn 配对」，输入 iPadn 显示的配对码。看不到开发者模式时，需要先在该页面开启并重启设备。\n2. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并打开 LocalDevVPN 点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n修改锁屏密码、系统还原后需要重新配对。安装包不会离开这台设备。": {
       "localizations": {
         "zh-Hans": {
@@ -12700,6 +13450,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并在 LocalDevVPN 中点按连接，或使用已配置好 10.7.0.1 环回路由的代理工具。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。"
+          }
+        }
+      }
+    },
+    "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并开启 10.7.0.1 环回（如 Stash「设置 › 隧道」开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN）。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过系统自带的安装服务安装，效果与用电脑安装相同。需要两样东西：\n1. 确保已连接 Wi-Fi（户外无 Wi-Fi 时可下完包后开启飞行模式），并开启 10.7.0.1 环回（如 Stash「设置 › 隧道」开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN）。\n2. 在电脑上用 idevice_pair 为这台设备生成「远程配对（RPPairing）」文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」，也可以从其他位置选取。系统更新或还原后可能需要重新生成。\n安装包不会离开这台设备。"
+          }
+        }
+      }
+    },
+    "通过系统自带的安装服务直接安装，效果与用电脑安装相同：App Store 可识别并正常更新，可直接覆盖同应用且保留数据，安装包不会离开这台设备。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过系统自带的安装服务直接安装，效果与用电脑安装相同：App Store 可识别并正常更新，可直接覆盖同应用且保留数据，安装包不会离开这台设备。"
           }
         }
       }
@@ -12750,6 +13520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分成功意味着仍有内容未完成解密。即使已经生成 IPA，也不能视为完整可用的产物。校验未通过可能是加密残留或读取等问题，应结合已有技术详情判断。校验通过也不保证可以直接安装运行。"
+          }
+        }
+      }
+    },
+    "配对凭证": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对凭证"
           }
         }
       }
@@ -13034,6 +13814,16 @@
         }
       }
     },
+    "附近发现了 %lld 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附近发现了 %lld 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。"
+          }
+        }
+      }
+    },
     "降价": {
       "localizations": {
         "zh-Hans": {
@@ -13114,6 +13904,16 @@
         }
       }
     },
+    "需双重认证": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需双重认证"
+          }
+        }
+      }
+    },
     "需要下载语言包": {
       "localizations": {
         "zh-Hans": {
@@ -13164,6 +13964,16 @@
         }
       }
     },
+    "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。"
+          }
+        }
+      }
+    },
     "需要重新安装并信任新的描述文件。": {
       "localizations": {
         "zh-Hans": {
@@ -13180,6 +13990,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要重新登录"
+          }
+        }
+      }
+    },
+    "需重新登录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需重新登录"
           }
         }
       }

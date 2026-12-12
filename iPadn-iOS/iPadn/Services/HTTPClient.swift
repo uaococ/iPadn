@@ -68,6 +68,9 @@ enum RequestFailureLog {
 }
 
 final class HTTPClient: Sendable {
+    private struct DownloadProofChallenge: Error {
+        let response: HTTPURLResponse
+    }
     static let shared = HTTPClient()
     static let userAgent = "Configurator/2.21 (Macintosh; OS X 15.2; 24C5089c) AppleWebKit/0620.1.16.11.6"
     private let session: URLSession
@@ -339,7 +342,32 @@ final class HTTPClient: Sendable {
                 continue
             }
             guard (200..<300).contains(response.statusCode) else {
-                RequestFailureLog.record(current, status: response.statusCode)
+                if response.statusCode == 403, current.host == "downloaddispatch.itunes.apple.com" {
+                    if data.isEmpty, refreshHeaders != nil, !authentication,
+                       AppleAuthentication.isDownloadProofChallenge(response, method: activeMethod) {
+                        RequestFailureLog.record(current, status: 403, stage: "download-device-proof")
+                        throw DownloadProofChallenge(response: response)
+                    }
+                    // Preserve only the response format and allowlisted error codes.
+                    let format: String
+                    if data.isEmpty {
+                        if response.value(forHTTPHeaderField: "Retry-After") != nil {
+                            format = "retry-after"
+                        } else if response.value(forHTTPHeaderField: "WWW-Authenticate") != nil {
+                            format = "authentication"
+                        } else {
+                            format = "empty"
+                        }
+                    } else if data.count <= 65536, let raw = try? ApplePropertyList.dictionary(data) {
+                        format = "plist"
+                        RequestFailureLog.recordAppleFailure(current, response: raw, stage: "download")
+                    } else {
+                        format = response.mimeType == "text/html" ? "html" : "other"
+                    }
+                    RequestFailureLog.record(current, status: 403, stage: "download-" + format)
+                } else {
+                    RequestFailureLog.record(current, status: response.statusCode)
+                }
                 throw HTTPStatusError(code: response.statusCode)
             }
             return (data, response)
@@ -421,9 +449,18 @@ final class HTTPClient: Sendable {
     func plist(_ url: URL, body: Data, headers: [String: String], allowRedirects: Bool = true,
                retryTransient: Bool = false,
                refreshHeaders: ((URL) async throws -> [String: String])? = nil) async throws -> ([String: Any], HTTPURLResponse) {
-        let (data, response) = try await request(url, method: "POST", body: body, headers: headers,
-                                                 appleRedirects: allowRedirects, allowRedirects: allowRedirects,
-                                                 retryTransient: retryTransient, refreshHeaders: refreshHeaders)
+        let data: Data, response: HTTPURLResponse
+        do {
+            (data, response) = try await request(url, method: "POST", body: body, headers: headers,
+                                                appleRedirects: allowRedirects, allowRedirects: allowRedirects,
+                                                retryTransient: retryTransient, refreshHeaders: refreshHeaders)
+        } catch let challenge as DownloadProofChallenge {
+            // Only withStoreProof may consume this response. It handles the
+            // challenge and bounds replay. It never uses a 403 as a ticket.
+            guard refreshHeaders != nil, AppleAuthentication.needsStoreProof(url),
+                  url.host == challenge.response.url?.host else { throw HTTPStatusError(code: 403) }
+            return ([:], challenge.response)
+        }
         do {
             let dictionary = try ApplePropertyList.dictionary(data)
             return (dictionary, response)

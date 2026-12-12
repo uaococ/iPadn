@@ -22,7 +22,6 @@ struct PackagesView: View {
     @State private var importProcessed = 0
     @State private var importSucceeded = 0
     @State private var importAllowsAutoOpen = false
-    @State private var pendingImport: [URL] = []
     @State private var importIssue: String?
     @State private var presentation: PackageFilePresentation?
 
@@ -69,18 +68,13 @@ struct PackagesView: View {
             .toolPage()
             .rootTabBar("解密", headerScrolledAway: headerAway)
             .packageFilePresenter($presentation)
-            .sheet(isPresented: $picking, onDismiss: {
-                let urls = pendingImport
-                pendingImport = []
-                if !urls.isEmpty { importFiles(urls) }
-            }) {
-                PackageDocumentPicker { result in
+            .background {
+                PackageDocumentPicker(isPresented: $picking) { result in
                     switch result {
-                    case .success(let urls): pendingImport = urls
+                    case .success(let urls): importFiles(urls)
                     case .failure(let error): importIssue = error.localizedDescription
                     }
-                    picking = false
-                }.ignoresSafeArea()
+                }.frame(width: 0, height: 0)
             }
             .task { await refreshFiles() }
             .task(id: completionKey) { await refreshFiles(); finishImports() }
@@ -457,7 +451,6 @@ struct PackagesView: View {
         importAllowsAutoOpen = urls.count == 1
         term = ""
         importIssue = nil
-        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
         Task { @MainActor in
             for url in urls {
                 let before = Set(manager.jobs.map(\.id))
@@ -468,9 +461,7 @@ struct PackagesView: View {
                     importIssue = (importIssue.map { $0 + "\n" } ?? "") + url.lastPathComponent + ": " + error.localizedDescription
                 }
                 importProcessed += 1
-                if url.resolvingSymlinksInPath().path.hasPrefix(temporary) {
-                    try? FileManager.default.removeItem(at: url)
-                }
+                DocumentImportReader.cleanupImportedCopyIfTemporary(url)
             }
             importing = false
             finishImports()

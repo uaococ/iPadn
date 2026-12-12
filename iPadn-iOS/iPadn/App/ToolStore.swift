@@ -373,8 +373,17 @@ final class ToolStore: ObservableObject {
     /// Re-tapping 搜索 while on the home root page refreshes the
     /// grossing chart (items 88-89); switching to it, or tapping it
     /// from a detail page to return home, does not.
-    func refreshGrossingChart() {
-        chart.refresh(country: settings.store.country, platform: settings.store.platform)
+    func refreshGrossingChart(showHeaderSpinner: Bool = false) {
+        chart.refresh(country: settings.store.country, platform: settings.store.platform,
+                      showHeaderSpinner: showHeaderSpinner)
+    }
+    /// Item 125: tab-tap refresh of 已购 shows a small spinner after
+    /// the region label; pull-to-refresh shows only the system one.
+    @Published private(set) var purchasedTapRefreshing = false
+    func refreshOwnedFromTabTap() async {
+        purchasedTapRefreshing = true
+        defer { purchasedTapRefreshing = false }
+        await refreshOwned()
     }
     var tab: Int {
         get { tabs.selection }
@@ -2502,8 +2511,8 @@ final class ToolStore: ObservableObject {
         updatesChecked = (Date(), keys, newest)
     }
 
-    /// Whether each purchase is still on sale in the account's storefront
-    /// (false: removed, but the account can still download it). Empty until checked.
+    /// Whether each purchase is still on sale in at least one storefront
+    /// (false: removed globally, but the account can still download it). Empty until checked.
     @Published private(set) var ownedListed: [String: Bool] = [:] {
         didSet { ownedListedVersion &+= 1 }
     }
@@ -2511,23 +2520,24 @@ final class ToolStore: ObservableObject {
 
     /// Looks up every purchase across the account's storefront and major storefronts
     /// so cross-region purchases (after switching Apple ID regions) or rate-limited
-    /// chunks are never falsely flagged as delisted. Returns how many are verified
-    /// delisted, or nil when the lookup could not be verified.
+    /// chunks are never falsely flagged as delisted. Returns counts of globally
+    /// delisted and other-region-only apps, or nil when the lookup could not be verified.
     func checkOwnedListings() async -> Int? {
         guard !owned.isEmpty, !checkingListings else { return nil }
         let accountID = apple.activeID
-        let primary = watchCountry
+        let primary = watchCountry.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let secondary = settings.store.country.uppercased()
         let ids = owned.map(\.id)
         checkingListings = true
         defer { checkingListings = false }
-        let (verified, anySucceeded) = await StoreService.verifyOwnedListings(
+        let result = await StoreService.verifyOwnedListings(
             ids: ids,
             primaryCountry: primary,
             secondaryCountry: secondary == primary ? nil : secondary
         )
         guard !Task.isCancelled, apple.activeID == accountID else { return nil }
-        guard anySucceeded else { return nil }
+        guard result.anySucceeded else { return nil }
+        let verified = result.statuses
         let hasUnverifiedOnly = !verified.values.contains(.delisted) && verified.values.contains(.inconclusive)
         if hasUnverifiedOnly && !verified.values.contains(.listed) {
             return nil

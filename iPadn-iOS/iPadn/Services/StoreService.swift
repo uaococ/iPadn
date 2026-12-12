@@ -258,16 +258,24 @@ enum StoreService {
             if let version = platformExternalVersionID(version: offer["version"] as? [String: Any] ?? [:],
                                                        buyParams: plistString(offer["buyParams"])) { return version }
         }
-        let family = platform == .iPadOS ? "ipad" : "iphone"
-        guard let url = URL(string: "https://apps.apple.com/api/apps/v1/catalog/\(country.lowercased())/apps/\(id)?platform=\(family)"),
-              let data = try? await HTTPClient.shared.json(url) as? [String: Any] else { return nil }
-        return catalogVersionID(data, id: id, bundleID: bundleID, family: family)
+        return await catalogVersion(id, bundleID: bundleID, country: country, platform: platform)
     }
 
-    static func catalogVersionID(_ data: [String: Any], id: String, bundleID: String, family: String) -> String? {
+    static func catalogVersion(_ id: String, bundleID: String, country: String, platform: AppPlatform,
+                               arcadeOnly: Bool = false) async -> String? {
+        let family = platform == .iPadOS ? "ipad" : "iphone"
+        guard let url = URL(string: "https://apps.apple.com/api/apps/v1/catalog/\(country.lowercased())/apps/\(id)?platform=\(family)"),
+              let data = try? await HTTPClient.shared.json(url, timeoutInterval: arcadeOnly ? 5 : nil,
+                                                           retryTransient: arcadeOnly ? false : nil) as? [String: Any] else { return nil }
+        return catalogVersionID(data, id: id, bundleID: bundleID, family: family, arcadeOnly: arcadeOnly)
+    }
+
+    static func catalogVersionID(_ data: [String: Any], id: String, bundleID: String, family: String,
+                                 arcadeOnly: Bool = false) -> String? {
         guard let items = data["data"] as? [[String: Any]], items.count == 1, let item = items.first,
               plistString(item["id"]) == id, plistString(item["type"]) == "apps",
               let attributes = item["attributes"] as? [String: Any],
+              !arcadeOnly || attributes["supportsArcade"] as? Bool == true,
               (attributes["deviceFamilies"] as? [String] ?? []).contains(family),
               let ios = (attributes["platformAttributes"] as? [String: Any])?["ios"] as? [String: Any],
               bundleID.isEmpty || plistString(ios["bundleId"]) == bundleID else { return nil }
@@ -386,22 +394,34 @@ enum StoreService {
     /// region-exclusive apps are never misclassified as delisted. Chunks that fail due
     /// to transient rate-limiting/network errors remain `.inconclusive` rather than
     /// being falsely flagged `.delisted`.
+    struct OwnedListingsVerification: Sendable {
+        let statuses: [String: DelistedVerification]
+        let listedCountries: [String: String]
+        let primaryCleanlyProbed: Bool
+        let anySucceeded: Bool
+    }
+
     static func verifyOwnedListings(
         ids: [String],
         primaryCountry: String,
         secondaryCountry: String? = nil
-    ) async -> (statuses: [String: DelistedVerification], anySucceeded: Bool) {
+    ) async -> OwnedListingsVerification {
         let validIDs = Array(Set(ids.filter { UInt64($0).map { $0 > 0 } == true })).sorted()
-        guard !validIDs.isEmpty else { return ([:], true) }
+        guard !validIDs.isEmpty else {
+            return OwnedListingsVerification(statuses: [:], listedCountries: [:], primaryCleanlyProbed: true, anySucceeded: true)
+        }
 
+        let normalizedPrimary = primaryCountry.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         var seenCountry = Set<String>()
-        let candidateCountries = ([primaryCountry, secondaryCountry ?? ""] + fallbackCountries + ["TR", "MO"])
+        let candidateCountries = ([normalizedPrimary, secondaryCountry ?? ""] + fallbackCountries + ["TR", "MO"])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
             .filter { !$0.isEmpty && seenCountry.insert($0).inserted }
 
         var remaining = Set(validIDs)
         var statuses: [String: DelistedVerification] = [:]
+        var listedCountries: [String: String] = [:]
         var anySucceeded = false
+        var primaryCleanlyProbed = false
         var hadUnrecoveredFailure = false
 
         func probeCountry(_ country: String, targetIDs: [String]) async -> Bool {
@@ -442,6 +462,7 @@ enum StoreService {
                             for row in result.rows ?? [] {
                                 if remaining.remove(row.app.id) != nil {
                                     statuses[row.app.id] = .listed
+                                    listedCountries[row.app.id] = country
                                 }
                             }
                         }
@@ -452,12 +473,27 @@ enum StoreService {
         }
 
         var failedCountries: [String] = []
-        for country in candidateCountries {
+        for (index, country) in candidateCountries.enumerated() {
             guard !remaining.isEmpty, !Task.isCancelled else { break }
-            let ok = await probeCountry(country, targetIDs: Array(remaining).sorted())
+            var ok = await probeCountry(country, targetIDs: Array(remaining).sorted())
+            // Retry the account's primary storefront immediately before probing
+            // fallback storefronts so current-region apps are never mislabeled
+            // as other-region due to a transient rate-limit burst.
+            if index == 0 && !ok && !remaining.isEmpty && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !Task.isCancelled {
+                    ok = await probeCountry(country, targetIDs: Array(remaining).sorted())
+                }
+            }
+            if index == 0 && ok {
+                primaryCleanlyProbed = true
+            }
             if !ok, !Task.isCancelled {
                 failedCountries.append(country)
             }
+        }
+        if candidateCountries.first == normalizedPrimary && remaining.isEmpty && !failedCountries.contains(normalizedPrimary) {
+            primaryCleanlyProbed = true
         }
 
         // Second pass only for storefronts that failed on the first sweep.
@@ -490,6 +526,7 @@ enum StoreService {
                             let id = plistString(row["trackId"])
                             if remaining.remove(id) != nil {
                                 statuses[id] = .listed
+                                listedCountries[id] = country
                             }
                         }
                     }
@@ -500,7 +537,12 @@ enum StoreService {
         for id in remaining {
             statuses[id] = (anySucceeded && !hadUnrecoveredFailure && !Task.isCancelled) ? .delisted : .inconclusive
         }
-        return (statuses, anySucceeded)
+        return OwnedListingsVerification(
+            statuses: statuses,
+            listedCountries: listedCountries,
+            primaryCleanlyProbed: primaryCleanlyProbed,
+            anySucceeded: anySucceeded
+        )
     }
 
     enum DelistedVerification: Equatable, Sendable {

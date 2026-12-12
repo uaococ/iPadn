@@ -162,13 +162,22 @@ with zipfile.ZipFile(ipa) as archive:
     has_native_symbols = any(symbol in executable for symbol in native_symbols)
     native = has_native_symbols or (prefix + 'idevice-MIT.txt') in namelist
     extension = prefix + 'PlugIns/iPadnLiveActivity.appex/'
+    loopback_extension = prefix + 'PlugIns/iPadnLoopback.appex/'
+    if args.lite:
+        assert not any(name.startswith(prefix + 'PlugIns/') and name.endswith('.appex/Info.plist') for name in namelist), (
+            'Lite IPA must not contain app extensions'
+        )
     if native or os.environ.get('IPADN_REQUIRE_NATIVE') == '1':
         for symbol in native_symbols:
             assert symbol in executable, 'Native installation symbol missing: ' + symbol.decode()
         assert (prefix + 'idevice-MIT.txt') in namelist, 'Missing native installation license notice (idevice-MIT.txt)'
-        assert extension + 'Info.plist' in namelist, 'Missing pairing Live Activity extension'
-        extension_info = plistlib.loads(archive.read(extension + 'Info.plist'))
-        assert extension_info['CFBundleIdentifier'].endswith('.LiveActivity'), 'Unexpected extension identifier'
+        if not args.lite:
+            assert extension + 'Info.plist' in namelist, 'Missing pairing Live Activity extension'
+            extension_info = plistlib.loads(archive.read(extension + 'Info.plist'))
+            assert extension_info['CFBundleIdentifier'].endswith('.LiveActivity'), 'Unexpected extension identifier'
+            if loopback_extension + 'Info.plist' in namelist:
+                loopback_info = plistlib.loads(archive.read(loopback_extension + 'Info.plist'))
+                assert loopback_info['CFBundleIdentifier'].endswith('.Loopback'), 'Unexpected loopback extension identifier'
         assert info.get('NSSupportsLiveActivities') is True, 'Live Activities not declared'
         for service in ['_remotepairing._tcp', '_remotepairing-pairable-host._tcp']:
             assert service in info.get('NSBonjourServices', []), 'Missing Bonjour service declaration: ' + service

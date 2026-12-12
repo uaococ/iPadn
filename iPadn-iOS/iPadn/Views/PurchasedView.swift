@@ -197,11 +197,14 @@ struct PurchasedView: View {
     /// 已下架/全部 segmented bar on the right (item 100). Shown for
     /// the empty state too, so the filter can always be switched back.
     @ViewBuilder private func purchasedHeader(count: Int) -> some View {
-        HStack(alignment: .center) {
-            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))" + AppText.text(" · \(count)个项目"))
+        HStack(alignment: .center, spacing: 8) {
+            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
                 .textCase(nil)
+            if store.purchasedTapRefreshing || store.checkingListings {
+                ProgressView().controlSize(.small)
+                    .accessibilityIdentifier("purchased.refreshing")
+            }
             Spacer()
-            if store.checkingListings { ProgressView().controlSize(.small) }
             SegmentedBar(
                 options: [(.delisted, "已下架"), (.all, "全部")],
                 selection: delistedOnly ? PurchasedFilter.delisted : .all

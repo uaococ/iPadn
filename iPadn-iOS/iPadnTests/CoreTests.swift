@@ -2059,6 +2059,34 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(StoreService.catalogVersionID(data, id: "999", bundleID: "", family: "iphone"))
         XCTAssertNil(StoreService.catalogVersionID(data, id: "123", bundleID: "other.app", family: "iphone"))
         XCTAssertNil(StoreService.catalogVersionID(data, id: "123", bundleID: "", family: "appletv"))
+        XCTAssertNil(StoreService.catalogVersionID(data, id: "123", bundleID: "", family: "iphone", arcadeOnly: true))
+    }
+
+    func testArcadeOfferRequiresMatchingSubscriptionCatalogEntry() {
+        func offer(_ eligible: Bool, id: String = "123", version: String = "456") -> String? {
+            let data: [String: Any] = ["data": [["id": "123", "type": "apps", "attributes": [
+                "supportsArcade": eligible, "deviceFamilies": ["iphone"],
+                "platformAttributes": ["ios": ["bundleId": "example.game", "externalVersionId": version]]]]]]
+            return StoreService.catalogVersionID(data, id: id, bundleID: "", family: "iphone", arcadeOnly: true)
+        }
+        XCTAssertEqual(offer(true), "456")
+        XCTAssertNil(offer(false))
+        XCTAssertNil(offer(true, id: "999"))
+        XCTAssertNil(offer(true, version: "0"))
+        XCTAssertNil(offer(true, version: "invalid"))
+    }
+
+    func testBuiltInAppVerificationAdviceIsSpecificToTheAppAndStage() {
+        func message(_ id: String, _ detail: String = "ApplicationVerificationFailed", stage: String = "install") -> String {
+            NativeInstaller.Failure(stage: stage, detail: detail, bundleID: id).localizedDescription
+        }
+        XCTAssertTrue(message("com.apple.Music").contains("系统更新"))
+        XCTAssertTrue(message("com.apple.music").contains("内置应用"))
+        XCTAssertFalse(message("com.apple.TestFlight").contains("内置应用"))
+        XCTAssertFalse(message("com.apple.music.other").contains("内置应用"))
+        XCTAssertFalse(message("com.apple.Music", stage: "upload").contains("内置应用"))
+        XCTAssertTrue(message("com.apple.Music", "Verification 0xe8008015").contains("描述文件"))
+        XCTAssertTrue(message("com.apple.Music", "DowngradeError").contains("降级"))
     }
 
     func testScreenshotsFollowPlatformAndAskForSharperRenditions() {
@@ -3334,6 +3362,33 @@ final class CoreTests: XCTestCase {
         let mapped = DecryptFailureMapper.map(error: FairPlayDecryptor.Failure.notDecryptable("failed"), logLines: logLines)
         XCTAssertEqual(mapped.kind, .fairplayDenied)
         XCTAssertEqual(mapped.errno, EPERM)
+    }
+
+    func testDecryptFailureMapperClassifiesUUIDUniversalSinfHighEntropy() {
+        let logLines = [
+            "SINF format: UUID universal (754 B)",
+            "slice[0] [--] READ/cryptid2 mremap=0(ok) mmap=ok pages=1699/1699 changed=1 code 0->0 entropy 8.00->8.00 139ms verdict new=ent_high/legacy=ent_high",
+            "slice[0] heuristic rejected: kernel ok, pages 1699/1699, entropy 8.00->8.00, code 0->0",
+        ]
+        let mapped = DecryptFailureMapper.map(error: FairPlayDecryptor.Failure.notDecryptable("12 个文件失败"), logLines: logLines)
+        XCTAssertEqual(mapped.kind, .unsupportedBinary)
+        XCTAssertTrue(mapped.isCertain)
+        XCTAssertNil(mapped.errno)
+        XCTAssertTrue(mapped.reason.contains("UUID"))
+        XCTAssertFalse(mapped.reason.contains("verdict new=ent_high"))
+        XCTAssertTrue(mapped.details?.contains("SINF format: UUID universal") == true)
+    }
+
+    func testDecryptFailureMapperClassifiesGenericKernelOKHighEntropy() {
+        let logLines = [
+            "SINF format: classic sinf (1032 B)",
+            "slice[0] [--] READ/cryptid2 mremap=0(ok) mmap=ok pages=100/100 changed=1 code 0->0 entropy 8.00->8.00 12ms verdict new=ent_high/legacy=ent_high",
+        ]
+        let mapped = DecryptFailureMapper.map(error: FairPlayDecryptor.Failure.notDecryptable("1 个文件失败"), logLines: logLines)
+        XCTAssertEqual(mapped.kind, .unsupportedBinary)
+        XCTAssertFalse(mapped.isCertain)
+        XCTAssertNil(mapped.errno)
+        XCTAssertFalse(mapped.reason.contains("verdict new=ent_high"))
     }
 
     func testSAPRuntimeErrorClassifiesLockdownModeAndWasmVariants() {

@@ -134,7 +134,7 @@ base = {"IPHONEOS_DEPLOYMENT_TARGET": "16.0", "SDKROOT": "iphoneos", "SWIFT_VERS
 project_configs = configs("Project", base, {"SWIFT_COMPILATION_MODE": "wholemodule", "VALIDATE_PRODUCT": "YES"})
 app_settings = {"PRODUCT_BUNDLE_IDENTIFIER": "app.local.iPadn", "PRODUCT_NAME": "$(TARGET_NAME)", "CODE_SIGN_STYLE": "Automatic",
                 "DEVELOPMENT_TEAM": "", "TARGETED_DEVICE_FAMILY": "1,2", "INFOPLIST_FILE": "iPadn/Info.plist",
-                "GENERATE_INFOPLIST_FILE": "NO", "MARKETING_VERSION": "2.4.2", "CURRENT_PROJECT_VERSION": "48",
+                "GENERATE_INFOPLIST_FILE": "NO", "MARKETING_VERSION": "2.4.3", "CURRENT_PROJECT_VERSION": "49",
                 "SWIFT_EMIT_LOC_STRINGS": "YES", "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
                 "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
                 "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "YES", "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
@@ -207,15 +207,40 @@ add("ExtensionTarget", "PBXNativeTarget", buildConfigurationList=extension_confi
 extension_proxy = add("ExtensionProxy", "PBXContainerItemProxy", containerPortal=uid("Project"), proxyType="1", remoteGlobalIDString=extension_id, remoteInfo="iPadnLiveActivity")
 objects[app_id]["dependencies"].append(add("ExtensionDependency", "PBXTargetDependency", target=extension_id, targetProxy=extension_proxy))
 embed = add("EmbedExtension", "PBXBuildFile", fileRef=extension_product, settings={"ATTRIBUTES": ["RemoveHeadersOnCopy"]})
+# Optional built-in loopback Packet Tunnel extension (10.7.0.1/32 only; runtime-gated on NetworkExtension entitlement).
+loopback_id = uid("LoopbackExtensionTarget")
+loopback_product = add("LoopbackExtensionProduct", "PBXFileReference", explicitFileType="wrapper.app-extension", includeInIndex="0", path="iPadnLoopback.appex", sourceTree="BUILT_PRODUCTS_DIR")
+objects[products]["children"].append(loopback_product)
+loopback_files, loopback_sources = [], []
+for path in sorted((ROOT / "iPadnLoopback").glob("*.swift")):
+    reference = add("LoopbackFile/" + path.name, "PBXFileReference", lastKnownFileType="sourcecode.swift", path=path.name, sourceTree="<group>")
+    loopback_files.append(reference)
+    loopback_sources.append(add("LoopbackBuild/" + path.name, "PBXBuildFile", fileRef=reference))
+loopback_files.append(add("LoopbackInfoPlist", "PBXFileReference", lastKnownFileType="text.plist.xml", path="Info.plist", sourceTree="<group>"))
+objects[root_group]["children"].append(add("LoopbackGroup", "PBXGroup", children=loopback_files, path="iPadnLoopback", sourceTree="<group>"))
+loopback_phase = add("LoopbackSources", "PBXSourcesBuildPhase", buildActionMask="2147483647", files=loopback_sources, runOnlyForDeploymentPostprocessing="0")
+loopback_settings = {"PRODUCT_BUNDLE_IDENTIFIER": "app.local.iPadn.Loopback", "PRODUCT_NAME": "$(TARGET_NAME)", "CODE_SIGN_STYLE": "Automatic",
+                     "DEVELOPMENT_TEAM": "", "TARGETED_DEVICE_FAMILY": "1,2", "INFOPLIST_FILE": "iPadnLoopback/Info.plist",
+                     "GENERATE_INFOPLIST_FILE": "NO", "MARKETING_VERSION": app_settings["MARKETING_VERSION"],
+                     "CURRENT_PROJECT_VERSION": app_settings["CURRENT_PROJECT_VERSION"], "SKIP_INSTALL": "YES",
+                     "APPLICATION_EXTENSION_API_ONLY": "YES",
+                     "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"]}
+loopback_configs = configs("LoopbackExtension", loopback_settings)
+add("LoopbackExtensionTarget", "PBXNativeTarget", buildConfigurationList=loopback_configs, buildPhases=[loopback_phase], buildRules=[], dependencies=[],
+    name="iPadnLoopback", productName="iPadnLoopback", productReference=loopback_product,
+    productType="com.apple.product-type.app-extension")
+loopback_proxy = add("LoopbackExtensionProxy", "PBXContainerItemProxy", containerPortal=uid("Project"), proxyType="1", remoteGlobalIDString=loopback_id, remoteInfo="iPadnLoopback")
+objects[app_id]["dependencies"].append(add("LoopbackExtensionDependency", "PBXTargetDependency", target=loopback_id, targetProxy=loopback_proxy))
+embed_loopback = add("EmbedLoopbackExtension", "PBXBuildFile", fileRef=loopback_product, settings={"ATTRIBUTES": ["RemoveHeadersOnCopy"]})
 objects[app_id]["buildPhases"].append(add("EmbedExtensions", "PBXCopyFilesBuildPhase", buildActionMask="2147483647", dstPath="",
-    dstSubfolderSpec="13", files=[embed], name="Embed Foundation Extensions", runOnlyForDeploymentPostprocessing="0"))
+    dstSubfolderSpec="13", files=[embed, embed_loopback], name="Embed Foundation Extensions", runOnlyForDeploymentPostprocessing="0"))
 project_id = add("Project", "PBXProject", attributes={"BuildIndependentTargetsInParallel": "1", "LastUpgradeCheck": "1600",
     "TargetAttributes": {app_id: {"CreatedOnToolsVersion": "16.0"}, test_id: {"CreatedOnToolsVersion": "16.0", "TestTargetID": app_id}}},
     # Only Simplified Chinese is shipped; the Chinese source strings stay
     # the keys of the string catalogs.
     buildConfigurationList=project_configs, compatibilityVersion="Xcode 14.0", developmentRegion=OPTIONS.development_language,
     hasScannedForEncodings="0", knownRegions=["zh-Hans", "Base"], mainGroup=root_group, productRefGroup=products,
-    projectDirPath="", projectRoot="", targets=[app_id, test_id, ui_id, extension_id], packageReferences=[package])
+    projectDirPath="", projectRoot="", targets=[app_id, test_id, ui_id, extension_id, loopback_id], packageReferences=[package])
 
 def render(value, indent=0):
     tab = "\t" * indent

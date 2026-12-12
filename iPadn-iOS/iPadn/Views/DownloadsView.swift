@@ -78,17 +78,15 @@ struct DownloadsView: View {
         .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
         .dismissKeyboardOnOutsideTap()
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
-        .sheet(isPresented: $showingImportPicker) {
-            PackageDocumentPicker { result in
-                showingImportPicker = false
+        .background {
+            PackageDocumentPicker(isPresented: $showingImportPicker) { result in
                 switch result {
                 case .success(let urls):
                     importPicked(urls)
                 case .failure(let error):
                     store.errorMessage = error.localizedDescription
                 }
-            }
-            .ignoresSafeArea()
+            }.frame(width: 0, height: 0)
         }
         .sheet(item: $share, onDismiss: {
             if let url = presentedShareURL {
@@ -420,12 +418,11 @@ struct DownloadsView: View {
         perform {
             var imported = 0
             var failures: [String] = []
-            let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
             for url in files {
                 do { try await manager.importFile(url); imported += 1 }
                 catch { failures.append(AppText.text("\(url.lastPathComponent)：\(error.localizedDescription)")) }
                 // The picker hands over a private copy; don't leave a second copy of a large IPA behind.
-                if url.resolvingSymlinksInPath().path.hasPrefix(temporary) { try? FileManager.default.removeItem(at: url) }
+                DocumentImportReader.cleanupImportedCopyIfTemporary(url)
             }
             if imported > 0 { term = "" }
             if !failures.isEmpty { store.errorMessage = failures.joined(separator: "\n") }

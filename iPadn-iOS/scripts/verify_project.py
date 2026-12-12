@@ -59,13 +59,13 @@ def inspect_refs(value):
 for value in objects.values(): inspect_refs(value)
 groups = {key: value for key, value in objects.items() if value["isa"] == "PBXGroup"}
 for group in groups.values():
-    if group.get("path") in ["iPadn", "FairPlayCore", "iPadnTests", "iPadnUITests", "iPadnLiveActivity"]:
+    if group.get("path") in ["iPadn", "FairPlayCore", "iPadnTests", "iPadnUITests", "iPadnLiveActivity", "iPadnLoopback"]:
         for child in group["children"]:
             item = objects[child]
             if item["isa"] == "PBXFileReference":
                 check((ROOT / group["path"] / item["path"]).exists(), "Missing project file " + item["path"])
 actual_swift = {p.relative_to(ROOT / "iPadn").as_posix() for p in (ROOT / "iPadn").rglob("*.swift")}
-referenced_swift = {x["path"] for x in objects.values() if x["isa"] == "PBXFileReference" and x.get("path", "").endswith(".swift") and x["path"] not in {p.name for folder in ["iPadnTests", "iPadnUITests", "iPadnLiveActivity"] for p in (ROOT / folder).glob("*.swift")}}
+referenced_swift = {x["path"] for x in objects.values() if x["isa"] == "PBXFileReference" and x.get("path", "").endswith(".swift") and x["path"] not in {p.name for folder in ["iPadnTests", "iPadnUITests", "iPadnLiveActivity", "iPadnLoopback"] for p in (ROOT / folder).glob("*.swift")}}
 check(actual_swift == referenced_swift, "Swift sources differ from project references")
 fairplay_c_compiled = any(
     objects.get(objects.get(build_id, {}).get("fileRef"), {}).get("path") == "FairPlayCore.c"

@@ -25,12 +25,14 @@ struct InstallationSettingsView: View {
     private enum ImportKind { case certificate, pairingFile }
     private enum ActiveSheet: Identifiable {
         case pairingGuide
+        case installHelp
         case importFile(ImportKind)
         case certificatePassword(Data)
 
         var id: String {
             switch self {
             case .pairingGuide: return "pairing-guide"
+            case .installHelp: return "install-help"
             case .importFile(.certificate): return "import-certificate"
             case .importFile(.pairingFile): return "import-pairing-file"
             case .certificatePassword: return "certificate-password"
@@ -40,6 +42,8 @@ struct InstallationSettingsView: View {
     @State private var activeSheet: ActiveSheet?
     @State private var hasPairingFile = NativeInstaller.hasPairingFile
     @StateObject private var pairing = OnDevicePairing()
+    @State private var connectionDiagnostic: NativeInstaller.ConnectionDiagnostic?
+    @ObservedObject private var loopback = BuiltInLoopbackManager.shared
     @Environment(\.scenePhase) private var scenePhase
     private var showingPairingGuide: Bool {
         if case .pairingGuide = activeSheet { return true }
@@ -106,6 +110,23 @@ struct InstallationSettingsView: View {
                     .accessibilityIdentifier("installation.method.\(row.value)")
                 }
             } header: { Text("安装方式") }
+            if BuiltInLoopbackManager.isSupported {
+                Section {
+                    NavigationLink {
+                        loopbackPage
+                    } label: {
+                        HStack {
+                            Label("内置回环", systemImage: "network")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            liveLoopbackBadge
+                        }
+                    }
+                    .accessibilityIdentifier("installation.builtin-loopback")
+                } footer: {
+                    Text("原生安装可选的内置回环，不用 LocalDevVPN。开启会断开当前 VPN；已用其他工具连接 10.7.0.1 时请保持关闭。")
+                }
+            }
             if let helpURL = Self.helpURL {
                 Section {
                     Link("安装帮助", destination: helpURL)
@@ -113,6 +134,112 @@ struct InstallationSettingsView: View {
                 }
             }
         })
+    }
+
+
+    /// Item 125: built-in loopback as its own option page inside install
+    /// settings (upstream 2.4.3 live status + toggle + diagnostics).
+    private var loopbackPage: some View {
+        Form {
+            Section {
+                LabeledContent {
+                    liveLoopbackBadge
+                } label: {
+                    Label("本机回环", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .accessibilityIdentifier("installation.loopback-live-status")
+                Toggle(isOn: builtInLoopbackBinding) {
+                    Label {
+                        HStack(spacing: 8) {
+                            Text("内置回环")
+                            if loopback.busy || loopback.isTransitioning {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "network")
+                    }
+                }
+                .disabled(loopback.busy || loopback.isTransitioning || busy)
+                .accessibilityIdentifier("installation.builtin-loopback-toggle")
+                if let error = loopback.lastError, !error.isEmpty {
+                    Text(verbatim: error)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } footer: {
+                Text("开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。")
+            }
+            Section {
+                Button { checkConnection(manual: true) } label: {
+                    actionLabel(hasPairingFile ? "检查回环与连接" : "前置检查回环",
+                                systemImage: "point.3.connected.trianglepath.dotted",
+                                action: .connection)
+                }
+                .foregroundStyle(.primary)
+                .disabled(busy || loopback.busy || loopback.isTransitioning || !NativeInstaller.isSystemVersionSupported)
+                .accessibilityIdentifier("installation.native-check")
+                if let diag = connectionDiagnostic {
+                    diagnosticView(diag)
+                }
+                Button { activeSheet = .installHelp } label: {
+                    HStack {
+                        Label("安装帮助", systemImage: "questionmark.circle")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("installation.help")
+            }
+        }.toolPage().navigationTitle("内置回环").navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func diagnosticView(_ diag: NativeInstaller.ConnectionDiagnostic) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: diag.isHealthy ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(diag.isHealthy ? Color.green : Color.orange)
+                Text(verbatim: diag.title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            if !diag.summary.isEmpty {
+                Text(verbatim: diag.summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if case .loopbackUnreachable = diag.status {
+                Text("确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if !diag.advice.isEmpty {
+                Text(verbatim: diag.advice)
+                    .font(.footnote)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if case .loopbackUnreachable = diag.status,
+               BuiltInLoopbackManager.isSupported,
+               !loopback.isConnected {
+                Button("开启内置回环并重测") {
+                    Task {
+                        if await loopback.startAndWait() {
+                            checkConnection(manual: true)
+                        }
+                    }
+                }
+                .buttonStyle(CapsuleButtonStyle(filled: true))
+                .disabled(loopback.busy || loopback.isTransitioning || busy)
+                .padding(.top, 2)
+                .accessibilityIdentifier("installation.builtin-loopback-quick-start")
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     /// One install method's own page (item 123). Opening it selects
@@ -137,7 +264,10 @@ struct InstallationSettingsView: View {
                         .disabled(busy || !NativeInstaller.isSystemVersionSupported)
                         .accessibilityIdentifier("installation.pairing-file")
                     Button { checkConnection() } label: { actionLabel("检查连接", systemImage: "point.3.connected.trianglepath.dotted", action: .connection) }
-                        .disabled(busy || !hasPairingFile || !NativeInstaller.isSystemVersionSupported).accessibilityIdentifier("installation.native-check")
+                        .disabled(busy || !NativeInstaller.isSystemVersionSupported).accessibilityIdentifier("installation.native-check")
+                    if let diag = connectionDiagnostic {
+                        diagnosticView(diag)
+                    }
                     if hasPairingFile {
                         Button("移除配对文件", systemImage: "trash", role: .destructive) {
                             do { try NativeInstaller.removePairingFile(); hasPairingFile = NativeInstaller.hasPairingFile; store.pairingFileRevision &+= 1 }
@@ -212,6 +342,7 @@ struct InstallationSettingsView: View {
             .task {
                 let tryImportPairing = store.settings.usesNativeInstallation && NativeInstaller.isSystemVersionSupported && !hasPairingFile
                 async let certLoad = refreshCertificate()
+                if BuiltInLoopbackManager.isSupported { loopback.startLiveMonitoring() }
                 async let pairingImported = Task.detached(priority: .userInitiated) { () -> Result<Bool, Error> in
                     guard tryImportPairing else { return .success(false) }
                     return Result { try NativeInstaller.importPairingFileFromDocuments() }
@@ -222,7 +353,22 @@ struct InstallationSettingsView: View {
                     store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。请在 LocalDevVPN 中连接后点按「检查连接」。")
                 }
             }
-            .onDisappear { checkTask?.cancel(); checkTask = nil }
+            .onDisappear {
+                checkTask?.cancel(); checkTask = nil
+                loopback.stopLiveMonitoring()
+            }
+            .compatibleOnChange(of: loopback.isConnected) { connected in
+                connectionDiagnostic = nil
+                if !connected && working == .connection { checkTask?.cancel() }
+            }
+            .compatibleOnChange(of: loopback.liveState) { state in
+                guard let result = connectionDiagnostic else { return }
+                switch (state, result.status) {
+                case (.disconnected, .loopbackUnreachable), (.disconnected, .systemUnsupported): break
+                case (.checking, _), (.disconnected, _), (_, .loopbackUnreachable): connectionDiagnostic = nil
+                default: break
+                }
+            }
             .compatibleOnChange(of: scenePhase) { phase in
                 if phase != .active, working == .profile { working = nil }
                 if phase == .active {
@@ -242,6 +388,8 @@ struct InstallationSettingsView: View {
                 }
             }
             .compatibleOnChange(of: store.pairingFileRevision) { _ in
+                connectionDiagnostic = nil
+                if working == .connection { checkTask?.cancel() }
                 hasPairingFile = NativeInstaller.hasPairingFile
             }
             .compatibleOnChange(of: pairing.phase) { phase in
@@ -260,6 +408,9 @@ struct InstallationSettingsView: View {
                     PairingGuideView(pairing: pairing)
                         .presentationDetents([.medium, .large])
                         .interactiveDismissDisabled(pairing.phase.isActive)
+                case .installHelp:
+                    NativeInstallHelpSheet(helpURL: Self.helpURL)
+                        .presentationDetents([.large])
                 case .importFile(let kind):
                     // Pairing files come as .plist, .mobiledevicepairing, .rppairing or no extension at all.
                     // UIKit UIDocumentPickerViewController(asCopy: true) works reliably in self-signed & LiveContainer environments.
@@ -341,6 +492,68 @@ struct InstallationSettingsView: View {
             }
         }
     }
+    private var builtInLoopbackBinding: Binding<Bool> {
+        Binding(
+            get: { loopback.busy || loopback.isConnected || loopback.status == .connecting || loopback.status == .reasserting },
+            set: { enable in
+                connectionDiagnostic = nil
+                Task {
+                    if enable {
+                        if await loopback.startAndWait() {
+                            checkConnection(manual: false)
+                        }
+                    } else {
+                        loopback.stop()
+                    }
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var liveLoopbackBadge: some View {
+        switch loopback.liveState {
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("检测中…").font(.footnote).foregroundStyle(.secondary)
+            }
+        case .connectedBuiltIn:
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                Text("已连通（内置）")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.green)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.green.opacity(0.14), in: Capsule())
+        case .connectedExternal:
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                Text("已连通（外部工具）")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.green)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.green.opacity(0.14), in: Capsule())
+        case .disconnected:
+            HStack(spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.semibold))
+                Text("未连通")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.orange)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.orange.opacity(0.16), in: Capsule())
+        }
+    }
+
     private func actionLabel(_ title: LocalizedStringKey, systemImage: String, action: Action) -> some View {
         actionLabel(title, systemImage: systemImage, running: working == action)
     }
@@ -443,17 +656,20 @@ struct InstallationSettingsView: View {
     }
     /// Goes through the VPN, the pairing and the tunnel, then asks the system
     /// about iPadn itself: a full rehearsal without installing anything.
-    private func checkConnection() {
+    private func checkConnection(manual: Bool = true) {
         guard !busy else { return }; busy = true; working = .connection
-        UX.feedback()
+        if manual { UX.feedback() }
         checkTask?.cancel()
+        connectionDiagnostic = nil
         checkTask = Task {
             defer { busy = false; working = nil; checkTask = nil }
-            do {
-                _ = try await NativeInstaller.lookup(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn")
-                store.infoMessage = AppText.text("连接正常，可以使用原生安装。")
-            } catch is CancellationError {
-            } catch { issue = error.localizedDescription }
+            let diagnostic = await NativeInstaller.diagnoseConnection()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                connectionDiagnostic = diagnostic
+            }
+            loopback.applyDiagnosticResult(diagnostic)
+            if diagnostic.isHealthy, manual { UX.success() }
         }
     }
     private func checkCertificate() {
@@ -606,5 +822,70 @@ private struct PairingGuideView: View {
             openURL(url) { accepted in if !accepted { attempt(index + 1) } }
         }
         attempt(0)
+    }
+}
+
+private struct NativeInstallHelpSheet: View {
+    let helpURL: URL?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("10.7.0.1 本机回环") {
+                    helpTopic("网络条件", detail: "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。")
+                    if BuiltInLoopbackManager.isSupported {
+                        helpTopic("内置回环", detail: "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。")
+                    }
+                    helpTopic("外部代理", detail: "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。")
+                }
+                Section("本机配对") {
+                    if OnDevicePairing.isSupported {
+                        helpTopic("在本机配对", detail: "点按「在本机配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
+                    }
+                    helpTopic("导入配对文件", detail: "在电脑上使用 idevice_pair 为这台设备生成远程配对（RPPairing）文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」即可。系统更新、修改锁屏密码或还原后可能需要重新生成。")
+                }
+                Section("原生安装说明") {
+                    Text("通过系统自带的安装服务直接安装，效果与用电脑安装相同：App Store 可识别并正常更新，可直接覆盖同应用且保留数据，安装包不会离开这台设备。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let helpURL {
+                    Section {
+                        Link(destination: helpURL) {
+                            HStack {
+                                Text("在线安装文档")
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+            }
+            .toolPage()
+            .navigationTitle("安装帮助")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func helpTopic(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

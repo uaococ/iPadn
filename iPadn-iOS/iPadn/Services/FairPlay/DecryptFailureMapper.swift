@@ -115,6 +115,26 @@ enum DecryptFailureMapper {
                                       details: details,
                                       errno: errno)
             }
+            if isKernelOKHighEntropy(logLines) {
+                if hasUUIDUniversalSinf(logLines) {
+                    return DecryptFailure(
+                        kind: .unsupportedBinary,
+                        title: AppText.text("此应用使用 Apple 通用加密授权，暂不支持本机解密"),
+                        reason: AppText.text("检测到该 IPA 的授权文件（SC_Info/*.sinf）为 Apple 非个性化 UUID 通用格式，而非传统的账号绑定 sinf 格式。系统内核在免越狱解密路径下虽返回成功，但输出内容仍为高熵密文，无法还原有效代码。"),
+                        advice: AppText.text("这是部分免费应用（如 Google 系列等）采用的特殊 FairPlay 授权机制导致的系统级限制，重试通常无法解决；该原始 IPA 本身完整，若已配置本机配对，仍可直接通过「原生安装」使用（无需解密）。"),
+                        isCertain: true,
+                        details: details,
+                        errno: nil)
+                }
+                return DecryptFailure(
+                    kind: .unsupportedBinary,
+                    title: AppText.text("内核解密输出未通过校验"),
+                    reason: AppText.text("系统内核返回了成功并读回全部页面，但解密结果仍为高熵密文（未还原出有效 ARM64 指令），已中止导出以防产出损坏的 IPA。"),
+                    advice: AppText.text("该应用可能使用了本机免越狱静态解密暂不支持的 FairPlay 授权或加密模式；展开技术详情可查看内核返回与熵值记录。"),
+                    isCertain: false,
+                    details: details,
+                    errno: nil)
+            }
             return DecryptFailure(kind: .unknown,
                                   title: AppText.text("解密没有完成"),
                                   reason: detail.isEmpty ? AppText.text("所有加密二进制都被系统拒绝。") : detail,
@@ -169,10 +189,28 @@ enum DecryptFailureMapper {
 
     // MARK: - log helpers
 
+    private static func hasUUIDUniversalSinf(_ lines: [String]) -> Bool {
+        lines.contains { $0.contains("SINF format: UUID universal") }
+    }
+
+    private static func isKernelOKHighEntropy(_ lines: [String]) -> Bool {
+        lines.contains { line in
+            let lower = line.lowercased()
+            return lower.contains("heuristic rejected: kernel ok")
+                || (lower.contains("mremap=0(ok)")
+                    && lower.contains("changed=1")
+                    && lower.contains("verdict new=ent_high"))
+        }
+    }
+
     private static func technicalDetail(_ lines: [String]) -> String? {
+        let sinfLine = lines.first { $0.hasPrefix("SINF format:") }
         let failures = lines.filter { $0.lowercased().contains("mremap=") }
-        guard !failures.isEmpty else { return lines.last }
-        return failures.suffix(6).joined(separator: "\n")
+        var picked: [String] = []
+        if let sinfLine { picked.append(sinfLine) }
+        picked.append(contentsOf: failures.suffix(6))
+        guard !picked.isEmpty else { return lines.last }
+        return picked.joined(separator: "\n")
     }
 
     /// Reads the errno only out of the `mremap=-1(...)` parenthesis.

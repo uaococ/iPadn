@@ -533,12 +533,19 @@ struct AppDetailView: View {
                     .accessibilityIdentifier("app.copy-id")
                 }
                 Spacer(minLength: 10)
-                HStack(spacing: 12) {
+                HStack(alignment: .center, spacing: 8) {
                     primaryButton
                     Spacer(minLength: 0)
                     if let storeURL {
-                        ShareLink(item: storeURL) { Image(systemName: "square.and.arrow.up").font(.title3) }
-                            .buttonStyle(.borderless).accessibilityLabel("分享商店链接")
+                        ShareLink(item: storeURL) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.title3)
+                                .offset(y: -3.5)
+                                .frame(width: 30, height: 30, alignment: .center)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("分享商店链接")
                     }
                 }
                 if let account = apple.active, store.settings.store.platform.supportsIPA || store.settings.store.platform == .macOS {
@@ -562,6 +569,7 @@ struct AppDetailView: View {
                 showsInstalledState: store.settings.store.platform.supportsIPA,
                 filled: true,
                 alignment: .center,
+                minSlotHeight: 30,
                 onEnqueued: reloadIfLicenseWasMissing
             )
             .accessibilityIdentifier(store.settings.store.platform.supportsIPA ? "detail.get" : "mac.official-pkg")
@@ -668,7 +676,8 @@ struct AppDetailView: View {
                 versionCardRow { VersionRowSkeleton() }
             }
         }
-        ForEach(matches.prefix(limit)) { version in
+        let visibleMatches = Array(matches.prefix(limit))
+        ForEach(visibleMatches) { version in
             let effectiveInfo = metadataBox.metadata[version.id] ?? dateQuery.values[version.id]
             let initialName = Self.displayVersion(version, info: effectiveInfo)
             let note = initialName != AppVersion.unknown ? releaseNotes[initialName] : nil
@@ -978,10 +987,17 @@ struct AppDetailView: View {
                     result = try await store.loadVersions(for: app, force: true, official: usesApple)
                 }
                 versionNote = nil
-            } catch is AppleLicenseError {
-                // Not got by this account yet: show what is public, and say why.
-                result = try await store.loadVersions(for: app, force: force, official: false)
-                versionNote = AppText.text("此账号还没有获取这个应用，下面是公开的版本资料。获取后可查看完整列表。")
+            } catch let licenseError as AppleLicenseError {
+                // Not got by this account yet: show public versions if available,
+                // otherwise surface the real license error instead of a misleading
+                // third-party "turn on Apple version list" message.
+                if let publicVersions = try? await store.loadVersions(for: app, force: force, official: false),
+                   !publicVersions.isEmpty {
+                    result = publicVersions
+                    versionNote = AppText.text("此账号还没有获取这个应用，下面是公开的版本资料。获取后可查看完整列表。")
+                } else {
+                    throw licenseError
+                }
             } catch {
                 if usesApple, let publicVersions = try? await store.loadVersions(for: app, force: force, official: false), !publicVersions.isEmpty {
                     result = publicVersions
