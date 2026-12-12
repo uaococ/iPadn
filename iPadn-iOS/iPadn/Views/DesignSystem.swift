@@ -933,6 +933,10 @@ struct SegmentedBar<Option: Hashable>: View {
                             }
                         }
                         .contentShape(Capsule())
+                        // Item 129: instant pill/text on selection change,
+                        // but the bar itself may still move with its
+                        // container (install sheet expand/collapse).
+                        .animation(nil, value: selection)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -941,7 +945,6 @@ struct SegmentedBar<Option: Hashable>: View {
         .padding(2)
         // Item 128: same light gray as the search box.
         .background(Color(.tertiarySystemFill), in: Capsule())
-        .transaction { $0.animation = nil }
     }
 }
 

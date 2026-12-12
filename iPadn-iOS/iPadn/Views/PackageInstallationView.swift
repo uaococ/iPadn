@@ -42,6 +42,11 @@ struct PackageInstallationView: View {
     @State private var followUpTask: Task<Void, Never>?
     /// Native installation only: keep the App Store from offering updates.
     @State private var blockUpdates = false
+    /// Item 129: animated extra sheet height for the update-blocking
+    /// row, so the detent resizes in sync with the content instead
+    /// of lagging behind it (overlap/ghost in item 128). Nil until
+    /// the first method switch; before that it follows `native`.
+    @State private var blockExtra: CGFloat?
     private var native: Bool { store.settings.usesNativeInstallation }
     private var resolvedFileURL: URL? { packageFileURL ?? manager.fileURL(job) }
     private var resolvedIconURL: URL? { packageIconURL ?? job.displayApp(packageIcon: manager.packageIconURL(job)).iconURL }
@@ -76,9 +81,11 @@ struct PackageInstallationView: View {
         return options
     }
     private var showsProgress: Bool { nativePhase != nil || started || message != nil }
+    private var effectiveBlockExtra: CGFloat {
+        blockExtra ?? (native && supportsUpdateBlocking ? 68 : 0)
+    }
     private var sheetHeight: CGFloat {
-        var height: CGFloat = 232
-        if native && supportsUpdateBlocking { height += 68 }
+        var height: CGFloat = 232 + effectiveBlockExtra
         if showsProgress { height += 76 }
         if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
         return height
@@ -95,14 +102,21 @@ struct PackageInstallationView: View {
                         .background(Color(.secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                         // Item 128: smooth expand/collapse, no height jump.
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        // Item 129: fade only, no slide over the capsule.
+                        .transition(.opacity)
                 }
                 // Item 128: no white card around the capsule; it spans
                 // the same width as the cards above at its own height.
                 SegmentedBar(options: methodOptions, selection: method.wrappedValue, expands: true) { next in
                     guard nativePhase == nil else { return }
+                    // Item 129: pin the current extra height first, then
+                    // animate content and detent together in one spring.
+                    var pin = Transaction()
+                    pin.disablesAnimations = true
+                    withTransaction(pin) { blockExtra = effectiveBlockExtra }
                     withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) {
                         method.wrappedValue = next
+                        blockExtra = next == .native && supportsUpdateBlocking ? 68 : 0
                     }
                 }
                 .frame(maxWidth: .infinity)
