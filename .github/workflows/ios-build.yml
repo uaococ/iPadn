@@ -35,12 +35,6 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Go for the Mac PKG bridge
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.5'
-          cache: false
-
       - name: Set up Rust for the native installation library
         run: |
           rustup toolchain install stable --profile minimal

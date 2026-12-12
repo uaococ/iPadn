@@ -896,6 +896,142 @@ struct AppDetailView: View {
         }
     }
 
+    private func copy(_ text: String) { UIPasteboard.general.string = text; store.infoMessage = AppText.text("已复制到剪贴板"); UX.feedback() }
+    /// Returns whether the list was loaded. The previous list stays visible
+    /// until the new one arrives.
+    @discardableResult
+    private func fetchVersions(force: Bool) async -> Bool {
+        // An earlier error stays until this attempt settles, instead of
+        // disappearing and coming back.
+        let loadID = UUID(); versionsLoadID = loadID
+        versionsLoading = true
+        defer { if versionsLoadID == loadID { versionsLoading = false } }
+        do {
+            var result: [AppVersion]
+            do {
+                let hadLicenseRetry = retryOfficialAfterLicense
+                retryOfficialAfterLicense = false
+                do {
+                    result = try await store.loadVersions(for: app, force: force || hadLicenseRetry, official: usesApple)
+                } catch is AppleLicenseError where hadLicenseRetry && usesApple {
+                    // Entitlement propagation can briefly lag behind free-app acquisition; retry once.
+                    try await Task.sleep(nanoseconds: 1_200_000_000)
+                    try Task.checkCancellation()
+                    result = try await store.loadVersions(for: app, force: true, official: usesApple)
+                }
+                versionNote = nil
+            } catch let licenseError as AppleLicenseError {
+                // Not got by this account yet: show public versions if available,
+                // otherwise surface the real license error instead of a misleading
+                // third-party "turn on Apple version list" message.
+                if let publicVersions = try? await store.loadVersions(for: app, force: force, official: false),
+                   !publicVersions.isEmpty {
+                    result = publicVersions
+                    versionNote = AppText.text("此账号还没有获取这个应用，下面是公开的版本资料。获取后可查看完整列表。")
+                } else {
+                    throw licenseError
+                }
+            } catch {
+                if usesApple, let publicVersions = try? await store.loadVersions(for: app, force: force, official: false), !publicVersions.isEmpty {
+                    result = publicVersions
+                    versionNote = AppText.text("Apple 版本服务暂时未返回，已为你显示公开版本列表。可稍后点击刷新重试。")
+                } else {
+                    throw error
+                }
+            }
+            try Task.checkCancellation()
+            var sanitizedResult = result
+            if versionsStale { showAllVersions = false }
+            if force { metadataStopped = false; metadataFailures = 0 }
+            let cached = await store.cachedVersionMetadata(app: app, versionIDs: sanitizedResult.map(\.id))
+            try Task.checkCancellation()
+            let platform = store.settings.store.platform
+            if iconURL == nil {
+                let iconReadyIDs = sanitizedResult.map(\.id).filter { cached[$0]?.iconAvailable == true }
+                if !iconReadyIDs.isEmpty {
+                    store.promoteCachedVersionIconIfNeeded(appID: app.id, platform: platform, versionIDs: iconReadyIDs)
+                }
+            }
+            let currentApp = self.app
+            for index in sanitizedResult.indices {
+                let rowID = sanitizedResult[index].id
+                let rawVersion = sanitizedResult[index].version
+                if VersionService.versionPreference(rawVersion, rejectingID: rowID) < 2,
+                   VersionService.isLikelyStaleLatestFallback(
+                       rawVersion, versionID: rowID, appVersion: currentApp.version,
+                       versions: sanitizedResult, cachedMetadata: cached, rowIndex: index
+                   ) {
+                    sanitizedResult[index].version = AppVersion.unknown
+                    Task {
+                        await store.reconcileVersionNumber(
+                            platform: platform, appID: currentApp.id, versionID: rowID,
+                            version: AppVersion.unknown, replaceStaleDotless: true
+                        )
+                    }
+                }
+            }
+            versions = sanitizedResult; versionError = nil
+            metadataBox.replaceAll([:])
+            metadataBox.versionsSnapshot = sanitizedResult
+            metadataBox.releaseNotesSnapshot = releaseNotes
+            let rowVersions = Dictionary(sanitizedResult.map { ($0.id, $0.version) }, uniquingKeysWith: { first, _ in first })
+            let rowIndices = Dictionary(sanitizedResult.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for (id, entry) in cached {
+                let rowIndex = rowIndices[id]
+                if Self.isLegacyStaleFallback(entry.version, versionID: id, schema: entry.metadataSchema,
+                                              released: entry.released, appVersion: currentApp.version,
+                                              in: sanitizedResult, cachedMetadata: cached,
+                                              rowIndex: rowIndex) {
+                    continue
+                }
+                reconcileVersionDisplay(entry, for: id)
+                if let rowVersion = rowVersions[id],
+                   VersionService.versionPreference(rowVersion, rejectingID: id) >
+                   VersionService.versionPreference(entry.version, rejectingID: id) {
+                    Task { await store.reconcileVersionNumber(platform: platform, appID: currentApp.id, versionID: id, version: rowVersion) }
+                }
+            }
+            reconcileWithReleaseNotes()
+            metadataBox.versionsSnapshot = versions
+            return true
+        } catch is CancellationError { }
+        catch AppleAuthError.reauthenticationRequired {
+            if !Task.isCancelled {
+                reauthenticationID = apple.activeID
+                retryVersionsAfterVerification = false
+                showLogin = true
+            }
+        }
+        catch AppleLoginError.verificationRequired {
+            if !Task.isCancelled {
+                retryVersionsAfterVerification = true
+                showVerification = true
+            }
+        }
+        catch {
+            if !Task.isCancelled {
+                let message = error.localizedDescription
+                if error is VersionListUnavailableError || error is AppleLicenseError {
+                    versionError = message
+                } else if let tool = error as? ToolError, case .message(let text) = tool {
+                    versionError = text
+                } else {
+                    versionError = AppErrorMessage.forSearch(error)
+                }
+            }
+        }
+        return false
+    }
+    /// A download claims a free app's license, so a list that failed for
+    /// lack of one can load now.
+    private func reloadIfLicenseWasMissing() {
+        if versionNote != nil || versionError == AppleLicenseError.notOwned.errorDescription {
+            store.invalidateOfficialVersionCache(for: app.id)
+            retryOfficialAfterLicense = true
+            reloadID += 1
+        }
+    }
+
 }
 
 /// Where a version row will be while the list loads.
