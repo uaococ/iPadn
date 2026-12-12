@@ -37,22 +37,6 @@
         }
       }
     },
-    " · %lld个项目": {
-      "localizations": {
-        "zh-Hans": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": " · %lld个项目"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     " 等": {
       "localizations": {
         "zh-Hans": {
@@ -9362,16 +9346,6 @@
         }
       }
     },
-    "正在同步购买记录…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在同步购买记录…"
-          }
-        }
-      }
-    },
     "正在处理": {
       "localizations": {
         "zh-Hans": {
@@ -9478,16 +9452,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在更换图标…"
-          }
-        }
-      }
-    },
-    "正在查找已下架的应用…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在查找已下架的应用…"
           }
         }
       }
@@ -9608,16 +9572,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在自动安装 %@（%lld%%）"
-          }
-        }
-      }
-    },
-    "正在补全历史购买记录（%lld/%lld）…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在补全历史购买记录（%lld/%lld）…"
           }
         }
       }

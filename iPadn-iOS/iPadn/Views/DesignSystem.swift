@@ -721,14 +721,31 @@ extension View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onEnded { value in
-                        guard let window = UIApplication.shared.connectedScenes
+                        // Item 126: only taps count here; scrolls are
+                        // handled by scrollDismissesKeyboard. Acting
+                        // on scroll-end too made the keyboard bounce.
+                        guard abs(value.translation.width) < 10,
+                              abs(value.translation.height) < 10,
+                              let window = UIApplication.shared.connectedScenes
                             .compactMap({ $0 as? UIWindowScene })
                             .flatMap(\.windows)
-                            .first(where: \.isKeyWindow),
-                              let responder = window.firstResponderView else { return }
-                        let frame = responder.convert(responder.bounds, to: window)
-                        if !frame.contains(value.location) {
-                            responder.resignFirstResponder()
+                            .first(where: \.isKeyWindow) else { return }
+                        // The判定范围 is the whole search capsule plus
+                        // a surrounding margin, not just the inner
+                        // text field: taps on the capsule edge used
+                        // to open then instantly dismiss the keyboard.
+                        func expandedFrame(of view: UIView) -> CGRect {
+                            view.convert(view.bounds, to: window)
+                                .insetBy(dx: -28, dy: -18)
+                        }
+                        if let responder = window.firstResponderView {
+                            if !expandedFrame(of: responder).contains(value.location) {
+                                responder.resignFirstResponder()
+                            }
+                        } else if let field = window.textFields.first(where: {
+                            expandedFrame(of: $0).contains(value.location)
+                        }) {
+                            field.becomeFirstResponder()
                         }
                     }
             )
@@ -736,6 +753,14 @@ extension View {
 }
 
 private extension UIView {
+    var textFields: [UITextField] {
+        var found: [UITextField] = []
+        if let field = self as? UITextField, field.isUserInteractionEnabled, !field.isHidden {
+            found.append(field)
+        }
+        for sub in subviews { found += sub.textFields }
+        return found
+    }
     var firstResponderView: UIView? {
         if isFirstResponder { return self }
         for sub in subviews {
@@ -1211,23 +1236,6 @@ extension View {
     /// Sweeps a synchronized, 120Hz GPU-driven monochrome gleam across placeholder shapes.
     func monochromeShimmer() -> some View {
         modifier(MonochromeShimmerModifier())
-    }
-}
-
-struct AppSkeleton: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)).frame(width: 64, height: 64)
-            VStack(alignment: .leading, spacing: 10) {
-                RoundedRectangle(cornerRadius: 4).fill(Color(.tertiarySystemFill)).frame(width: 150, height: 13)
-                RoundedRectangle(cornerRadius: 4).fill(Color(.quaternarySystemFill)).frame(width: 100, height: 10)
-            }
-            Spacer()
-            Capsule().fill(Color(.tertiarySystemFill)).frame(width: 74, height: 30)
-        }
-        .monochromeShimmer()
-        .padding(.vertical, 6)
-        .accessibilityHidden(true)
     }
 }
 

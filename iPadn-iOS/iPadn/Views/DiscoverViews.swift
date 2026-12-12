@@ -21,11 +21,25 @@ final class GrossingChartState: ObservableObject {
     /// by switching back to the home tab.
     private var attemptedKey: String?
     private var task: Task<Void, Never>?
+    /// Item 126: last chart per country/platform/kind persists across
+    /// launches, so first open shows the previous list at once and
+    /// auto-refreshes behind the header spinner instead of a blank
+    /// centred 正在刷新 page.
+    private struct ChartCache: Codable {
+        var lastKey: String
+        var byKey: [String: [StoreApp]]
+    }
+    private static let cacheFilename = "chart-cache.json"
+    private var cache: ChartCache?
+    init() {
+        cache = LocalResources.load(ChartCache.self, filename: Self.cacheFilename)
+        if let cache { apps = cache.byKey[cache.lastKey] ?? [] }
+    }
 
     func loadIfNeeded(country: String, platform: AppPlatform) {
         let key = "\(country)-\(platform.rawValue)-\(kind.rawValue)"
         guard attemptedKey != key else { return }
-        start(key: key, country: country, platform: platform)
+        start(key: key, country: country, platform: platform, showHeaderSpinner: true)
     }
 
     func refresh(country: String, platform: AppPlatform, showHeaderSpinner: Bool = false) {
@@ -37,11 +51,12 @@ final class GrossingChartState: ObservableObject {
     /// re-tapping the current one reloads it.
     func select(_ next: ChartKind, country: String, platform: AppPlatform) {
         kind = next
-        refresh(country: country, platform: platform)
+        refresh(country: country, platform: platform, showHeaderSpinner: true)
     }
 
     private func start(key: String, country: String, platform: AppPlatform, showHeaderSpinner: Bool = false) {
         attemptedKey = key
+        if let cached = cache?.byKey[key], !cached.isEmpty { apps = cached }
         task?.cancel()
         // Item 125: the displayed list stays in place during any
         // refresh; the new list replaces it when loading finishes.
@@ -55,6 +70,9 @@ final class GrossingChartState: ObservableObject {
                 let next = try await ChartService.apps(kind: kind, platform: platform, country: country)
                 guard let self, !Task.isCancelled else { return }
                 apps = next; loading = false; headerRefreshing = false
+                var updated = cache ?? ChartCache(lastKey: key, byKey: [:])
+                updated.lastKey = key; updated.byKey[key] = next; cache = updated
+                try? LocalResources.save(updated, filename: Self.cacheFilename)
             } catch is CancellationError {
             } catch {
                 guard let self, !Task.isCancelled else { return }

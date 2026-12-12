@@ -431,6 +431,9 @@ final class ToolStore: ObservableObject {
     private var catalogRequested = false
     private var ownedAutoAttempted = Set<String>()
     @Published private(set) var searching = false
+    /// Item 126: header spinner for tap/account-triggered search;
+    /// pull-to-refresh shows only the system spinner.
+    @Published private(set) var searchHeaderRefreshing = false
     @Published private(set) var hasSearched = false
     @Published private(set) var searchHistory: [SearchHistoryItem] = []
     private var applyingOwnedArtworkOnly = false
@@ -852,7 +855,7 @@ final class ToolStore: ObservableObject {
         updateLocalResults()
     }
 
-    func search(_ text: String? = nil) {
+    func search(_ text: String? = nil, showHeaderSpinner: Bool = true) {
         if let text = text { searchText = text }
         let input = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { clearSearch(); return }
@@ -863,25 +866,26 @@ final class ToolStore: ObservableObject {
             searchTask = Task {
                 await cacheLoadTask?.value
                 guard !Task.isCancelled else { return }
-                search(input)
+                search(input, showHeaderSpinner: showHeaderSpinner)
             }
             return
         }
         let id = UUID(); searchID = id
         let context = settings.store
         let limit = 50
+        // Item 126: previous results stay in place while a new
+        // search runs (header spinner only); they are replaced
+        // when the new results arrive.
         if input != lastSearchTerm || resultsContext != context {
-            results = []
-            lastRemoteResults = []
             lastLocalCandidates = []
             lastLocalAliases = [:]
         }
         resultsContext = context
         localResults = []
-        searching = true; hasSearched = true; searchError = nil; lastSearchTerm = input
+        searching = true; searchHeaderRefreshing = showHeaderSpinner && !results.isEmpty; hasSearched = true; searchError = nil; lastSearchTerm = input
         updateLocalResults(for: input)
         searchTask = Task {
-            defer { if self.searchID == id { self.searching = false } }
+            defer { if self.searchID == id { self.searching = false; self.searchHeaderRefreshing = false } }
             do {
                 let query = try SearchQuery.parse(input)
                 // Public search must never trigger purchase or download authorization.
@@ -1421,11 +1425,13 @@ final class ToolStore: ObservableObject {
             // home chart (search page) — the purchased list is
             // refreshed by refreshOwned() below. Both pages have
             // already popped back to their roots (item 123).
-            self.refreshGrossingChart()
+            self.refreshGrossingChart(showHeaderSpinner: true)
             #if DEBUG
             if self.visualPreview { return }
             #endif
+            self.purchasedTapRefreshing = true
             await self.refreshOwned()
+            self.purchasedTapRefreshing = false
         }
     }
 

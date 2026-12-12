@@ -200,7 +200,8 @@ struct PurchasedView: View {
         HStack(alignment: .center, spacing: 8) {
             Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
                 .textCase(nil)
-            if store.purchasedTapRefreshing || store.checkingListings {
+            if store.purchasedTapRefreshing || store.checkingListings
+                || ((store.ownedLoading || store.cacheLoading) && store.owned.isEmpty) {
                 ProgressView().controlSize(.small)
                     .accessibilityIdentifier("purchased.refreshing")
             }
@@ -240,8 +241,8 @@ struct PurchasedView: View {
                     Section {
                         HStack(spacing: 10) {
                             ProgressView().controlSize(.small)
-                            Text("正在补全历史购买记录（\(progress.done)/\(progress.total)）…")
-                                .font(.footnote)
+                            Text(verbatim: "\(progress.done)/\(progress.total)")
+                                .font(.footnote.monospacedDigit())
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 8)
                             Button("取消") { store.cancelOwnedRefresh() }
@@ -251,9 +252,12 @@ struct PurchasedView: View {
                     }
                 }
                 if (store.ownedLoading || store.cacheLoading) && store.owned.isEmpty {
+                    // Item 126: icon-only loading, no skeleton card:
+                    // region header with its spinner, nothing else.
                     Section {
-                        HStack { ProgressView(); Text("正在同步购买记录…").font(.subheadline).foregroundStyle(.secondary) }
-                        AppSkeleton(); AppSkeleton(); AppSkeleton()
+                        purchasedHeader(count: 0)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                 }
                 let badges = downloadBadges
@@ -318,16 +322,11 @@ struct PurchasedView: View {
                             .listRowSeparator(.hidden)
                         if delistedOnly && term.isEmpty && store.checkingListings {
                             // Scan still running (item 107): never claim
-                            // "none delisted" before it finishes. A
-                            // previous result list, if any, stays in
-                            // the list branch above during a rescan.
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text("正在查找已下架的应用…").foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 12)
-                            .accessibilityIdentifier("purchased.delisted-scanning")
+                            // "none delisted" before it finishes; the
+                            // header spinner is the only feedback
+                            // (item 126).
+                            Color.clear.frame(height: 1)
+                                .accessibilityIdentifier("purchased.delisted-scanning")
                         } else if delistedOnly && term.isEmpty {
                             EmptyState(title: "没有已下架的应用", message: "你获取过的应用都还在商店出售。", symbol: "checkmark.seal")
                         } else if term.isEmpty {

@@ -58,10 +58,16 @@ struct SearchView: View {
                 Section {
                     ForEach(store.results) { app in resultRow(app, note: app.tvOSCandidate == true ? AppText.text("可能支持 Apple TV") : nil) }
                 } header: {
-                    // Flag + region of the signed-in account, then the
-                    // count, exactly like the purchased header (item 94).
-                    Text(verbatim: "\(StoreRegions.flag(store.settings.store.country.uppercased()))\(StoreRegions.name(store.settings.store.country.uppercased()))" + AppText.text(" · \(store.results.count)个项目"))
-                        .textCase(nil)
+                    // Flag + region, spinner icon after it while
+                    // searching (item 126, like purchased).
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(verbatim: "\(StoreRegions.flag(store.settings.store.country.uppercased()))\(StoreRegions.name(store.settings.store.country.uppercased()))")
+                            .textCase(nil)
+                        if store.searchHeaderRefreshing {
+                            ProgressView().controlSize(.small)
+                                .accessibilityIdentifier("search.refreshing")
+                        }
+                    }
                 }
             }
             if store.results.isEmpty && store.hasSearched && !store.searching && store.searchError == nil {
@@ -87,7 +93,7 @@ struct SearchView: View {
         .refreshable {
             store.refreshGrossingChart()
             if store.hasSearched, !store.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                store.search()
+                store.search(showHeaderSpinner: false)
             }
             Task { await store.refreshInstalledApps() }
         }
