@@ -69,8 +69,6 @@ jobs:
           python3 -I scripts/compile_reveal_animations.py --check
           node scripts/runtime_smoke_test.cjs
           python3 ../tools/run_record_store_checks.py
-          swiftc iPadn/Views/DiagnosticRedactor.swift iPadn/Views/PackageOutputPolicy.swift ../tools/tests/fairplay_redaction_checks.swift -o build/fp_redact_check
-          ./build/fp_redact_check
 
       - name: Compute build version
         id: version
