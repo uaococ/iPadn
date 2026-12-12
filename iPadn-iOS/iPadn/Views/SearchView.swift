@@ -61,8 +61,8 @@ struct SearchView: View {
                     // Flag + region, spinner icon after it while
                     // searching (item 126, like purchased).
                     HStack(alignment: .center, spacing: 8) {
-                        Text(verbatim: "\(StoreRegions.flag(store.settings.store.country.uppercased()))\(StoreRegions.name(store.settings.store.country.uppercased()))")
-                            .textCase(nil)
+                        Text(verbatim: "\(StoreRegions.flag(store.settings.store.country.uppercased()))\(store.settings.store.country.uppercased())")
+                            .textCase(nil).padding(.leading, 14)
                         if store.searchHeaderRefreshing {
                             ProgressView().controlSize(.small)
                                 .accessibilityIdentifier("search.refreshing")
@@ -206,7 +206,7 @@ struct SearchView: View {
                 }
             } header: {
                 HStack {
-                    Text("关注").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
+                    Text("关注").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil).padding(.leading, 14)
                     Spacer()
                     if store.watchChecking { ProgressView().controlSize(.small) }
                 }

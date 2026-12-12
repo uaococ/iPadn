@@ -155,8 +155,8 @@ struct GrossingChartSection: View {
                 // (item 103): the same SegmentedBar as the purchased
                 // filter, so both bars share height/font/padding.
                 HStack(alignment: .center, spacing: 8) {
-                    Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
-                        .textCase(nil)
+                    Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(country.uppercased())")
+                        .textCase(nil).padding(.leading, 14)
                     if chart.headerRefreshing {
                         ProgressView().controlSize(.small)
                             .accessibilityIdentifier("chart.refreshing")

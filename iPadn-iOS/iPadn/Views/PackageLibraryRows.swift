@@ -156,7 +156,7 @@ struct DecryptLiveSummary: View {
                     }
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("packages.running")
-            } header: { Text("正在处理").cardAlignedHeader() }
+            } header: { Text("正在处理").padding(.leading, 14).cardAlignedHeader() }
         }
     }
 }

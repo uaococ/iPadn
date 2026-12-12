@@ -284,7 +284,7 @@ struct DownloadsView: View {
                         }
                     } header: {
                         HStack(alignment: .center) {
-                            Text(headerSummary(totalCount: 0, updates: updates))
+                            Text(headerSummary(totalCount: 0, updates: updates)).padding(.leading, 14)
                             Spacer()
                             importButton
                         }
@@ -360,7 +360,7 @@ struct DownloadsView: View {
                         }
                     } header: {
                         HStack(alignment: .center) {
-                            Text(headerSummary(totalCount: entries.count, updates: updates))
+                            Text(headerSummary(totalCount: entries.count, updates: updates)).padding(.leading, 14)
                             Spacer()
                             // One update has its own button on the row.
                             if updates.count > 1 {
@@ -547,7 +547,7 @@ struct DownloadTaskRow: View {
                     Text("绑定账号：\(boundAccount)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -7,7 +7,6 @@ struct PurchasedView: View {
     @State private var term = ""
     /// `term` after typing pauses: large purchase lists filter once, not per key.
     @State private var query = ""
-    @State private var showLogin = false
     @State private var viewingApp: StoreApp?
     @State private var headerAway = false
     private static let pageSize = 80
@@ -198,8 +197,8 @@ struct PurchasedView: View {
     /// the empty state too, so the filter can always be switched back.
     @ViewBuilder private func purchasedHeader(count: Int) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(StoreRegions.name(country.uppercased()))")
-                .textCase(nil)
+            Text(verbatim: "\(StoreRegions.flag(country.uppercased()))\(country.uppercased())")
+                .textCase(nil).padding(.leading, 14)
             if store.purchasedTapRefreshing || store.checkingListings
                 || ((store.ownedLoading || store.cacheLoading) && store.owned.isEmpty) {
                 ProgressView().controlSize(.small)
@@ -347,10 +346,9 @@ struct PurchasedView: View {
                                action: { store.selectTab(.accounts) })
                 }
             } else {
-                Section { EmptyState(title: "尚未登录", message: "登录后即可查看你获取过的应用。", symbol: "person.crop.circle.badge.checkmark", actionTitle: "登录账号", action: { showLogin = true }) }
+                Section { EmptyState(title: "尚未登录", symbol: "person.crop.circle.badge.checkmark", iconHeight: 44) }
             }
         }
-        .navigationDestination(isPresented: $showLogin) { LoginView() }
         .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
         .task { await store.ensureOwnedLoaded() }
         .toolPage()
