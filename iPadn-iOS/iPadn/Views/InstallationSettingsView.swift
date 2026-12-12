@@ -233,7 +233,7 @@ struct InstallationSettingsView: View {
                         }
                     }
                 }
-                .buttonStyle(CapsuleButtonStyle(filled: true))
+                .buttonStyle(CapsuleButtonStyle())
                 .disabled(loopback.busy || loopback.isTransitioning || busy)
                 .padding(.top, 2)
                 .accessibilityIdentifier("installation.builtin-loopback-quick-start")

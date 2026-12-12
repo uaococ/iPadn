@@ -527,7 +527,7 @@ struct AppDetailView: View {
 
     @ViewBuilder private var primaryButton: some View {
         if apple.active == nil {
-            RowCapsule(title: "登录", filled: true) { showLogin = true }
+            RowCapsule(title: "登录") { showLogin = true }
         } else {
             let owned = store.isOwned(app)
             StoreDownloadActionButton(
@@ -536,7 +536,6 @@ struct AppDetailView: View {
                 marketingVersion: app.version,
                 idleTitle: owned ? "下载" : "获取",
                 showsInstalledState: true,
-                filled: true,
                 alignment: .center,
                 minSlotHeight: 30,
                 onEnqueued: reloadIfLicenseWasMissing
@@ -731,7 +730,6 @@ struct AppDetailView: View {
                         app: app,
                         versionID: manual,
                         idleTitle: "下载",
-                        filled: false,
                         enabled: !manual.isEmpty,
                         alignment: .center,
                         onEnqueued: reloadIfLicenseWasMissing
@@ -800,10 +798,10 @@ struct AppDetailView: View {
         let search = Button { startDateQuery() } label: {
             Text("查询")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(UX.onAccent)
+                .foregroundStyle(UX.tint)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 32)
-                .background(UX.tint, in: Capsule())
+                .background(Color(.tertiarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!canStartDateQuery)
@@ -1376,7 +1374,6 @@ private struct VersionRowView: View {
             idleTitle: "下载",
             showsInstalledState: true,
             isVersionRow: true,
-            filled: false,
             alignment: .center,
             idleAccessibilityLabel: known ? AppText.text("下载版本 \(name)") : AppText.text("下载版本 ID \(version.id)"),
             onEnqueued: onEnqueued

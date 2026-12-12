@@ -649,23 +649,23 @@ struct DownloadTaskRow: View {
         case .processing:
             return .processing
         case .paused:
-            return .capsule(title: "继续", filled: false, enabled: true)
+            return .capsule(title: "继续", enabled: true)
         case .failed:
-            return .capsule(title: "重试", filled: false, enabled: true)
+            return .capsule(title: "重试", enabled: true)
         case .completed where celebrating:
             return .completedCheck
         case .completed:
             guard job.canInstallOnCurrentDevice else { return nil }
             guard installable else {
-                return .capsule(title: "安装", filled: false, enabled: false)
+                return .capsule(title: "安装", enabled: false)
             }
             switch installedState {
             case .update:
-                return .capsule(title: "更新", filled: true, enabled: true)
+                return .capsule(title: "更新", enabled: true)
             case .installed:
-                return .capsule(title: "已安装", filled: false, enabled: false)
+                return .capsule(title: "已安装", enabled: false, muted: true)
             case .install, .get, nil:
-                return .capsule(title: "安装", filled: true, enabled: true)
+                return .capsule(title: "安装", enabled: true)
             }
         }
     }

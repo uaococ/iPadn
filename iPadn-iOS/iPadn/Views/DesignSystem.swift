@@ -11,6 +11,12 @@ enum UX {
     static let tint = Color.accentColor
     static let buttonTint = Color.accentColor
     static let onAccent = Color(uiColor: .systemBackground)
+    /// Item 128: "已安装" capsule text, medium gray (lighter in dark
+    /// mode so it stays readable on the dark fill). The disabled
+    /// fade still applies on top of this.
+    static let mutedCapsuleText = Color(uiColor: UIColor { traits in
+        UIColor(white: traits.userInterfaceStyle == .dark ? 0.65 : 0.51, alpha: 1)
+    })
     /// The monochrome accent is near-white in dark mode, which would make an "on" switch
     /// track blend into its white thumb; switch to system green there.
     static let switchTint = Color(uiColor: UIColor { traits in
@@ -74,7 +80,6 @@ struct TintedSwitchToggleStyle: ToggleStyle {
 }
 
 private struct CapsuleAppearanceModifier: ViewModifier {
-    let filled: Bool
     let pressed: Bool
     let enabled: Bool
     let suppressesPress: Bool
@@ -91,9 +96,11 @@ private struct CapsuleAppearanceModifier: ViewModifier {
             .lineLimit(1)
             // Capsule labels ("Download", "Get") must never be clipped.
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(filled ? UX.onAccent : UX.tint)
+            // Item 128: every capsule is the search-box light gray
+            // with label-colored text; no pure-black filled variant.
+            .foregroundStyle(UX.tint)
             .padding(.horizontal, 16).frame(minWidth: 74, minHeight: 30)
-            .background(filled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
+            .background(Color(.tertiarySystemFill), in: Capsule())
             .opacity(managesPressAndEnabled ? (down ? pressOpacity : enabled || suppressesPress ? 1 : 0.4) : 1)
             .scaleEffect(managesPressAndEnabled && down && !reduceMotion ? pressScale : 1)
             .animation(managesPressAndEnabled && !reduceMotion ? .compatibleSnappy(duration: 0.14) : nil, value: down)
@@ -240,15 +247,14 @@ extension View {
     }
 }
 
-/// App Store "获取 / 打开" capsule. `filled` is the prominent variant.
+/// App Store "获取 / 打开" capsule.
 struct CapsuleButtonStyle: ButtonStyle {
-    var filled = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.revealSuppressesPress) private var suppressesPress
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && !suppressesPress
         configuration.label
-            .modifier(CapsuleAppearanceModifier(filled: filled, pressed: pressed, enabled: enabled,
+            .modifier(CapsuleAppearanceModifier(pressed: pressed, enabled: enabled,
                                               suppressesPress: suppressesPress, pressScale: 0.94, pressOpacity: 0.72))
             .compatibleOnChange(of: pressed) { down in if down { UX.prepare() } }
     }
@@ -259,7 +265,6 @@ struct CapsuleButtonStyle: ButtonStyle {
 /// "Get" doesn't also push the detail page.
 struct RowCapsule: View {
     let title: LocalizedStringKey
-    var filled = false
     var enabled = true
     var insideNavigationLink = false
     var haptic = true
@@ -268,7 +273,7 @@ struct RowCapsule: View {
     var body: some View {
         if insideNavigationLink {
             Text(title)
-                .modifier(CapsuleAppearanceModifier(filled: filled, pressed: false, enabled: enabled,
+                .modifier(CapsuleAppearanceModifier(pressed: false, enabled: enabled,
                                                   suppressesPress: suppressesPress, pressScale: 1, pressOpacity: 1,
                                                   managesPressAndEnabled: false))
                 .tactileNavigationTap(enabled: enabled) {
@@ -291,7 +296,7 @@ struct RowCapsule: View {
             } label: {
                 Text(title)
             }
-            .buttonStyle(CapsuleButtonStyle(filled: filled))
+            .buttonStyle(CapsuleButtonStyle())
             .disabled(!enabled)
             .accessibilityLabel(title)
         }
@@ -300,7 +305,7 @@ struct RowCapsule: View {
 
 /// App Store button display state for pill-to-ring morph animations.
 enum AppStoreActionPhase: Equatable {
-    case capsule(title: String, filled: Bool = false, enabled: Bool = true)
+    case capsule(title: String, enabled: Bool = true, muted: Bool = false)
     case loading
     case downloading(Double)
     case processing
@@ -325,7 +330,7 @@ enum AppStoreActionPhase: Equatable {
 
     var isEnabled: Bool {
         switch self {
-        case .capsule(_, _, let enabled): return enabled
+        case .capsule(_, let enabled, _): return enabled
         case .loading, .downloading, .processing, .completedCheck: return true
         }
     }
@@ -366,7 +371,7 @@ struct AppStoreActionButton: View {
     @Environment(\.revealSuppressesPress) private var suppressesPress
 
     @State private var lastTitle = "获取"
-    @State private var lastFilled = false
+    @State private var lastMuted = false
     @State private var pillWidth: CGFloat = 74
     @State private var pillHeight: CGFloat = 30
 
@@ -381,9 +386,9 @@ struct AppStoreActionButton: View {
         if case .capsule(let title, _, _) = phase, !title.isEmpty { return title }
         return lastTitle
     }
-    private var activeFilled: Bool {
-        if case .capsule(_, let filled, _) = phase { return filled }
-        return lastFilled
+    private var activeMuted: Bool {
+        if case .capsule(_, _, let muted) = phase { return muted }
+        return lastMuted
     }
     private var ringProgress: Double? {
         switch phase {
@@ -409,7 +414,7 @@ struct AppStoreActionButton: View {
         ZStack {
             ZStack {
                 Capsule()
-                    .fill(activeFilled ? AnyShapeStyle(UX.tint) : AnyShapeStyle(Color(.tertiarySystemFill)))
+                    .fill(Color(.tertiarySystemFill))
                     .opacity(showPill ? 1 : 0)
                     .animation(
                         reduceMotion
@@ -417,14 +422,14 @@ struct AppStoreActionButton: View {
                             : (showPill ? .easeOut(duration: 0.18).delay(0.05) : .easeOut(duration: 0.12)),
                         value: showPill
                     )
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: activeFilled)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: activeMuted)
 
                 Text(LocalizedStringKey(activeTitle))
                     .font(.subheadline.weight(.bold))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.75 : 1.0)
-                    .foregroundStyle(activeFilled ? UX.onAccent : UX.tint)
+                    .foregroundStyle(activeMuted ? UX.mutedCapsuleText : UX.tint)
                     .padding(.horizontal, 16)
                     .opacity(showPill ? 1 : 0)
                     .scaleEffect(showPill || reduceMotion ? 1 : 0.72)
@@ -500,9 +505,9 @@ struct AppStoreActionButton: View {
     }
 
     private func syncCachedCapsule(_ current: AppStoreActionPhase) {
-        if case .capsule(let title, let filled, _) = current {
+        if case .capsule(let title, _, let muted) = current {
             lastTitle = title
-            lastFilled = filled
+            lastMuted = muted
         }
     }
 
@@ -895,6 +900,9 @@ extension View {
 struct SegmentedBar<Option: Hashable>: View {
     let options: [(value: Option, title: LocalizedStringKey)]
     let selection: Option
+    /// Item 128: stretch segments equally to the full width
+    /// (install sheet, aligned with the cards above it).
+    var expands = false
     var onSelect: (Option) -> Void
 
     var body: some View {
@@ -914,6 +922,7 @@ struct SegmentedBar<Option: Hashable>: View {
                         .textCase(nil)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
+                        .frame(maxWidth: expands ? .infinity : nil)
                         .background {
                             if selected {
                                 Capsule()
@@ -928,7 +937,8 @@ struct SegmentedBar<Option: Hashable>: View {
             }
         }
         .padding(2)
-        .background(Color(.systemFill), in: Capsule())
+        // Item 128: same light gray as the search box.
+        .background(Color(.tertiarySystemFill), in: Capsule())
         .transaction { $0.animation = nil }
     }
 }

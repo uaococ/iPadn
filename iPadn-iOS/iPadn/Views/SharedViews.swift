@@ -141,7 +141,6 @@ struct StoreDownloadActionButton: View {
     /// Version-history rows only: keep the item-117 behaviour where
     /// only the downloaded newer row reads 更新.
     var isVersionRow = false
-    var filled = false
     var enabled = true
     var insideNavigationLink = false
     var alignment: Alignment = .center
@@ -183,9 +182,8 @@ struct StoreDownloadActionButton: View {
             job: job,
             progressState: job.map { downloads.progress(for: $0.id) } ?? StoreActionIdleState.progress,
             autoInstalling: job.flatMap { downloads.autoInstalling?.id == $0.id ? downloads.autoInstalling : nil },
-            idlePhase: .capsule(title: idleTitle, filled: filled, enabled: enabled),
+            idlePhase: .capsule(title: idleTitle, enabled: enabled),
             idleAccessibilityLabel: idleAccessibilityLabel,
-            filled: filled,
             insideNavigationLink: insideNavigationLink,
             alignment: alignment,
             installedState: installedState,
@@ -287,7 +285,6 @@ private struct StoreActionPhaseHost: View {
     let autoInstalling: DownloadManager.AutoInstallProgress?
     let idlePhase: AppStoreActionPhase
     let idleAccessibilityLabel: String?
-    let filled: Bool
     let insideNavigationLink: Bool
     let alignment: Alignment
     var installedState: ToolStore.InstalledButtonState? = nil
@@ -301,11 +298,11 @@ private struct StoreActionPhaseHost: View {
             case .get:
                 return idlePhase
             case .install:
-                return .capsule(title: "安装", filled: filled, enabled: true)
+                return .capsule(title: "安装", enabled: true)
             case .update:
-                return .capsule(title: "更新", filled: filled, enabled: true)
+                return .capsule(title: "更新", enabled: true)
             case .installed:
-                return .capsule(title: "已安装", filled: false, enabled: false)
+                return .capsule(title: "已安装", enabled: false, muted: true)
             }
         }
         guard let job else { return idlePhase }
@@ -321,14 +318,14 @@ private struct StoreActionPhaseHost: View {
         case .pausing, .processing:
             return .processing
         case .paused:
-            return .capsule(title: "继续", filled: false, enabled: true)
+            return .capsule(title: "继续", enabled: true)
         case .failed:
-            return .capsule(title: "重试", filled: false, enabled: true)
+            return .capsule(title: "重试", enabled: true)
         case .completed:
             if job.canInstallOnCurrentDevice {
-                return .capsule(title: "安装", filled: filled, enabled: true)
+                return .capsule(title: "安装", enabled: true)
             }
-            return .capsule(title: "已完成", filled: false, enabled: true)
+            return .capsule(title: "已完成", enabled: true)
         }
     }
 

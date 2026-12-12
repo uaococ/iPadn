@@ -77,7 +77,7 @@ struct PackageInstallationView: View {
     }
     private var showsProgress: Bool { nativePhase != nil || started || message != nil }
     private var sheetHeight: CGFloat {
-        var height: CGFloat = 252
+        var height: CGFloat = 232
         if native && supportsUpdateBlocking { height += 68 }
         if showsProgress { height += 76 }
         if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
@@ -94,15 +94,18 @@ struct PackageInstallationView: View {
                         .padding(.horizontal, 20).padding(.vertical, 14)
                         .background(Color(.secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        // Item 128: smooth expand/collapse, no height jump.
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                SegmentedBar(options: methodOptions, selection: method.wrappedValue) { next in
+                // Item 128: no white card around the capsule; it spans
+                // the same width as the cards above at its own height.
+                SegmentedBar(options: methodOptions, selection: method.wrappedValue, expands: true) { next in
                     guard nativePhase == nil else { return }
-                    method.wrappedValue = next
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) {
+                        method.wrappedValue = next
+                    }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color(.secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .accessibilityIdentifier("installation.method")
                 if let nativePhase {
                     NativeProgressRow(phase: nativePhase, cancelling: cancelling)
@@ -191,7 +194,7 @@ struct PackageInstallationView: View {
                 }
                 .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
             }
-            .buttonStyle(CapsuleButtonStyle(filled: !boundAccount.isEmpty))
+            .buttonStyle(CapsuleButtonStyle())
             .disabled(boundAccount.isEmpty || busy || openingSystem || cancelling || nativePhase != nil)
             .accessibilityIdentifier("installation.request")
         }
