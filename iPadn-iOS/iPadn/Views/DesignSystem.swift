@@ -903,7 +903,10 @@ struct SegmentedBar<Option: Hashable>: View {
                 let selected = option.value == selection
                 Button {
                     UX.feedback()
-                    onSelect(option.value)
+                    // Item 126: instant switch, no text slide/ghost.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { onSelect(option.value) }
                 } label: {
                     Text(option.title)
                         .font(.subheadline)
@@ -926,6 +929,7 @@ struct SegmentedBar<Option: Hashable>: View {
         }
         .padding(2)
         .background(Color(.systemFill), in: Capsule())
+        .transaction { $0.animation = nil }
     }
 }
 
