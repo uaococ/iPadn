@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+project_root="$(cd "$(dirname "$0")/.." && pwd)"
+if ! command -v xcodebuild >/dev/null 2>&1; then
+  echo 'This script requires macOS with Xcode and the iOS SDK.' >&2
+  exit 1
+fi
+python3 "$project_root/scripts/assemble_runtime.py"
+# Native installation needs the Rust library. Set IPADN_REQUIRE_NATIVE=1 (CI
+# does) to fail instead of building an IPA without it.
+native_flags=""
+if bash "$project_root/scripts/build_native_install.sh"; then
+  native_flags="$(cat "$project_root/build/native/link-flags.txt")"
+elif [ "${IPADN_REQUIRE_NATIVE:-0}" = "1" ]; then
+  echo 'Native installation library build failed.' >&2
+  exit 1
+else
+  echo 'warning: native installation library not built; native installation will be unavailable.' >&2
+fi
+xcodebuild -resolvePackageDependencies -project "$project_root/iPadn.xcodeproj" -scheme iPadn
+# Build version: CI sets IPADN_MARKETING_VERSION to 2.4.2-YYYYMMDD.N+commit
+# (SideStore-style; the 2.4.2 prefix never changes). Without it the project
+# default (2.4.2) is used, so local builds keep working.
+marketing_version_args=()
+if [ -n "${IPADN_MARKETING_VERSION:-}" ]; then
+  marketing_version_args=(MARKETING_VERSION="$IPADN_MARKETING_VERSION")
+fi
+xcodebuild -project "$project_root/iPadn.xcodeproj" -scheme iPadn -configuration Release \
+  -sdk iphoneos -destination 'generic/platform=iOS' \
+  -derivedDataPath "$project_root/build/DerivedData" CODE_SIGNING_ALLOWED=NO \
+  "${marketing_version_args[@]}" \
+  IPADN_NATIVE_LDFLAGS="$native_flags" build
+package_root="$project_root/build/Export"
+mkdir -p "$package_root/Payload"
+if [ -d "$package_root/Payload/iPadn.app" ]; then
+  rm -r "$package_root/Payload/iPadn.app"
+fi
+cp -R "$project_root/build/DerivedData/Build/Products/Release-iphoneos/iPadn.app" "$package_root/Payload/"
+if [ -n "$native_flags" ]; then
+  # MIT idevice is linked into the executable.
+  cp "$project_root/build/native/idevice-MIT.txt" "$package_root/Payload/iPadn.app/"
+fi
+# Strip local symbols (keep globals/dynamic symbols: native install is
+# resolved with dlsym). Shrinks the IPA; crash logs lose symbol names.
+app_bundle="$package_root/Payload/iPadn.app"
+xcrun strip -x "$app_bundle/iPadn"
+for appex in "$app_bundle"/PlugIns/*.appex; do
+  [ -d "$appex" ] || continue
+  appex_name="$(basename "$appex" .appex)"
+  xcrun strip -x "$appex/$appex_name"
+done
+ditto -c -k --keepParent "$package_root/Payload" "$project_root/build/iPadn-unsigned.ipa"
+echo "Created $project_root/build/iPadn-unsigned.ipa (requires your signing tool before installation)."
