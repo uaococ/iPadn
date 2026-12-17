@@ -437,6 +437,9 @@ struct DownloadJob: Codable, Identifiable {
     var downloaded: Int64 = 0
     var expected: Int64 = 0
     var packageIconScanned: Bool?
+    /// Persisted before `compactedForCompletedJob()` clears `asset.externalVersionIDs`,
+    /// so historical versions always keep their own extracted IPA icon.
+    var isOlderVersionArchive: Bool?
     // The cached icon of a tvOS job is the Apple TV catalog artwork.
     var appleTVArtwork: Bool?
     // Legacy non-IPA downloads, kept for old records; never processed as an IPA.
@@ -549,6 +552,7 @@ struct DownloadJob: Codable, Identifiable {
     /// A version older than the newest one Apple listed when it was
     /// downloaded. Its own icon may differ from today's store artwork.
     var isOlderVersion: Bool {
+        if isOlderVersionArchive == true { return true }
         guard let mine = app.externalVersionID.flatMap(UInt64.init),
               let newest = asset?.externalVersionIDs.compactMap(UInt64.init).max() else { return false }
         return mine < newest
@@ -603,6 +607,9 @@ struct ToolSettings: Codable, Equatable {
     var deletePackageAfterInstall = false
     /// Download progress on the Lock Screen and in the Dynamic Island.
     var downloadLiveActivity = true
+    /// iOS 26+ Live Activity mode: "system" (BGContinuedProcessingTask ring, unlimited background)
+    /// or "percent" (custom ActivityKit compact percentage).
+    var downloadLiveActivityStyle = "system"
     /// Ranks confirmed-delisted matching apps ahead of listed results in keyword search.
     var prioritizeDelistedSearchResults = true
     /// Preferred given/family name order when displaying Apple accounts.
@@ -632,7 +639,7 @@ struct ToolSettings: Codable, Equatable {
         case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
         case compatibleDownloadMode, nativeInstallation
         case wifiOnlyDownloads, autoInstall, deletePackageAfterInstall
-        case downloadLiveActivity, prioritizeDelistedSearchResults, accountNameOrder, accountAvatarStyle, iPadNavigationStyle
+        case downloadLiveActivity, downloadLiveActivityStyle, prioritizeDelistedSearchResults, accountNameOrder, accountAvatarStyle, iPadNavigationStyle
     }
     init(from decoder: Decoder) throws {
         self.init()
@@ -646,6 +653,8 @@ struct ToolSettings: Codable, Equatable {
         autoInstall = try values.decodeIfPresent(Bool.self, forKey: .autoInstall) ?? autoInstall
         deletePackageAfterInstall = try values.decodeIfPresent(Bool.self, forKey: .deletePackageAfterInstall) ?? deletePackageAfterInstall
         downloadLiveActivity = try values.decodeIfPresent(Bool.self, forKey: .downloadLiveActivity) ?? downloadLiveActivity
+        let rawStyle = try values.decodeIfPresent(String.self, forKey: .downloadLiveActivityStyle) ?? downloadLiveActivityStyle
+        downloadLiveActivityStyle = (rawStyle == "percent") ? "percent" : "system"
         prioritizeDelistedSearchResults = try values.decodeIfPresent(Bool.self, forKey: .prioritizeDelistedSearchResults) ?? prioritizeDelistedSearchResults
         if let rawOrder = try values.decodeIfPresent(String.self, forKey: .accountNameOrder),
            let parsedOrder = AccountNameOrder(rawValue: rawOrder) {

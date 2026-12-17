@@ -64,11 +64,13 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>processing</string>
 		<string>audio</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.local.iPadn.update-check</string>
+		<string>app.local.iPadn.download.*</string>
 	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>

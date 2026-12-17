@@ -1284,6 +1284,8 @@ struct TaskStatusPill: View {
         HStack(spacing: 4) {
             Image(systemName: status.symbol).imageScale(.small).accessibilityHidden(true)
             Text(status.title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(color)
@@ -1295,16 +1297,19 @@ struct TaskStatusPill: View {
 struct TagBadge: View {
     let text: LocalizedStringKey
     var tint: Color = .secondary
+    var flexibleWidth = false
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
             .textCase(nil)
             .foregroundStyle(tint)
             .lineLimit(1)
+            .minimumScaleFactor(flexibleWidth ? 0.8 : 1.0)
+            .truncationMode(.tail)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(tint.opacity(0.1), in: Capsule())
             .overlay(Capsule().stroke(tint.opacity(0.35), lineWidth: 0.5))
-            .fixedSize()
+            .fixedSize(horizontal: !flexibleWidth, vertical: true)
     }
 }
 

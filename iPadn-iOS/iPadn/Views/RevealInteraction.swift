@@ -265,21 +265,36 @@ final class RevealDismissOverlay: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
+private final class RevealRowMetrics {
+    var width: CGFloat = 0
+}
+
 private struct RevealGestureAttachment: UIViewRepresentable {
     let enabled: Bool
     let revealing: Bool
+    let metrics: RevealRowMetrics
     let isOwner: () -> Bool
     let currentOffset: () -> CGFloat
     let close: () -> Void
     let changed: (UIGestureRecognizer.State, CGFloat, CGFloat, CGPoint, CGFloat) -> Void
     final class Anchor: UIView {
         var moved: (() -> Void)?
-        override func didMoveToWindow() { super.didMoveToWindow(); moved?() }
+        var metrics: RevealRowMetrics?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if bounds.width > 0.5 { metrics?.width = bounds.width }
+            moved?()
+        }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if bounds.width > 0.5 { metrics?.width = bounds.width }
+        }
     }
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: RevealGestureAttachment
         weak var anchor: Anchor?
         weak var host: UIView?
+        private weak var cachedScrollPan: UIPanGestureRecognizer?
         private weak var observedScrollPan: UIPanGestureRecognizer?
         private var lastEnabled: Bool?
         private var lastRevealing: Bool?
@@ -289,9 +304,9 @@ private struct RevealGestureAttachment: UIViewRepresentable {
             let currentEnabled = parent.enabled
             let currentRevealing = parent.revealing
             let currentOwner = parent.isOwner()
-            // Fast path during 120Hz swipe animation: already attached with unchanged state.
+            // Fast path during 120Hz scroll / swipe animation: already attached with unchanged state.
             if let anchor, anchor.window != nil, let host, anchor.isDescendant(of: host),
-               observedScrollPan != nil,
+               cachedScrollPan != nil,
                lastEnabled == currentEnabled,
                lastRevealing == currentRevealing,
                lastOwner == currentOwner {
@@ -361,7 +376,7 @@ private struct RevealGestureAttachment: UIViewRepresentable {
         func install() {
             guard let anchor, anchor.window != nil else { detach(); return }
             if let host, anchor.isDescendant(of: host) {
-                attachScrollPanIfNeeded(from: anchor)
+                cacheScrollPanIfNeeded(from: anchor)
                 updateEnabledState()
                 return
             }
@@ -380,15 +395,15 @@ private struct RevealGestureAttachment: UIViewRepresentable {
                 target.addGestureRecognizer(closeTap)
                 scroll?.panGestureRecognizer.require(toFail: recognizer)
             }
-            observeScrollPan(scroll?.panGestureRecognizer)
+            cachedScrollPan = scroll?.panGestureRecognizer
             updateEnabledState()
         }
-        private func attachScrollPanIfNeeded(from view: UIView) {
-            guard observedScrollPan == nil else { return }
+        private func cacheScrollPanIfNeeded(from view: UIView) {
+            guard cachedScrollPan == nil else { return }
             var candidate = view.superview
             while let current = candidate {
                 if let scroll = current as? UIScrollView {
-                    observeScrollPan(scroll.panGestureRecognizer)
+                    cachedScrollPan = scroll.panGestureRecognizer
                     return
                 }
                 candidate = current.superview
@@ -408,6 +423,7 @@ private struct RevealGestureAttachment: UIViewRepresentable {
             if recognizer.isEnabled != parent.enabled { recognizer.isEnabled = parent.enabled }
             let isOwner = parent.isOwner()
             let canClose = parent.enabled && parent.revealing && isOwner
+            observeScrollPan(canClose ? cachedScrollPan : nil)
             updateClipping(revealing: parent.revealing)
             if closeTap.isEnabled != canClose { closeTap.isEnabled = canClose }
             if canClose, let window = anchor?.window { showDismissOverlay(in: window) }
@@ -437,6 +453,7 @@ private struct RevealGestureAttachment: UIViewRepresentable {
             hideDismissOverlay()
             observedScrollPan?.removeTarget(self, action: #selector(handleScrollPan(_:)))
             observedScrollPan = nil
+            cachedScrollPan = nil
             host?.removeGestureRecognizer(recognizer); host?.removeGestureRecognizer(closeTap); host = nil
         }
         @objc private func closeRow() { parent.close() }
@@ -492,6 +509,7 @@ private struct RevealGestureAttachment: UIViewRepresentable {
         }
         @objc private func handle() {
             guard let anchor, let host else { return }
+            if anchor.bounds.width > 0.5 { parent.metrics.width = anchor.bounds.width }
             #if DEBUG
             if recognizer.state != .changed { print("Reveal event: \(recognizer.state.rawValue), translation: \(recognizer.translation)") }
             #endif
@@ -504,15 +522,17 @@ private struct RevealGestureAttachment: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor {
         let view = Anchor()
         view.isUserInteractionEnabled = false
+        view.metrics = metrics
         context.coordinator.anchor = view
         view.moved = { [weak coordinator = context.coordinator] in coordinator?.install() }
         return view
     }
     func updateUIView(_ view: Anchor, context: Context) {
+        view.metrics = metrics
         context.coordinator.parent = self
         context.coordinator.syncFromUpdate()
     }
-    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.detach(); view.moved = nil }
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.detach(); view.moved = nil; view.metrics = nil }
 }
 
 
@@ -787,6 +807,7 @@ private struct RevealDeleteModifier: ViewModifier {
     /// Card content top/bottom padding; list pages pass 6 (item 108,
     /// B档), other pages keep the roomier default.
     var contentVerticalPadding: CGFloat = 12
+    let cardSpacing: CGFloat
     let actions: [RevealAction]
     private var primary: RevealAction { actions[0] }
     private var title: LocalizedStringKey { primary.title }
@@ -795,15 +816,15 @@ private struct RevealDeleteModifier: ViewModifier {
     @ScaledMetric(relativeTo: .caption) private var actionSize: CGFloat = 52
     @ScaledMetric(relativeTo: .subheadline) private var compactHeight: CGFloat = 36
     @StateObject private var driver = RevealDriver()
-    @State private var width: CGFloat = 0
+    @State private var metrics = RevealRowMetrics()
     @State private var lastVisibleY: CGFloat?
 
 
     private var verticalPadding: CGFloat {
-        // Standalone cards keep 4pt spacing between rows inside shared sections;
+        // Standalone cards keep symmetric spacing between rows inside shared sections;
         // grouped rows stay tightly coupled so revealing one row opens only a
         // hairline-scale seam instead of breaking the list with wide gray gaps.
-        grouping == .standalone ? 2 : 2 / max(1, displayScale)
+        grouping == .standalone ? max(0, cardSpacing / 2) : 2 / max(1, displayScale)
     }
 
     private func cardShape(rounding: CGFloat) -> CompatibleCardShape {
@@ -813,10 +834,9 @@ private struct RevealDeleteModifier: ViewModifier {
         return CompatibleCardShape(top: top, bottom: bottom)
     }
 
-    func body(content: Content) -> some View {
-        let isRevealing = abs(driver.offset) > 1 || driver.dragging
-        let cardRounding: CGFloat = grouping == .standalone ? 1 : driver.rounding
-        return content
+    @ViewBuilder
+    private func styledCard<CardContent: View>(_ cardContent: CardContent, rounding: CGFloat) -> some View {
+        let base = cardContent
             .buttonStyle(RevealRowButtonStyle())
             .environment(\.revealSuppressesPress, driver.blocksPress || driver.isFilling || abs(driver.offset) > 1)
             // Disabling the original control cancels an in-flight SwiftUI
@@ -824,20 +844,46 @@ private struct RevealDeleteModifier: ViewModifier {
             .disabled(driver.blocksPress || driver.isFilling || abs(driver.offset) > 1)
             .padding(.horizontal, 20).padding(.vertical, contentVerticalPadding)
             .frame(maxWidth: .infinity, minHeight: style == .compact ? compactHeight * (60.0 / 36) : actionSize * ((52 + contentVerticalPadding * 2) / 52), alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: cardShape(rounding: cardRounding))
-            .overlay {
-                // Keep undo restoration clean like Telegram: a feather-light surface pulse with
-                // no dark stroke border that would collapse into a horizontal black line while
-                // the restored List row expands from 0 height.
-                cardShape(rounding: cardRounding)
-                    .fill(Color.primary.opacity(restored && !reduceMotion ? 0.035 : 0))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: restored)
-                    .allowsHitTesting(false)
-            }
-            // Clip the surface before translating it, so its background, content
-            // and rounded edge move as one. A stationary clip here would shear
-            // the translated card at the original row's boundaries.
-            .clipShape(cardShape(rounding: cardRounding))
+
+        if grouping == .standalone {
+            // Native RoundedRectangle uses CoreAnimation's GPU cornerRadius fast-path
+            // instead of rasterizing a custom UIBezierPath CAShapeLayer mask per row.
+            let standaloneShape = RoundedRectangle(cornerRadius: UX.Radius.listCard, style: .continuous)
+            base
+                .background(Color(.secondarySystemGroupedBackground), in: standaloneShape)
+                .overlay {
+                    if restored && !reduceMotion {
+                        Color.primary.opacity(0.035)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: restored)
+                .clipShape(standaloneShape)
+                .contentShape(.contextMenuPreview, standaloneShape)
+        } else {
+            let shape = cardShape(rounding: rounding)
+            base
+                .background(Color(.secondarySystemGroupedBackground), in: shape)
+                .overlay {
+                    if restored && !reduceMotion {
+                        Color.primary.opacity(0.035)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: restored)
+                // Clip the surface before translating it, so its background, content
+                // and rounded edge move as one. A stationary clip here would shear
+                // the translated card at the original row's boundaries.
+                .clipShape(shape)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let isRevealing = abs(driver.offset) > 1 || driver.dragging
+        let cardRounding: CGFloat = grouping == .standalone ? 1 : driver.rounding
+        return styledCard(content, rounding: cardRounding)
             .offset(x: driver.offset)
             .overlay(alignment: .trailing) {
                 if abs(driver.offset) > 1 && actions.count > 1 {
@@ -896,28 +942,33 @@ private struct RevealDeleteModifier: ViewModifier {
                 }
             }
             .compatibleInteractionShape(Rectangle())
-            .contentShape(.contextMenuPreview, RevealPreviewShape(
-                top: grouping == .standalone ? UX.Radius.listCard : 20,
-                bottom: grouping == .standalone ? UX.Radius.listCard : 20,
-                verticalInset: grouping == .standalone ? verticalPadding : 0
+            .modifier(GroupedContextPreviewModifier(
+                enabled: grouping != .standalone,
+                radius: 20
             ))
-            .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextWidth in
-                if abs(width - nextWidth) > 0.5 { width = nextWidth }
+            .background {
+                if isRevealing {
+                    Color.clear
+                        .compatibleOnGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in
+                            if let previous = lastVisibleY, abs(y - previous) > 1 {
+                                RevealCoordinator.shared.clear(id, immediately: false)
+                            }
+                            lastVisibleY = y
+                        }
+                }
             }
-            .compatibleOnGeometryChange(for: CGFloat?.self) { geometry in
-                isRevealing ? geometry.frame(in: .global).minY : nil
-            } action: { y in
-                if let y, let previous = lastVisibleY, abs(y - previous) > 1 { RevealCoordinator.shared.clear(id, immediately: false) }
-                lastVisibleY = y
+            .compatibleOnChange(of: isRevealing) { active in
+                if !active { lastVisibleY = nil }
             }
             .background {
-                RevealGestureAttachment(enabled: enabled && !driver.isFilling, revealing: abs(driver.offset) > 1, isOwner: { RevealCoordinator.shared.active == id }, currentOffset: { driver.offset }, close: { RevealCoordinator.shared.clear(id, immediately: false) }) { state, translation, velocity, location, _ in
+                RevealGestureAttachment(enabled: enabled && !driver.isFilling, revealing: abs(driver.offset) > 1, metrics: metrics, isOwner: { RevealCoordinator.shared.active == id }, currentOffset: { driver.offset }, close: { RevealCoordinator.shared.clear(id, immediately: false) }) { state, translation, velocity, location, _ in
+                    let rowWidth = metrics.width
                     switch state {
                     case .began:
                         RevealCoordinator.shared.activate(id) { [driver] immediately in
                             driver.close(immediately: immediately)
                         }
-                        driver.begin(width: width, direction: -1, reduced: reduceMotion, actionWidth: actionSize, count: actions.count, displayScale: displayScale)
+                        driver.begin(width: rowWidth, direction: -1, reduced: reduceMotion, actionWidth: actionSize, count: actions.count, displayScale: displayScale)
                         driver.change(translation: translation, velocity: velocity, distanceFromEdge: location.x)
                     case .changed:
                         driver.change(translation: translation, velocity: velocity, distanceFromEdge: location.x)
@@ -985,15 +1036,30 @@ private struct RevealDeleteModifier: ViewModifier {
     private func commit() { commit(primary) }
     private func commit(_ item: RevealAction) {
         guard enabled, !driver.isFilling else { return }
-        if item.fillsOnCommit && !reduceMotion && width > 1 {
+        let rowWidth = metrics.width
+        if item.fillsOnCommit && !reduceMotion && rowWidth > 1 {
             RevealCoordinator.shared.relinquish(id)
-            driver.fill(width: width)
+            driver.fill(width: rowWidth)
         } else if RevealCoordinator.shared.active == id {
             RevealCoordinator.shared.clear(id, immediately: false)
         } else {
             driver.close()
         }
         item.action()
+    }
+}
+
+private struct GroupedContextPreviewModifier: ViewModifier {
+    let enabled: Bool
+    let radius: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.contentShape(.contextMenuPreview, RevealPreviewShape(top: radius, bottom: radius, verticalInset: 0))
+        } else {
+            content
+        }
     }
 }
 
@@ -1004,12 +1070,12 @@ extension View {
                 RevealCoordinator.shared.clear(immediately: true)
             }
     }
-    func revealDelete(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, title: LocalizedStringKey = "删除", fills: Bool = false, restored: Bool = false, contentVerticalPadding: CGFloat = 12, action: @escaping () -> Void) -> some View {
-        revealActions(id: id, enabled: enabled, grouping: grouping, separatorInset: separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, [.delete(title, fills: fills, action: action)])
+    func revealDelete(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, title: LocalizedStringKey = "删除", fills: Bool = false, restored: Bool = false, contentVerticalPadding: CGFloat = 12, cardSpacing: CGFloat = 4, action: @escaping () -> Void) -> some View {
+        revealActions(id: id, enabled: enabled, grouping: grouping, separatorInset: separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, cardSpacing: cardSpacing, [.delete(title, fills: fills, action: action)])
     }
     /// Swipe to reveal several buttons; the first is the primary (full swipe).
-    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, contentVerticalPadding: CGFloat = 12, _ actions: [RevealAction]) -> some View {
-        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, actions: actions))
+    func revealActions(id: String, enabled: Bool = true, grouping: RevealRowGrouping = .standalone, separatorInset: CGFloat? = nil, style: RevealActionStyle = .round, restored: Bool = false, contentVerticalPadding: CGFloat = 12, cardSpacing: CGFloat = 4, _ actions: [RevealAction]) -> some View {
+        modifier(RevealDeleteModifier(id: id, enabled: enabled, grouping: grouping, separatorInset: grouping == .standalone ? nil : separatorInset, style: style, restored: restored, contentVerticalPadding: contentVerticalPadding, cardSpacing: cardSpacing, actions: actions))
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

@@ -17,6 +17,10 @@ struct PackagesView: View {
     @State private var headerAway = false
     @State private var standalone: [URL] = []
     @State private var orphanedOutputs: [URL] = []
+    @State private var canonicalPaths: [URL: String] = [:]
+    private func canonicalPath(for url: URL) -> String {
+        canonicalPaths[url] ?? url.standardizedFileURL.path
+    }
     @State private var importedIDs: Set<UUID> = []
     @State private var importTotal = 0
     @State private var importProcessed = 0
@@ -69,21 +73,33 @@ struct PackagesView: View {
         records.records.filter { ui.currentOutput($0) != nil && $0.state != .plain }
     }
 
-    private var outputs: [DecryptRecord] {
-        allOutputs.filter { record in
-            var fields = [record.appName, record.version ?? "", record.bundleID ?? "", record.outputName ?? ""]
-            return matches(fields)
+    /// One pass over the outputs per render (official 2.4.8 snapshot
+    /// merge, adapted to this page's decrypted-only list): the empty
+    /// check and the entries share the same filtered copy instead of
+    /// recomputing allOutputs / outputs / filteredOrphans per access.
+    private struct LibrarySnapshot {
+        let allEmpty: Bool
+        let entries: [PackageEntry]
+    }
+
+    private func buildLibrarySnapshot() -> LibrarySnapshot {
+        let allOutputsList = allOutputs
+        let empty = allOutputsList.isEmpty && orphanedOutputs.isEmpty && !service.isRunning && !importing && importedIDs.isEmpty
+        let filteredOutputs = allOutputsList.filter { record in
+            matches([record.appName, record.version ?? "", record.bundleID ?? "", record.outputName ?? ""])
         }.sorted { $0.startedAt > $1.startedAt }
+        var verified: [PackageEntry] = []
+        var review: [PackageEntry] = []
+        for record in filteredOutputs {
+            if DecryptOutcomeStyle(record) == .success { verified.append(.record(record)) }
+            else { review.append(.record(record)) }
+        }
+        let orphans = orphanedOutputs.filter { matches([$0.lastPathComponent]) }
+        return LibrarySnapshot(allEmpty: empty, entries: verified + review + orphans.map { PackageEntry.orphan($0) })
     }
-
-    private var filteredOrphans: [URL] {
-        orphanedOutputs.filter { matches([$0.lastPathComponent]) }
-    }
-
-    private var outputCount: Int { allOutputs.count + orphanedOutputs.count }
-    private var allEmpty: Bool { outputCount == 0 && !service.isRunning && !importing && importedIDs.isEmpty }
     var body: some View {
-        library
+        let snapshot = buildLibrarySnapshot()
+        library(snapshot: snapshot)
             .dismissKeyboardOnOutsideTap()
             .toolPage()
             .rootTabBar("解密", headerScrolledAway: headerAway)
@@ -121,27 +137,33 @@ struct PackagesView: View {
             }
     }
 
-    private var completionKey: [String] { manager.jobs.map { "\($0.id):\($0.status.rawValue)" } }
-    private var outputRevision: [String] {
-        records.records.map { "\($0.id):\($0.state.rawValue):\($0.outputName ?? ""):\($0.outputIdentity ?? "")" }
+    private var completionKey: Int {
+        var hasher = Hasher()
+        for job in manager.jobs {
+            hasher.combine(job.id)
+            hasher.combine(job.status)
+        }
+        return hasher.finalize()
+    }
+    private var outputRevision: Int {
+        var hasher = Hasher()
+        for record in records.records {
+            hasher.combine(record.id)
+            hasher.combine(record.state)
+            hasher.combine(record.outputName)
+            hasher.combine(record.outputIdentity)
+        }
+        return hasher.finalize()
     }
 
-    @ViewBuilder private var library: some View {
-            let entries: [PackageEntry] = {
-                var verified: [PackageEntry] = []
-                var review: [PackageEntry] = []
-                for record in outputs {
-                    if DecryptOutcomeStyle(record) == .success { verified.append(.record(record)) }
-                    else { review.append(.record(record)) }
-                }
-                return verified + review + filteredOrphans.map { PackageEntry.orphan($0) }
-            }()
+    @ViewBuilder private func library(snapshot: LibrarySnapshot) -> some View {
+            let entries = snapshot.entries
             List {
                 Section {
                     PageHeader(title: "解密")
                         .onScrolledUnderBar { headerAway = $0 }
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 16))
-                    if !allEmpty || !term.isEmpty {
+                    if !snapshot.allEmpty || !term.isEmpty {
                         SearchInput(text: $term, placeholder: "搜索名称、版本或 Bundle ID", capsule: true)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
@@ -230,6 +252,7 @@ struct PackagesView: View {
                                         }.disabled(service.isRunning || outputURL == nil)
                                     }
                             case .orphan(let url):
+                                let canonical = canonicalPath(for: url)
                                 let row = PackageLibraryRow(
                                     name: url.deletingPathExtension().lastPathComponent,
                                     icon: nil,
@@ -239,9 +262,9 @@ struct PackagesView: View {
                                 )
                                 packageNavRow(route: .unlinked(url)) { row.padding(.vertical, 3) }
                                     .revealActions(
-                                        id: "pkg.orphan." + PackageOutputPolicy.canonicalPath(url),
+                                        id: "pkg.orphan." + canonical,
                                         enabled: !service.isRunning,
-                                        restored: packageRemovals.recentlyRestoredPaths.contains(PackageOutputPolicy.canonicalPath(url)),
+                                        restored: packageRemovals.recentlyRestoredPaths.contains(canonical),
                                         contentVerticalPadding: 6,
                                         [
                                             .delete(fills: true) { swipeDeleteUnlinkedFile(url) },
@@ -439,19 +462,28 @@ struct PackagesView: View {
         let knownOutputPaths = Set(records.records.compactMap { ui.currentOutput($0).map(PackageOutputPolicy.canonicalPath) })
         let docs = FairPlayEnvironment.documentsDirectory
         let output = records.outputDirectory
-        let scanned = await Task.detached(priority: .utility) { () -> ([URL], [URL]) in
+        let scanned = await Task.detached(priority: .utility) { () -> ([URL], [URL], [URL: String]) in
             let fm = FileManager.default
+            var resolvedPaths: [URL: String] = [:]
             let sources = [docs, docs.appendingPathComponent("Packages")].flatMap {
                 (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
-            }.filter {
-                $0.pathExtension.lowercased() == "ipa"
-                    && !sourcePaths.contains(PackageOutputPolicy.canonicalPath($0))
+            }.filter { url in
+                guard url.pathExtension.lowercased() == "ipa" else { return false }
+                let canonical = PackageOutputPolicy.canonicalPath(url)
+                guard !sourcePaths.contains(canonical) else { return false }
+                resolvedPaths[url] = canonical
+                return true
             }
             let outputs = PackageOutputPolicy.unlinkedOutputs(in: output, knownOutputPaths: knownOutputPaths, fileManager: fm)
-            return (sources.sorted { $0.lastPathComponent < $1.lastPathComponent }, outputs)
+            for url in outputs {
+                resolvedPaths[url] = PackageOutputPolicy.canonicalPath(url)
+            }
+            return (sources.sorted { $0.lastPathComponent < $1.lastPathComponent }, outputs, resolvedPaths)
         }.value
-        standalone = scanned.0
-        orphanedOutputs = scanned.1
+        guard !Task.isCancelled else { return }
+        if canonicalPaths != scanned.2 { canonicalPaths = scanned.2 }
+        if standalone != scanned.0 { standalone = scanned.0 }
+        if orphanedOutputs != scanned.1 { orphanedOutputs = scanned.1 }
         var detectTargets: [URL] = []
         detectTargets.reserveCapacity(allOriginals.count + scanned.0.count + 8)
         for job in allOriginals {
@@ -543,6 +575,7 @@ struct DecryptProductRow: View {
         let live = records.records.first { $0.id == record.id } ?? record
         let style = DecryptOutcomeStyle(live)
         let job = ui.job(for: live, manager: manager)
+        let source = ui.source(for: live, job: job, manager: manager)
         let cleanName = PackageStage.displayName(job?.app.name ?? live.appName)
         let rawVersion = (live.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let versionLabel = rawVersion.isEmpty ? "" : AppVersionLabel.of(rawVersion)
@@ -554,7 +587,7 @@ struct DecryptProductRow: View {
         }()
         PackageLibraryRow(
             name: AppShortName.of(cleanName),
-            icon: ui.iconURL(for: live, manager: manager),
+            icon: ui.iconURL(for: live, job: job, source: source, manager: manager),
             metadata: metadata,
             status: style.title,
             symbol: style.symbol,

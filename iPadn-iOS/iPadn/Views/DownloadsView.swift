@@ -31,6 +31,13 @@ struct DownloadsView: View {
     private var filteredJobs: [DownloadJob] {
         manager.jobs.filter { !swipingDelete.contains($0.id) && (term.isEmpty || $0.app.name.localizedCaseInsensitiveContains(term) || $0.app.bundleID.localizedCaseInsensitiveContains(term) || $0.app.version.localizedCaseInsensitiveContains(term)) }
     }
+    private var completedJobsTaskID: Int {
+        var hasher = Hasher()
+        for job in manager.jobs where job.status == .completed {
+            hasher.combine(job.id)
+        }
+        return hasher.finalize()
+    }
     /// The newest finished download of each app with a newer store version.
     private var updateTargets: [UUID: StoreApp] {
         // "New version alerts" off: no hints here either.
@@ -48,7 +55,7 @@ struct DownloadsView: View {
         let visible = filteredJobs
         let updates = updateTargets
         downloadList(visible: visible, updates: updates)
-        .task(id: manager.jobs.filter { $0.status == .completed }.map { $0.id.uuidString }.joined()) {
+        .task(id: completedJobsTaskID) {
             await manager.loadPackageIcons()
             // The rows show each finished file's encryption state, so detect
             // them here too: the detail page used to be the only trigger,
@@ -76,7 +83,6 @@ struct DownloadsView: View {
             Task { await store.checkForUpdates(force: true) }
         }
         .onAppear { store.refreshInstalledAppsIfStale() }
-        .animation(UX.motion(reduceMotion), value: manager.jobs.map(\.id))
         .dismissKeyboardOnOutsideTap()
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
         .background {
@@ -157,7 +163,8 @@ struct DownloadsView: View {
     }
     private func packageRecord(_ job: DownloadJob) -> DecryptRecord? {
         guard let url = manager.fileURL(job) else { return decryptRecords.record(for: job.id) }
-        return packages.attempts(url: url, jobID: job.id).first
+        let knownSize = job.app.size > 0 ? Int(job.app.size) : nil
+        return packages.attempts(url: url, jobID: job.id, knownSize: knownSize).first
     }
     private func startDecrypt(_ job: DownloadJob) {
         guard job.status == .completed, let url = manager.fileURL(job) else { return }
@@ -492,8 +499,11 @@ struct DownloadTaskRow: View {
     var detecting = false
     var primary: () -> Void
     var updating: () -> Void = {}
-    /// The status seen last, so finishing in front of the user can be shown.
-    @State private var seenStatus: DownloadStatus?
+    private final class StatusTracker {
+        var seen: DownloadStatus?
+    }
+    /// The status seen last, kept in a reference box so `.onAppear` never triggers a redundant SwiftUI body pass during scroll.
+    @State private var statusTracker = StatusTracker()
     /// Just finished: the ring closes into a check before Install appears.
     @State private var celebrating = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -619,10 +629,11 @@ struct DownloadTaskRow: View {
             HStack(spacing: 3) {
                 Image(systemName: "lock.open.fill").imageScale(.small).accessibilityHidden(true)
                 Text("未加密")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.green)
-            .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
         default:
             if detecting {
@@ -777,10 +788,10 @@ struct DownloadTaskRow: View {
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: job.error)
         .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.34), value: job.expected > 0)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: update?.version)
-        .onAppear { seenStatus = job.status }
+        .onAppear { statusTracker.seen = job.status }
         .compatibleOnChange(of: job.status) { status in
-            let before = seenStatus
-            seenStatus = status
+            let before = statusTracker.seen
+            statusTracker.seen = status
             if status != .completed { celebrating = false }
             // Finished while on screen: give tactile confirmation and celebrate briefly.
             guard status == .completed, before == .running || before == .processing else { return }

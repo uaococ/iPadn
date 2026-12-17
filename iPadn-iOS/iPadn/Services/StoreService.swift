@@ -905,8 +905,28 @@ enum StoreService {
         guard let host = url.host?.lowercased(), host.hasSuffix(".mzstatic.com"),
               url.path.contains("/image/thumb/") else { return url }
         let last = url.lastPathComponent
-        guard last.range(of: #"^\d+x\d+[a-z]*(-\d+)?\.(jpg|jpeg|png|webp)$"#, options: [.regularExpression, .caseInsensitive]) != nil,
-              let size = Int(last.prefix { $0.isNumber }), size < 512 else { return url }
+        guard let dot = last.lastIndex(of: ".") else { return url }
+        let ext = last[last.index(after: dot)...].lowercased()
+        guard ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp" else { return url }
+        let stem = last[..<dot]
+        guard let xIndex = stem.firstIndex(where: { $0 == "x" || $0 == "X" }),
+              xIndex > stem.startIndex,
+              let width = Int(stem[..<xIndex]), width < 512 else { return url }
+        let afterX = stem[stem.index(after: xIndex)...]
+        guard let firstAfterX = afterX.first, firstAfterX.isASCII, firstAfterX.isNumber else { return url }
+        // Confirm stem matches ^\d+x\d+[a-z]*(-\d+)?$ without NSRegularExpression overhead.
+        var idx = afterX.startIndex
+        while idx < afterX.endIndex && afterX[idx].isASCII && afterX[idx].isNumber { idx = afterX.index(after: idx) }
+        while idx < afterX.endIndex && afterX[idx].isASCII && afterX[idx].isLetter { idx = afterX.index(after: idx) }
+        if idx < afterX.endIndex {
+            guard afterX[idx] == "-" else { return url }
+            idx = afterX.index(after: idx)
+            guard idx < afterX.endIndex else { return url }
+            while idx < afterX.endIndex {
+                guard afterX[idx].isASCII && afterX[idx].isNumber else { return url }
+                idx = afterX.index(after: idx)
+            }
+        }
         return url.deletingLastPathComponent().appendingPathComponent("512x512bb.png")
     }
 }

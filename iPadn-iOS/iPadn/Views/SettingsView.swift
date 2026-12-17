@@ -57,6 +57,12 @@ struct SettingsView: View {
     @State private var backupConflictPolicy: AccountBackupConflictPolicy = .skipExisting
     @State private var restoreDeviceIdentity = true
     @State private var backupPresentationTask: Task<Void, Never>?
+    private var supportsContinuedProcessingDownloadActivity: Bool {
+        if #available(iOS 26.0, *), !InstallLog.insideLiveContainer {
+            return DownloadActivity.supportsContinuedProcessingTask
+        }
+        return false
+    }
     var body: some View {
         Form {
             if page == .notifications {
@@ -104,6 +110,13 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.wifi-only")
                 Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
                     .accessibilityIdentifier("settings.download-activity")
+                if store.settings.downloadLiveActivity && supportsContinuedProcessingDownloadActivity {
+                    Picker("灵动岛样式", selection: $store.settings.downloadLiveActivityStyle) {
+                        Text("系统进度环（推荐）").tag("system")
+                        Text("数字百分比").tag("percent")
+                    }
+                    .accessibilityIdentifier("settings.download-activity-style")
+                }
                 Toggle("搜索时优先显示已下架应用", isOn: $store.settings.prioritizeDelistedSearchResults)
                     .accessibilityIdentifier("settings.prioritize-delisted-search")
                 Toggle("兼容下载模式", isOn: $store.settings.compatibleDownloadMode)
@@ -116,7 +129,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
                     Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。")
-                    Text("下载时在锁定屏幕和灵动岛显示进度。iPadn 在后台时按测得的速度估算进度，回到 iPadn 后更新为实际进度。")
+                    Text("「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。")
                     Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")
                     if InstallLog.insideLiveContainer {
                         Text("在 LiveContainer 中运行时已自动改用应用内下载，下载时请保持 iPadn 在前台。")

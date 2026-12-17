@@ -278,14 +278,15 @@ final class OnDevicePairing: ObservableObject {
             advertiseRetryTask?.cancel()
             advertiseRetryTask = nil
             // Only pause audio briefly when an active Live Activity needs the Dynamic Island
-            // budget to alert the upcoming PIN; devices without Live Activity (e.g. iPad) keep audio running.
-            if UIApplication.shared.applicationState != .active && hasActiveLiveActivity {
+            // budget to alert the upcoming PIN and our FinishTask assertion has already expired;
+            // while UIBackgroundTask is active, liveactivitiesd permits updates with 0s wait.
+            if UIApplication.shared.applicationState != .active && hasActiveLiveActivity && !keepAlive.hasActiveBackgroundTimeAssertion {
                 keepAlive.pauseForHandoff(resumeAfter: 12)
             }
             update(step: 2)
         case .code(let code):
             phase = .code(code)
-            if UIApplication.shared.applicationState != .active && hasActiveLiveActivity {
+            if UIApplication.shared.applicationState != .active && hasActiveLiveActivity && !keepAlive.hasActiveBackgroundTimeAssertion {
                 keepAlive.pauseForHandoff(resumeAfter: 12)
             }
             update(step: 3, code: code)
@@ -432,7 +433,7 @@ final class OnDevicePairing: ObservableObject {
         enqueueActivityWork { [weak self] in
             defer { finishBg?.end() }
             if let step {
-                if let self {
+                if let self, !(finishBg?.hasActiveAssertion == true) {
                     await self.keepAlive.waitUntilActivityUpdatePermitted(activityStartedAt: startedAt)
                 }
                 let state = PairingActivityAttributes.ContentState(step: step, message: message)
@@ -466,6 +467,9 @@ final class OnDevicePairing: ObservableObject {
 @MainActor
 private final class PairingBackgroundTime {
     private var id = UIBackgroundTaskIdentifier.invalid
+    var hasActiveAssertion: Bool {
+        id != .invalid && UIApplication.shared.backgroundTimeRemaining > 3.0
+    }
     init(name: String) {
         id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
             MainActor.assumeIsolated { self?.end() }
@@ -667,16 +671,47 @@ final class BackgroundKeepAlive {
     private var resumedInBackground = false
     private var activeSession = false
     private var safetyResumeTask: Task<Void, Never>?
+    private var resignActiveObserver: NSObjectProtocol?
 
     init(name: String) { self.name = name }
+
+    deinit {
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+        }
+    }
+
+    /// True while iOS holds a live `FinishTask` (`UIBackgroundTask`) assertion alongside
+    /// silent audio — `liveactivitiesd` allows updates immediately because the process is
+    /// not *only* playing background media.
+    var hasActiveBackgroundTimeAssertion: Bool {
+        guard background != .invalid else { return false }
+        let remaining = UIApplication.shared.backgroundTimeRemaining
+        return remaining > 3.0
+    }
 
     func start() {
         safetyResumeTask?.cancel(); safetyResumeTask = nil
         releasedAt = nil
         resumedInBackground = false
         activeSession = true
+        installResignObserverIfNeeded()
         beginBackgroundTask()
         BackgroundAudioKeepAliveCoordinator.shared.acquire(lease: name)
+    }
+
+    private func installResignObserverIfNeeded() {
+        guard resignActiveObserver == nil else { return }
+        resignActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.activeSession else { return }
+                self.beginBackgroundTask()
+            }
+        }
     }
 
     /// Pauses silent audio during active device-connected -> PIN handoff while keeping
@@ -701,6 +736,10 @@ final class BackgroundKeepAlive {
         activeSession = false
         resumedInBackground = false
         safetyResumeTask?.cancel(); safetyResumeTask = nil
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+            self.resignActiveObserver = nil
+        }
         BackgroundAudioKeepAliveCoordinator.shared.release(lease: name)
         if wasActive { releasedAt = Date() }
         endBackgroundTask()
@@ -727,6 +766,8 @@ final class BackgroundKeepAlive {
         shouldContinue: () -> Bool = { true }
     ) async {
         guard UIApplication.shared.applicationState != .active else { return }
+        // While a FinishTask assertion is alive, liveactivitiesd permits updates immediately.
+        if hasActiveBackgroundTimeAssertion { return }
         if BackgroundAudioKeepAliveCoordinator.shared.isPlayingAudio {
             pauseForHandoff()
         }

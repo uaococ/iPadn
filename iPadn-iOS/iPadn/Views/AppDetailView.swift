@@ -1595,9 +1595,11 @@ private struct VersionRowView: View {
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
             if isInstalledVersion {
-                TagBadge(text: "本机已装", tint: UX.tint).fixedSize()
+                TagBadge(text: "本机已装", tint: UX.tint, flexibleWidth: true)
+                    .layoutPriority(1)
             } else if isDownloadedVersion {
-                TagBadge(text: "已下载", tint: .green).fixedSize()
+                TagBadge(text: "已下载", tint: .green, flexibleWidth: true)
+                    .layoutPriority(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -41,18 +41,44 @@ final class FairPlayPresentation: ObservableObject {
     private var detectionTasks: [URL: Task<Void, Never>] = [:]
     private var metadataTasks: [URL: Task<Void, Never>] = [:]
     private var cancellation = Set<UUID>()
+    private enum CachedURL {
+        case found(URL)
+        case missing
+    }
+
     private var cachedFileRevision: UUID?
     private var cachedRecordRevision: Int = -1
-    private var currentOutputCache: [UUID: URL?] = [:]
+    private var currentOutputCache: [UUID: CachedURL] = [:]
     private var fileSizeCache: [URL: Int] = [:]
+    private var newestRecordIDByOutputName: [String: UUID] = [:]
+    private var attemptsByJobID: [UUID: [DecryptRecord]] = [:]
+    private var attemptsBySourceKey: [String: [DecryptRecord]] = [:]
 
     private func ensureLookupCacheCurrent() {
         let rev = records.cacheRevision
         if cachedFileRevision != fileRevision || cachedRecordRevision != rev {
             currentOutputCache.removeAll(keepingCapacity: true)
             fileSizeCache.removeAll(keepingCapacity: true)
+            rebuildRecordIndices()
             cachedFileRevision = fileRevision
             cachedRecordRevision = rev
+        }
+    }
+
+    private func rebuildRecordIndices() {
+        newestRecordIDByOutputName.removeAll(keepingCapacity: true)
+        attemptsByJobID.removeAll(keepingCapacity: true)
+        attemptsBySourceKey.removeAll(keepingCapacity: true)
+        for record in records.records {
+            if let name = record.outputName, newestRecordIDByOutputName[name] == nil {
+                newestRecordIDByOutputName[name] = record.id
+            }
+            if let jobID = record.sourceJobID {
+                attemptsByJobID[jobID, default: []].append(record)
+            } else {
+                let key = "\(record.sourceName)|\(record.sourceBytes)"
+                attemptsBySourceKey[key, default: []].append(record)
+            }
         }
     }
 
@@ -117,13 +143,18 @@ final class FairPlayPresentation: ObservableObject {
         records.invalidateFileCaches()
         currentOutputCache.removeAll(keepingCapacity: true)
         fileSizeCache.removeAll(keepingCapacity: true)
+        rebuildRecordIndices()
         fileRevision = UUID()
         cachedFileRevision = fileRevision
         cachedRecordRevision = records.cacheRevision
     }
 
     func source(for record: DecryptRecord, manager: DownloadManager) -> URL? {
-        if let job = job(for: record, manager: manager), let url = manager.fileURL(job) { return url }
+        source(for: record, job: job(for: record, manager: manager), manager: manager)
+    }
+
+    func source(for record: DecryptRecord, job: DownloadJob?, manager: DownloadManager) -> URL? {
+        if let job, let url = manager.fileURL(job) { return url }
         return records.sourceURL(for: record)
     }
 
@@ -131,16 +162,27 @@ final class FairPlayPresentation: ObservableObject {
         if let id = record.sourceJobID { return manager.jobs.first { $0.id == id } }
         let matches = manager.jobs.filter { job in
             guard let url = manager.fileURL(job), url.lastPathComponent == record.sourceName else { return false }
-            return cachedFileSize(of: url) == record.sourceBytes
+            let size = job.app.size > 0 ? Int(job.app.size) : cachedFileSize(of: url)
+            return size == record.sourceBytes
         }
         return matches.count == 1 ? matches.first : nil
     }
 
-    func attempts(url: URL, jobID: UUID? = nil) -> [DecryptRecord] {
-        let size = cachedFileSize(of: url)
-        return records.records.filter {
-            if let jobID, $0.sourceJobID == jobID { return true }
-            return $0.sourceJobID == nil && $0.sourceName == url.lastPathComponent && $0.sourceBytes == size
+    func attempts(url: URL, jobID: UUID? = nil, knownSize: Int? = nil) -> [DecryptRecord] {
+        ensureLookupCacheCurrent()
+        let byJob = jobID.flatMap { attemptsByJobID[$0] }
+        if attemptsBySourceKey.isEmpty {
+            return byJob ?? []
+        }
+        let size = (knownSize.flatMap { $0 > 0 ? $0 : nil }) ?? cachedFileSize(of: url)
+        let bySource = attemptsBySourceKey["\(url.lastPathComponent)|\(size)"]
+        switch (byJob, bySource) {
+        case (nil, nil): return []
+        case (let jobs?, nil): return jobs
+        case (nil, let sources?): return sources
+        case (let jobs?, let sources?):
+            // Preserve `records.records` chronological order without O(R) full scan.
+            return (jobs + sources).sorted { $0.startedAt > $1.startedAt }
         }
     }
 
@@ -166,11 +208,16 @@ final class FairPlayPresentation: ObservableObject {
     }
 
     func iconURL(for record: DecryptRecord, manager: DownloadManager) -> URL? {
+        let matchedJob = job(for: record, manager: manager)
+        return iconURL(for: record, job: matchedJob, source: nil, manager: manager)
+    }
+
+    func iconURL(for record: DecryptRecord, job: DownloadJob?, source: URL?, manager: DownloadManager) -> URL? {
         if let cached = records.iconURL(for: record) { return cached }
-        if let job = job(for: record, manager: manager) {
+        if let job {
             return manager.packageIconURL(job) ?? job.app.iconURL
         }
-        if let source = records.sourceURL(for: record) {
+        if let source = source ?? records.sourceURL(for: record) {
             if let icon = localMetadata[source]?.iconURL { return icon }
         }
         return nil
@@ -273,24 +320,29 @@ final class FairPlayPresentation: ObservableObject {
     func currentOutput(_ record: DecryptRecord) -> URL? {
         guard let name = record.outputName else { return nil }
         ensureLookupCacheCurrent()
-        if let cached = currentOutputCache[record.id] { return cached }
+        if let cached = currentOutputCache[record.id] {
+            switch cached {
+            case .found(let url): return url
+            case .missing: return nil
+            }
+        }
         // Multiple historical attempts can point at one physical output. Only
         // the newest writer's verification belongs to that file.
-        guard records.records.first(where: { $0.outputName == name })?.id == record.id else {
-            currentOutputCache[record.id] = nil
+        guard newestRecordIDByOutputName[name] == record.id else {
+            currentOutputCache[record.id] = .missing
             return nil
         }
         guard let url = records.outputURL(for: record) else {
-            currentOutputCache[record.id] = nil
+            currentOutputCache[record.id] = .missing
             return nil
         }
         if let identity = record.outputIdentity {
             if !PackageOutputPolicy.matches(identity, url: url) {
-                currentOutputCache[record.id] = nil
+                currentOutputCache[record.id] = .missing
                 return nil
             }
         }
-        currentOutputCache[record.id] = url
+        currentOutputCache[record.id] = .found(url)
         return url
     }
 
@@ -317,11 +369,12 @@ final class FairPlayPresentation: ObservableObject {
         service.isRunning && records.records.first(where: { $0.id == service.activeRecordID })?.sourceJobID == jobID
     }
 
-    func protects(url: URL) -> Bool {
+    func protects(url: URL, knownSize: Int? = nil) -> Bool {
         guard service.isRunning, let id = service.activeRecordID,
               let record = records.records.first(where: { $0.id == id }) else { return false }
-        let size = cachedFileSize(of: url)
-        return record.sourceName == url.lastPathComponent && record.sourceBytes == size
+        guard record.sourceName == url.lastPathComponent else { return false }
+        let size = (knownSize.flatMap { $0 > 0 ? $0 : nil }) ?? cachedFileSize(of: url)
+        return record.sourceBytes == size
     }
 
     func cancel() {

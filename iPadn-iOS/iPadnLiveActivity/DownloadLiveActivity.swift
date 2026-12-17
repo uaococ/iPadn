@@ -37,13 +37,6 @@ private extension DownloadActivityAttributes.ContentState {
         guard expected > 0 else { return finished ? 1 : 0 }
         return min(1, max(0, Double(written) / Double(expected)))
     }
-    /// The bar's interval: it shows `fraction` at `updated` and reaches the
-    /// end at `estimatedEnd`, so it moves on its own between updates.
-    var interval: ClosedRange<Date>? {
-        guard phase == 0, let end = estimatedEnd, end > updated, fraction < 1 else { return nil }
-        let start = end.addingTimeInterval(-end.timeIntervalSince(updated) / (1 - fraction))
-        return start...end
-    }
     var bytes: String {
         if phase == 4 {
             if isInstallIndeterminate { return String(localized: "正在连接本机安装服务") }
@@ -99,9 +92,7 @@ private struct DownloadBar: View {
     let state: DownloadActivityAttributes.ContentState
     var body: some View {
         Group {
-            if let interval = state.interval {
-                ProgressView(timerInterval: interval, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-            } else if state.isInstallIndeterminate {
+            if state.isInstallIndeterminate {
                 ProgressView()
             } else {
                 ProgressView(value: state.fraction)
@@ -124,9 +115,6 @@ private struct DownloadRing: View {
                 Image(systemName: "pause.circle.fill").foregroundStyle(.secondary)
             } else if state.isInstallIndeterminate {
                 ProgressView().progressViewStyle(.circular)
-            } else if let interval = state.interval {
-                ProgressView(timerInterval: interval, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.circular)
             } else {
                 ProgressView(value: state.fraction).progressViewStyle(.circular)
             }
@@ -136,22 +124,23 @@ private struct DownloadRing: View {
     }
 }
 
-/// Time left while downloading, otherwise the state in a word or two.
+/// Exact percentage while transferring/installing, otherwise the state in a word or two.
 @available(iOS 16.2, *)
 private struct DownloadTrailing: View {
     let state: DownloadActivityAttributes.ContentState
     var body: some View {
-        let now = Date.now
-        if let interval = state.interval, interval.upperBound > now {
-            Text(timerInterval: now...interval.upperBound, countsDown: true)
-                .monospacedDigit().multilineTextAlignment(.trailing)
-        } else if state.isInstallIndeterminate {
-            Text(String(localized: "准备中"))
-        } else if state.phase == 0 || state.phase == 4 || (state.paused && state.expected > 0) {
-            Text(state.fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-        } else {
-            Text(state.phase == 8 ? String(localized: "失败") : state.failed ? String(localized: "未完成") : state.finished ? String(localized: "完成") : state.paused ? String(localized: "已暂停") : state.phase == 1 ? String(localized: "准备中") : String(localized: "等待"))
+        Group {
+            if state.isInstallIndeterminate {
+                Text(String(localized: "准备中"))
+            } else if state.phase == 0 || state.phase == 4 || (state.paused && state.expected > 0) {
+                Text(state.fraction, format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
+            } else {
+                Text(state.phase == 8 ? String(localized: "失败") : state.failed ? String(localized: "未完成") : state.finished ? String(localized: "完成") : state.paused ? String(localized: "已暂停") : state.phase == 1 ? String(localized: "准备中") : String(localized: "等待"))
+            }
         }
+        .contentTransition(.identity)
+        .transaction { $0.animation = nil }
     }
 }
 
@@ -172,7 +161,7 @@ struct DownloadLiveActivity: Widget {
                 }
                 if !state.ended { DownloadBar(state: state) }
                 HStack {
-                    Text(state.bytes)
+                    Text(state.bytes).contentTransition(.identity).transaction { $0.animation = nil }
                     Spacer()
                     if let others = state.others { Text(others) }
                 }
@@ -200,7 +189,7 @@ struct DownloadLiveActivity: Widget {
                     VStack(spacing: 6) {
                         if !state.ended { DownloadBar(state: state) }
                         HStack {
-                            Text(state.bytes)
+                            Text(state.bytes).contentTransition(.identity).transaction { $0.animation = nil }
                             Spacer()
                             if let others = state.others { Text(others) }
                         }
@@ -216,6 +205,8 @@ struct DownloadLiveActivity: Widget {
                     Image(systemName: state.symbol).font(.caption2.weight(.bold))
                     Text(state.short).font(.caption.weight(.semibold)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
+                        .contentTransition(.identity)
+                        .transaction { $0.animation = nil }
                 }
                 .foregroundStyle(state.tint)
                 .frame(maxWidth: 64)

@@ -84,7 +84,7 @@ struct AppIcon: View {
         ZStack {
             placeholder
             if let image {
-                Image(uiImage: image).resizable().interpolation(.high).scaledToFit().transition(.opacity)
+                Image(uiImage: image).resizable().interpolation(.medium).scaledToFit().transition(.opacity)
             }
         }
         .frame(width: size, height: size)
@@ -94,11 +94,9 @@ struct AppIcon: View {
         .accessibilityHidden(true)
         .task(id: source) {
             guard let source else { return }
-            // Kept here too, in case memory pressure later empties the cache.
-            if let cached = IconCache.cached(source, size: size) {
-                if loaded?.url != source { loaded = (source, cached) }
-                return
-            }
+            // Already decoded in NSCache and rendered directly in `body` — do not
+            // mutate `@State loaded`, avoiding a redundant SwiftUI pass per scrolled row.
+            if IconCache.cached(source, size: size) != nil { return }
             guard let image = await IconCache.load(source, size: size), !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { loaded = (source, image) }
         }
@@ -141,6 +139,10 @@ enum IconCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 80 * 1024 * 1024; return cache
     }()
+    static func remove(_ url: URL) {
+        cache.removeObject(forKey: "192|\(url.absoluteString)" as NSString)
+        cache.removeObject(forKey: "384|\(url.absoluteString)" as NSString)
+    }
     /// List rows and the large detail icon keep separate, right-sized copies.
     private static func pixels(for size: CGFloat) -> CGFloat { size <= 64 ? 192 : 384 }
     private static func key(_ url: URL, _ size: CGFloat) -> NSString { "\(Int(pixels(for: size)))|\(url.absoluteString)" as NSString }
@@ -183,15 +185,21 @@ struct AppRow<Accessory: View>: View {
                 if !facts.isEmpty { Text(facts).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if app.isDelisted || badge != nil {
                     HStack(spacing: 6) {
-                        if app.isDelisted { TagBadge(text: "已下架", tint: .orange) }
-                        if let badge { TagBadge(text: badge.text, tint: badge.tint) }
+                        if app.isDelisted {
+                            TagBadge(text: "已下架", tint: .orange, flexibleWidth: true)
+                                .layoutPriority(1)
+                        }
+                        if let badge {
+                            TagBadge(text: badge.text, tint: badge.tint, flexibleWidth: true)
+                                .layoutPriority(1)
+                        }
                     }
                 }
                 if let footer, !footer.isEmpty {
                     Text(footer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             accessory()
         }
         .padding(.vertical, 2)

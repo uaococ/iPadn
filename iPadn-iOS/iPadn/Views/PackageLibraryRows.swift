@@ -26,7 +26,7 @@ struct PackageLibraryRow: View {
                                     .font(.body.weight(.medium))
                                     .fixedSize(horizontal: false, vertical: true)
                                 if let badge, !badge.isEmpty {
-                                    TagBadge(text: LocalizedStringKey(badge), tint: badgeTint)
+                                    TagBadge(text: LocalizedStringKey(badge), tint: badgeTint, flexibleWidth: true)
                                 }
                             }
                             if let trailingNote, !trailingNote.isEmpty {
@@ -50,7 +50,8 @@ struct PackageLibraryRow: View {
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let badge, !badge.isEmpty {
-                                TagBadge(text: LocalizedStringKey(badge), tint: badgeTint)
+                                TagBadge(text: LocalizedStringKey(badge), tint: badgeTint, flexibleWidth: true)
+                                    .layoutPriority(1)
                             }
                             if let trailingNote, !trailingNote.isEmpty {
                                 Spacer(minLength: 4)

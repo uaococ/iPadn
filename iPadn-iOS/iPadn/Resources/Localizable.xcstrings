@@ -15130,7 +15130,48 @@
           }
         }
       }
+    },
+    "灵动岛样式": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动岛样式"
+          }
+        }
+      }
+    },
+    "系统进度环（推荐）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统进度环（推荐）"
+          }
+        }
+      }
+    },
+    "数字百分比": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字百分比"
+          }
+        }
+      }
+    },
+    "「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。"
+          }
+        }
+      }
     }
+
   },
   "version": "1.0"
 }

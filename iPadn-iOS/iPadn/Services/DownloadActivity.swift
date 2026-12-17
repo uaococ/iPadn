@@ -1,8 +1,12 @@
 import ActivityKit
+import BackgroundTasks
 import Combine
 import Foundation
 import OSLog
 import UIKit
+#if canImport(TestFlightKit)
+import TestFlightKit
+#endif
 
 private let activityLog = Logger(subsystem: "app.local.iPadn", category: "LiveActivity")
 
@@ -14,7 +18,10 @@ final class DownloadActivity {
 
     private weak var manager: DownloadManager?
     private var enabled = false
+    private var preferContinuedTask = true
     private var activity: Any?
+    private var activityStartedAt = Date.distantPast
+    private var continuedDriverStorage: Any?
     private var finishingActivity: Any?
     private var finishingTask: Task<Void, Never>?
     private var subscription: AnyCancellable?
@@ -36,6 +43,23 @@ final class DownloadActivity {
         silentWaitStartedAt = nil
         silentWaitWatchdogTask?.cancel()
         silentWaitWatchdogTask = nil
+    }
+
+    static var supportsContinuedProcessingTask: Bool {
+        guard #available(iOS 26.0, *), !LocalResources.isPreview, !InstallLog.insideLiveContainer else { return false }
+        return DownloadContinuedTaskDriver.permittedWildcardPrefix != nil
+    }
+
+    var hasContinuedProcessingTask: Bool {
+        guard #available(iOS 26.0, *), enabled,
+              let driver = continuedDriverStorage as? DownloadContinuedTaskDriver else { return false }
+        return driver.isActiveOrPending
+    }
+
+    private var isFinishingContinuedTask: Bool {
+        guard #available(iOS 26.0, *),
+              let driver = continuedDriverStorage as? DownloadContinuedTaskDriver else { return false }
+        return driver.isFinishing
     }
 
     var hasPreparingDownload: Bool {
@@ -65,7 +89,7 @@ final class DownloadActivity {
     /// updates never wait on a coalesced `RunLoop.main` timer.
     func noteProgressTick() {
         guard #available(iOS 16.2, *), enabled, !LocalResources.isPreview, !InstallLog.insideLiveContainer else { return }
-        guard activity != nil || requestInFlight else { return }
+        guard activity != nil || requestInFlight || hasContinuedProcessingTask else { return }
         let now = Date()
         let inBackground = UIApplication.shared.applicationState != .active
         if inBackground || now.timeIntervalSince(lastSentAt) >= 0.9 {
@@ -84,9 +108,21 @@ final class DownloadActivity {
         let waitsForSilentInstall: Bool
     }
 
-    func attach(_ manager: DownloadManager, enabled: Bool) {
+    func attach(_ manager: DownloadManager, enabled: Bool, preferContinuedTask: Bool = true) {
         guard #available(iOS 16.2, *), !LocalResources.isPreview, !InstallLog.insideLiveContainer else { return }
         self.enabled = enabled
+        let styleChanged = self.preferContinuedTask != preferContinuedTask
+        self.preferContinuedTask = preferContinuedTask
+        if styleChanged {
+            if !preferContinuedTask {
+                completeContinuedTask(success: true)
+            } else if let current = activity as? Activity<DownloadActivityAttributes> {
+                activity = nil
+                lastSent = nil
+                pendingUpdate = nil
+                Task { await current.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
         if self.manager !== manager {
             self.manager = manager
             // One left from an earlier run is picked up rather than duplicated.
@@ -180,7 +216,8 @@ final class DownloadActivity {
             }
             let bytes = manager.currentProgress(for: job.id)
             let written = bytes?.written ?? job.downloaded
-            let expected = max(bytes?.expected ?? 0, job.expected, job.app.size)
+            let liveExpected = bytes?.expected ?? 0
+            let expected = liveExpected > 0 ? liveExpected : (job.expected > 0 ? job.expected : job.app.size)
             let speed = phase == .running ? (manager.metrics(for: job.id)?.rate(at: uptime) ?? 0) : 0
             result.append(ActivityTaskSnapshot(
                 key: key,
@@ -218,12 +255,13 @@ final class DownloadActivity {
             stopTimer()
             resetSilentWaitWatchdog()
             endFinishingImmediately()
+            completeContinuedTask(success: true)
             lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
             if let current = activity as? Activity<DownloadActivityAttributes> {
                 activity = nil
-                manager.syncLiveActivityKeepAlive()
                 Task { await current.end(nil, dismissalPolicy: .immediate) }
             }
+            manager.syncLiveActivityKeepAlive()
             return
         }
         if !active.isEmpty || manager.autoInstalling != nil { adoptFinishingActivity() }
@@ -242,9 +280,15 @@ final class DownloadActivity {
             resetSilentWaitWatchdog()
             shownAutoInstallID = install.id
             let state = Self.autoInstallState(for: install, now: now)
-            if let current { send(state, to: current) }
-            else if UIApplication.shared.applicationState == .active {
-                requestActivityAsync(state: state, now: now, manager: manager)
+            if hasContinuedProcessingTask {
+                updateContinuedTask(with: state)
+                manager.syncLiveActivityKeepAlive()
+            } else if let current {
+                send(state, to: current)
+            } else if UIApplication.shared.applicationState == .active {
+                if !startContinuedTask(with: state, manager: manager) {
+                    requestActivityAsync(state: state, now: now, manager: manager)
+                }
             }
             startTimer()
             return
@@ -260,37 +304,73 @@ final class DownloadActivity {
             }
             return false
         }()
-        if active.isEmpty, let current, manager.autoInstallCancelled != nil, matchesAutoInstallEvent,
-           (lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4 {
-            stopTimer()
-            resetSilentWaitWatchdog()
-            activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
-            manager.syncLiveActivityKeepAlive()
-            Task { await current.end(nil, dismissalPolicy: .immediate) }
-            return
+        if active.isEmpty, manager.autoInstallCancelled != nil, matchesAutoInstallEvent {
+            if hasContinuedProcessingTask {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                completeContinuedTask(success: true)
+                lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                manager.syncLiveActivityKeepAlive()
+                return
+            }
+            if let current,
+               (lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4 {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                manager.syncLiveActivityKeepAlive()
+                Task { await current.end(nil, dismissalPolicy: .immediate) }
+                return
+            }
         }
         // The install did not finish: say so and end with it, rather than stay on "Installing".
-        if active.isEmpty, let current, let failed = manager.autoInstallFailed, matchesAutoInstallEvent,
-           (lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4 {
-            stopTimer()
-            resetSilentWaitWatchdog()
-            activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
-            manager.syncLiveActivityKeepAlive()
-            finish(current, with: DownloadActivityAttributes.ContentState(phase: 6, name: failed, count: 0, written: 0, expected: 0,
-                                                                          updated: now, estimatedEnd: nil, speed: 0))
-            return
+        if active.isEmpty, let failed = manager.autoInstallFailed, matchesAutoInstallEvent {
+            if hasContinuedProcessingTask {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                let failState = DownloadActivityAttributes.ContentState(
+                    phase: 6, name: failed, count: 0, written: 0, expected: 0,
+                    updated: now, estimatedEnd: nil, speed: 0
+                )
+                lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                finishContinuedTask(with: failState, success: false, manager: manager)
+                return
+            }
+            if let current,
+               (lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4 {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                manager.syncLiveActivityKeepAlive()
+                finish(current, with: DownloadActivityAttributes.ContentState(phase: 6, name: failed, count: 0, written: 0, expected: 0,
+                                                                              updated: now, estimatedEnd: nil, speed: 0))
+                return
+            }
         }
-        if active.isEmpty, let current, let installed = manager.autoInstalled, matchesAutoInstallEvent,
-           ((lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4
-            || shownSnapshots.contains(where: \.waitsForSilentInstall)) {
-            stopTimer()
-            resetSilentWaitWatchdog()
-            activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
-            manager.syncLiveActivityKeepAlive()
-            let done = DownloadActivityAttributes.ContentState(phase: 5, name: installed, count: 0, written: 1000, expected: 1000,
-                                                               updated: now, estimatedEnd: nil, speed: 0)
-            finish(current, with: done)
-            return
+        if active.isEmpty, let installed = manager.autoInstalled, matchesAutoInstallEvent {
+            if hasContinuedProcessingTask {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                let done = DownloadActivityAttributes.ContentState(
+                    phase: 5, name: installed, count: 0, written: 1000, expected: 1000,
+                    updated: now, estimatedEnd: nil, speed: 0
+                )
+                lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                finishContinuedTask(with: done, success: true, manager: manager)
+                return
+            }
+            if let current,
+               ((lastSent as? DownloadActivityAttributes.ContentState)?.phase == 4 || current.content.state.phase == 4
+                || shownSnapshots.contains(where: \.waitsForSilentInstall)) {
+                stopTimer()
+                resetSilentWaitWatchdog()
+                activity = nil; lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                manager.syncLiveActivityKeepAlive()
+                let done = DownloadActivityAttributes.ContentState(phase: 5, name: installed, count: 0, written: 1000, expected: 1000,
+                                                                   updated: now, estimatedEnd: nil, speed: 0)
+                finish(current, with: done)
+                return
+            }
         }
         if active.isEmpty, !manager.isLoaded {
             if let current, current.content.state.phase == 4 {
@@ -305,8 +385,16 @@ final class DownloadActivity {
         }
         // Downloaded and about to install silently: keep the activity for the install
         // up to a bounded watchdog window so it can never remain stuck indefinitely.
-        if active.isEmpty, activity != nil, shownSnapshots.contains(where: \.waitsForSilentInstall) {
+        if active.isEmpty, (activity != nil || hasContinuedProcessingTask), shownSnapshots.contains(where: \.waitsForSilentInstall) {
             stopTimer()
+            if hasContinuedProcessingTask,
+               let lead = shownSnapshots.first(where: \.waitsForSilentInstall) {
+                let prepInstall = DownloadActivityAttributes.ContentState(
+                    phase: 4, name: lead.name, count: 1, written: 0, expected: 0,
+                    updated: now, estimatedEnd: nil, speed: 0
+                )
+                updateContinuedTask(with: prepInstall)
+            }
             let started = silentWaitStartedAt ?? now
             silentWaitStartedAt = started
             let remaining = 60 - now.timeIntervalSince(started)
@@ -327,6 +415,29 @@ final class DownloadActivity {
         }
         if active.isEmpty {
             stopTimer()
+            if isFinishingContinuedTask { return }
+            if hasContinuedProcessingTask {
+                let paused = shownSnapshots.filter { $0.phase == .paused }
+                let finished = !shownSnapshots.isEmpty && shownSnapshots.allSatisfy { $0.phase == .completed }
+                lastSent = nil; shownKeys = []; shownAutoInstallID = nil; pendingUpdate = nil
+                if finished, let lead = shownSnapshots.first {
+                    let done = DownloadActivityAttributes.ContentState(
+                        phase: 2, name: lead.name, count: 0, written: max(lead.written, lead.expected),
+                        expected: max(lead.written, lead.expected), updated: now, estimatedEnd: nil, speed: 0
+                    )
+                    finishContinuedTask(with: done, success: true, manager: manager)
+                } else if let failedItem = shownSnapshots.first(where: { $0.phase == .failed }) {
+                    let failState = DownloadActivityAttributes.ContentState(
+                        phase: 8, name: failedItem.name, count: shownSnapshots.filter { $0.phase == .failed }.count,
+                        written: 0, expected: 0, updated: now, estimatedEnd: nil, speed: 0
+                    )
+                    finishContinuedTask(with: failState, success: false, manager: manager)
+                } else {
+                    completeContinuedTask(success: !paused.isEmpty)
+                    manager.syncLiveActivityKeepAlive()
+                }
+                return
+            }
             guard let current else { shownKeys = []; shownAutoInstallID = nil; return }
             let paused = shownSnapshots.filter { $0.phase == .paused }
             if !paused.isEmpty {
@@ -361,17 +472,22 @@ final class DownloadActivity {
         shownAutoInstallID = nil
         let state = Self.computeSnapshotState(active: active, now: now)
         shownKeys = Set(active.map(\.key))
-        if let current {
+        if hasContinuedProcessingTask {
+            updateContinuedTask(with: state)
+            manager.syncLiveActivityKeepAlive()
+        } else if let current {
             send(state, to: current)
             manager.syncLiveActivityKeepAlive()
         } else if !active.isEmpty,
                   UIApplication.shared.applicationState != .background {
-            // Start keep-alive immediately while still in foreground so AVAudioSession
-            // never gets rejected after the user swipes Home during async Activity.request.
-            manager.syncLiveActivityKeepAlive()
-            // Start Live Activity immediately for preparing/queued/running downloads so swiping
-            // Home right after tapping Download never misses the foreground request window.
-            requestActivityAsync(state: state, now: now, manager: manager)
+            if startContinuedTask(with: state, manager: manager) {
+                manager.syncLiveActivityKeepAlive()
+            } else {
+                // Fallback path (iOS 16–25 or custom re-signed bundle ID): start keep-alive
+                // immediately while still in foreground so AVAudioSession never gets rejected.
+                manager.syncLiveActivityKeepAlive()
+                requestActivityAsync(state: state, now: now, manager: manager)
+            }
         }
         if state.phase == 7 { stopTimer() } else { startTimer() }
     }
@@ -391,18 +507,25 @@ final class DownloadActivity {
                 await MainActor.run { owner.requestInFlight = false }
                 return
             }
-            let created = try? Activity.request(
-                attributes: DownloadActivityAttributes(),
-                content: ActivityContent(state: state, staleDate: stale)
-            )
+            let created: Activity<DownloadActivityAttributes>?
+            do {
+                created = try Activity.request(
+                    attributes: DownloadActivityAttributes(),
+                    content: ActivityContent(state: state, staleDate: stale)
+                )
+            } catch {
+                activityLog.error("LA request failed: \(error.localizedDescription, privacy: .public)")
+                created = nil
+            }
             await MainActor.run {
                 owner.requestInFlight = false
                 guard let created else { return }
-                guard owner.enabled, owner.activity == nil else {
+                guard owner.enabled, owner.activity == nil, !owner.hasContinuedProcessingTask else {
                     Task { await created.end(nil, dismissalPolicy: .immediate) }
                     return
                 }
                 owner.activity = created
+                owner.activityStartedAt = now
                 owner.lastSent = state
                 owner.lastSentAt = now
                 manager.syncLiveActivityKeepAlive()
@@ -542,38 +665,29 @@ final class DownloadActivity {
         let changed = last.phase != state.phase
             || last.name != state.name
             || last.count != state.count
-            || (last.estimatedEnd == nil) != (state.estimatedEnd == nil)
             || (state.phase == 4 && (last.speed != state.speed || (last.expected > 0) != (state.expected > 0)))
         if changed { return true }
+        let lastPercent = last.expected > 0
+            ? Int((min(1, max(0, Double(last.written) / Double(last.expected))) * 100).rounded())
+            : -1
+        let nextPercent = state.expected > 0
+            ? Int((min(1, max(0, Double(state.written) / Double(state.expected))) * 100).rounded())
+            : -1
+        let percentDelta = abs(nextPercent - lastPercent)
         if inBackground {
-            let lastPercent = last.expected > 0
-                ? Int((min(1, max(0, Double(last.written) / Double(last.expected))) * 100).rounded())
-                : -1
-            let nextPercent = state.expected > 0
-                ? Int((min(1, max(0, Double(state.written) / Double(state.expected))) * 100).rounded())
-                : -1
-            if nextPercent != lastPercent {
-                let minGap: TimeInterval = 1.0
-                return elapsed >= minGap
-            }
+            if percentDelta >= 3 && elapsed >= 0.7 { return true }
+            if nextPercent != lastPercent && elapsed >= 0.9 { return true }
             if state.phase == 4 && elapsed >= 60 { return true }
-            if (last.written != state.written || last.expected != state.expected) && elapsed >= 5.0 {
-                return true
-            }
-            if let prevEnd = last.estimatedEnd, let nextEnd = state.estimatedEnd,
-               abs(nextEnd.timeIntervalSince(prevEnd)) >= 5, elapsed >= 5.0 {
+            if (last.written != state.written || last.expected != state.expected) && elapsed >= 2.9 {
                 return true
             }
             return false
         }
-        guard elapsed >= 1 else { return false }
+        if percentDelta >= 3 && elapsed >= 0.7 { return true }
+        guard elapsed >= 0.9 else { return false }
         let moved = last.written != state.written || last.expected != state.expected
         if moved { return true }
         if state.phase == 4 && elapsed >= 60 { return true }
-        if let prevEnd = last.estimatedEnd, let nextEnd = state.estimatedEnd,
-           abs(nextEnd.timeIntervalSince(prevEnd)) >= 3 {
-            return true
-        }
         if abs(state.speed - last.speed) >= max(32_768, last.speed / 4) {
             return true
         }
@@ -597,19 +711,31 @@ final class DownloadActivity {
         let now = Date()
         let inBackground = UIApplication.shared.applicationState != .active
         guard Self.shouldSend(state, after: last, elapsed: now.timeIntervalSince(lastSentAt), inBackground: inBackground) else { return }
-        let phaseChanged = last == nil || last!.phase != state.phase || last!.name != state.name || last!.count != state.count
-        lastSent = state; lastSentAt = now
+        var stabilized = state
+        // Keep estimatedEnd steady unless ETA drifts >= 6s so SpringBoard does not
+        // restart timerInterval animations on every progress push.
+        if stabilized.phase == 0,
+           let prevEnd = last?.estimatedEnd,
+           let nextEnd = stabilized.estimatedEnd,
+           last?.phase == 0,
+           last?.name == stabilized.name,
+           prevEnd > now,
+           abs(nextEnd.timeIntervalSince(prevEnd)) < 6 {
+            stabilized.estimatedEnd = prevEnd
+        }
+        let phaseChanged = last == nil || last!.phase != stabilized.phase || last!.name != stabilized.name || last!.count != stabilized.count
+        lastSent = stabilized; lastSentAt = now
         if phaseChanged {
-            activityLog.notice("LA update phase \(state.phase) \(state.name, privacy: .public) bg=\(inBackground)")
-        } else if inBackground, now.timeIntervalSince(lastBgLogAt) >= 10 {
+            activityLog.notice("LA update phase \(stabilized.phase) \(stabilized.name, privacy: .public) bg=\(inBackground)")
+        } else if inBackground, now.timeIntervalSince(lastBgLogAt) >= 5 {
             lastBgLogAt = now
-            let pct = state.expected > 0 ? Int((min(1, max(0, Double(state.written) / Double(state.expected))) * 100).rounded()) : 0
-            activityLog.notice("LA bg progress phase=\(state.phase) pct=\(pct)% state=\(String(describing: activity.activityState), privacy: .public)")
+            let pct = stabilized.expected > 0 ? Int((min(1, max(0, Double(stabilized.written) / Double(stabilized.expected))) * 100).rounded()) : 0
+            activityLog.notice("LA bg progress phase=\(stabilized.phase) pct=\(pct)% \(stabilized.written)/\(stabilized.expected) state=\(String(describing: activity.activityState), privacy: .public)")
         }
         // Starting to install: the Dynamic Island opens briefly to say so.
-        let alert = phaseChanged && state.phase == 4 && last?.phase != 4 ? Self.alert(state) : nil
+        let alert = phaseChanged && stabilized.phase == 4 && last?.phase != 4 ? Self.alert(stabilized) : nil
         let priorAlert = (pendingUpdate as? PendingUpdate)?.alert
-        pendingUpdate = PendingUpdate(activity: activity, state: state, alert: alert ?? priorAlert)
+        pendingUpdate = PendingUpdate(activity: activity, state: stabilized, alert: alert ?? priorAlert)
         startUpdatePumpIfNeeded()
     }
 
@@ -636,14 +762,25 @@ final class DownloadActivity {
         finishingTask?.cancel()
         pendingUpdate = nil
         let priorPump = updatePumpTask
+        let startedAt = activityStartedAt
         finishingActivity = activity
         let task = BackgroundTime()
-        activityLog.notice("LA finish phase \(state.phase) bg=\(UIApplication.shared.applicationState != .active)")
+        let inBackground = UIApplication.shared.applicationState != .active
+        let shouldAlert = inBackground && [2, 5, 6, 8].contains(state.phase)
+        let completionAlert = shouldAlert ? Self.alert(state) : nil
+        activityLog.notice("LA finish phase \(state.phase) bg=\(inBackground) alert=\(shouldAlert)")
         finishingTask = Task { [weak self] in
             defer { task.end() }
             await priorPump?.value
-            await activity.update(ActivityContent(state: state, staleDate: nil))
-            do { try await Task.sleep(nanoseconds: 2_000_000_000) }
+            if inBackground, let manager = self?.manager {
+                await manager.waitUntilDownloadActivityAlertPermitted(activityStartedAt: startedAt)
+            }
+            guard !Task.isCancelled else { return }
+            await activity.update(
+                ActivityContent(state: state, staleDate: nil),
+                alertConfiguration: completionAlert
+            )
+            do { try await Task.sleep(nanoseconds: shouldAlert ? 4_000_000_000 : 2_000_000_000) }
             catch { return }
             guard !Task.isCancelled else { return }
             if (self?.finishingActivity as? Activity<DownloadActivityAttributes>)?.id == activity.id {
@@ -651,6 +788,142 @@ final class DownloadActivity {
                 self?.finishingTask = nil
             }
             await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .immediate)
+        }
+    }
+
+    // MARK: iOS 26+ BGContinuedProcessingTask integration
+
+    private static let continuedByteFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        return f
+    }()
+
+    @available(iOS 16.2, *)
+    private static func continuedDisplay(for state: DownloadActivityAttributes.ContentState) -> (title: String, subtitle: String, fraction: Double) {
+        let fraction: Double
+        if state.expected > 0 {
+            fraction = min(1, max(0, Double(state.written) / Double(state.expected)))
+        } else {
+            fraction = (state.phase == 2 || state.phase == 5) ? 1 : 0
+        }
+        let cleanName = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title: String
+        let baseSubtitle: String
+        switch state.phase {
+        case 0:
+            title = cleanName.isEmpty ? AppText.text("正在下载") : cleanName
+            if state.expected > 0 {
+                let pct = Int((fraction * 100).rounded())
+                let vol = continuedByteFormatter.string(fromByteCount: state.written) + " / " + continuedByteFormatter.string(fromByteCount: state.expected)
+                baseSubtitle = "\(pct)% · \(vol)"
+            } else if state.written > 0 {
+                let vol = continuedByteFormatter.string(fromByteCount: state.written)
+                if state.speed > 0 {
+                    baseSubtitle = vol + " · " + continuedByteFormatter.string(fromByteCount: state.speed) + "/s"
+                } else {
+                    baseSubtitle = vol
+                }
+            } else {
+                baseSubtitle = AppText.text("正在下载")
+            }
+        case 1:
+            title = cleanName.isEmpty ? AppText.text("正在准备安装包") : cleanName
+            baseSubtitle = AppText.text("正在准备安装包")
+        case 2:
+            title = cleanName.isEmpty ? AppText.text("下载完成") : cleanName
+            baseSubtitle = AppText.text("下载完成")
+        case 4:
+            title = cleanName.isEmpty ? AppText.text("正在安装") : cleanName
+            if state.expected <= 0 || state.written <= 0 {
+                baseSubtitle = state.speed == 1 ? AppText.text("准备传输安装") : AppText.text("正在准备安装")
+            } else {
+                let pct = Int((fraction * 100).rounded())
+                let step = state.speed == 2 ? AppText.text("系统正在安装") : AppText.text("正在传输安装包")
+                baseSubtitle = "\(pct)% · \(step)"
+            }
+        case 5:
+            title = cleanName.isEmpty ? AppText.text("已安装") : cleanName
+            baseSubtitle = AppText.text("已安装")
+        case 6:
+            title = cleanName.isEmpty ? AppText.text("安装未完成") : cleanName
+            baseSubtitle = AppText.text("安装未完成")
+        case 8:
+            title = cleanName.isEmpty ? AppText.text("下载失败") : cleanName
+            baseSubtitle = AppText.text("下载失败")
+        default:
+            title = cleanName.isEmpty ? AppText.text("等待下载") : cleanName
+            baseSubtitle = AppText.text("等待下载")
+        }
+        let effectiveFraction: Double = (state.phase == 4 && (state.expected <= 0 || state.written <= 0)) ? 0.02 : fraction
+        let subtitle: String
+        if state.count > 1 {
+            subtitle = baseSubtitle + " · +\(state.count - 1)"
+        } else {
+            subtitle = baseSubtitle
+        }
+        return (title, subtitle, effectiveFraction)
+    }
+
+    @available(iOS 16.2, *)
+    private func startContinuedTask(with state: DownloadActivityAttributes.ContentState, manager: DownloadManager) -> Bool {
+        guard #available(iOS 26.0, *), preferContinuedTask else { return false }
+        let driver: DownloadContinuedTaskDriver
+        if let existing = continuedDriverStorage as? DownloadContinuedTaskDriver {
+            driver = existing
+        } else {
+            driver = DownloadContinuedTaskDriver()
+            continuedDriverStorage = driver
+        }
+        let display = Self.continuedDisplay(for: state)
+        return driver.start(title: display.title, subtitle: display.subtitle, fraction: display.fraction) { [weak self, weak manager] in
+            Task { @MainActor in
+                manager?.syncLiveActivityKeepAlive()
+                self?.scheduleRefresh()
+            }
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private func updateContinuedTask(with state: DownloadActivityAttributes.ContentState) {
+        guard #available(iOS 26.0, *),
+              let driver = continuedDriverStorage as? DownloadContinuedTaskDriver else { return }
+        let display = Self.continuedDisplay(for: state)
+        let inBackground = UIApplication.shared.applicationState != .active
+        let now = Date()
+        if inBackground, now.timeIntervalSince(lastBgLogAt) >= 5 {
+            lastBgLogAt = now
+            let pct = Int((display.fraction * 100).rounded())
+            activityLog.notice("LA continued bg pct=\(pct)% \(state.written)/\(state.expected) active=\(driver.hasLiveTask)")
+        }
+        driver.update(title: display.title, subtitle: display.subtitle, fraction: display.fraction)
+    }
+
+    private func completeContinuedTask(success: Bool) {
+        guard #available(iOS 26.0, *),
+              let driver = continuedDriverStorage as? DownloadContinuedTaskDriver else { return }
+        driver.complete(success: success)
+    }
+
+    @available(iOS 16.2, *)
+    private func finishContinuedTask(
+        with state: DownloadActivityAttributes.ContentState,
+        success: Bool,
+        manager: DownloadManager
+    ) {
+        guard #available(iOS 26.0, *),
+              let driver = continuedDriverStorage as? DownloadContinuedTaskDriver else { return }
+        let display = Self.continuedDisplay(for: state)
+        driver.finish(
+            title: display.title,
+            subtitle: display.subtitle,
+            fraction: display.fraction,
+            success: success,
+            holdSeconds: 2.5
+        ) { [weak manager] in
+            Task { @MainActor in
+                manager?.syncLiveActivityKeepAlive()
+            }
         }
     }
 
@@ -674,15 +947,227 @@ final class DownloadActivity {
     }
 
     private func startTimer() {
-        guard activity != nil, timer == nil else { return }
+        guard (activity != nil || hasContinuedProcessingTask), timer == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if UIApplication.shared.applicationState != .active {
+                    self.manager?.pollBackgroundTaskProgress()
+                    #if canImport(TestFlightKit)
+                    TFTransfer.pollActiveProgress()
+                    #endif
+                }
+                self.refresh()
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
     private func stopTimer() { timer?.invalidate(); timer = nil }
+}
+
+
+/// iOS 26+ official `BGContinuedProcessingTask` driver for real-time background downloads.
+/// Provides an official system background execution assertion and system Live Activity
+/// with zero `MediaPlayback` / `ActivityKit` 30-second blocking; seamlessly returns `false`
+/// on custom re-signed bundle IDs or ineligible conditions so `DownloadActivity` falls back
+/// to `Activity<DownloadActivityAttributes>`.
+@available(iOS 26.0, *)
+@MainActor
+private final class DownloadContinuedTaskDriver {
+    private var activeTask: BGContinuedProcessingTask?
+    private var pendingID: String?
+    private var startupWatchdog: Task<Void, Never>?
+    private var finishingHoldTask: Task<Void, Never>?
+    private var disabledForLaunch = false
+    private var latestTitle = ""
+    private var latestSubtitle = ""
+    private var latestFraction: Double = 0
+    private var lastAppliedTitle = ""
+    private var lastAppliedSubtitle = ""
+    private var lastAppliedUnits: Int64 = -1
+
+    var isActiveOrPending: Bool { activeTask != nil || pendingID != nil }
+    var hasLiveTask: Bool { activeTask != nil }
+    var isFinishing: Bool { finishingHoldTask != nil }
+
+    static var permittedWildcardPrefix: String? {
+        guard let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty else { return nil }
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        let preferred = "\(bundleID).download.*"
+        if permitted.contains(preferred) {
+            return "\(bundleID).download."
+        }
+        if let match = permitted.first(where: { $0.hasPrefix(bundleID + ".") && $0.hasSuffix(".*") }) {
+            return String(match.dropLast(1))
+        }
+        return nil
+    }
+
+    func start(
+        title: String,
+        subtitle: String,
+        fraction: Double,
+        onStateChange: @escaping @Sendable () -> Void
+    ) -> Bool {
+        finishingHoldTask?.cancel()
+        finishingHoldTask = nil
+        latestTitle = title
+        latestSubtitle = subtitle
+        latestFraction = fraction
+        if isActiveOrPending {
+            applyLatestIfActive()
+            return true
+        }
+        guard !disabledForLaunch, let prefix = Self.permittedWildcardPrefix else {
+            return false
+        }
+        let taskID = prefix + UUID().uuidString.prefix(8).lowercased()
+        let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: taskID, using: nil) { [weak self] rawTask in
+            guard let continued = rawTask as? BGContinuedProcessingTask else {
+                rawTask.setTaskCompleted(success: false)
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingID == taskID else {
+                    continued.setTaskCompleted(success: true)
+                    return
+                }
+                self.startupWatchdog?.cancel()
+                self.startupWatchdog = nil
+                self.pendingID = nil
+                self.activeTask = continued
+                self.lastAppliedTitle = ""
+                self.lastAppliedSubtitle = ""
+                self.lastAppliedUnits = -1
+                continued.expirationHandler = { [weak self] in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeTask === continued else { return }
+                        activityLog.notice("BGContinuedProcessingTask expired by system")
+                        self.activeTask = nil
+                        continued.setTaskCompleted(success: false)
+                        onStateChange()
+                    }
+                }
+                continued.progress.totalUnitCount = 1000
+                self.applyLatestIfActive()
+                activityLog.notice("BGContinuedProcessingTask started: \(taskID, privacy: .public)")
+                onStateChange()
+            }
+        }
+        guard registered else {
+            disabledForLaunch = true
+            activityLog.notice("BGContinuedProcessingTask register rejected for \(taskID, privacy: .public)")
+            return false
+        }
+        let request = BGContinuedProcessingTaskRequest(identifier: taskID, title: title, subtitle: subtitle)
+        request.strategy = .fail
+        request.requiredResources = []
+        pendingID = taskID
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            pendingID = nil
+            let ns = error as NSError
+            activityLog.notice("BGContinuedProcessingTask submit failed (\(ns.code)): \(error.localizedDescription, privacy: .public)")
+            if ns.domain == BGTaskScheduler.errorDomain,
+               (ns.code == BGTaskScheduler.Error.notPermitted.rawValue || ns.code == BGTaskScheduler.Error.unavailable.rawValue) {
+                disabledForLaunch = true
+            }
+            return false
+        }
+        startupWatchdog?.cancel()
+        startupWatchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self, self.pendingID == taskID, self.activeTask == nil else { return }
+            activityLog.notice("BGContinuedProcessingTask launch timed out; falling back to ActivityKit")
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskID)
+            self.pendingID = nil
+            self.startupWatchdog = nil
+            onStateChange()
+        }
+        return true
+    }
+
+    func update(title: String, subtitle: String, fraction: Double) {
+        finishingHoldTask?.cancel()
+        finishingHoldTask = nil
+        latestTitle = title
+        latestSubtitle = subtitle
+        latestFraction = fraction
+        applyLatestIfActive()
+    }
+
+    func finish(
+        title: String,
+        subtitle: String,
+        fraction: Double,
+        success: Bool,
+        holdSeconds: TimeInterval,
+        onFinished: @escaping @Sendable () -> Void
+    ) {
+        finishingHoldTask?.cancel()
+        finishingHoldTask = nil
+        guard activeTask != nil else {
+            complete(success: success)
+            onFinished()
+            return
+        }
+        latestTitle = title
+        latestSubtitle = subtitle
+        latestFraction = fraction
+        applyLatestIfActive()
+        finishingHoldTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(holdSeconds * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.finishingHoldTask = nil
+            self.complete(success: success)
+            onFinished()
+        }
+    }
+
+    func complete(success: Bool) {
+        finishingHoldTask?.cancel()
+        finishingHoldTask = nil
+        startupWatchdog?.cancel()
+        startupWatchdog = nil
+        if let pending = pendingID {
+            pendingID = nil
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: pending)
+        }
+        if let task = activeTask {
+            activeTask = nil
+            task.expirationHandler = nil
+            if success {
+                task.progress.totalUnitCount = 1000
+                task.progress.completedUnitCount = 1000
+            }
+            activityLog.notice("BGContinuedProcessingTask completed success=\(success)")
+            task.setTaskCompleted(success: success)
+        }
+        lastAppliedTitle = ""
+        lastAppliedSubtitle = ""
+        lastAppliedUnits = -1
+    }
+
+    private func applyLatestIfActive() {
+        guard let task = activeTask else { return }
+        let clamped = min(1.0, max(0.0, latestFraction))
+        let units = Int64((clamped * 1000).rounded())
+        if task.progress.totalUnitCount != 1000 {
+            task.progress.totalUnitCount = 1000
+        }
+        if units != lastAppliedUnits {
+            task.progress.completedUnitCount = units
+            lastAppliedUnits = units
+        }
+        if latestTitle != lastAppliedTitle || latestSubtitle != lastAppliedSubtitle {
+            task.updateTitle(latestTitle, subtitle: latestSubtitle)
+            lastAppliedTitle = latestTitle
+            lastAppliedSubtitle = latestSubtitle
+        }
+    }
 }
 
 
