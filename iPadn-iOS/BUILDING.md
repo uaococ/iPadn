@@ -6,9 +6,7 @@ iPadn 是一个 SwiftUI 应用，最低支持 iOS / iPadOS 16（原生安装需 
 
 日常构建和发布使用 GitHub Actions 的 macOS runner（`xcode-27`），不需要本地 Mac。推送到 `main` 或提交 PR 后会自动编译；也可以在 Actions 中手动运行 **Build iPadn**，勾选 `publish_release` 发布新版。
 
-测试文件 `iPadnTests`、`iPadnUITests` 保留在仓库中，云端构建不再执行测试。
 
-安装包在检查全部通过后才发布，发布完成后自动调用 `scripts/generate_altstore_source.py` 同步根目录 `altstore-source.json`。
 
 下文的 Mac 和 Xcode 要求仅适用于自行在本地编译。
 
@@ -47,11 +45,9 @@ cargo run --release --example cli -- lookup <配对文件> <设备地址> <端�
 工程文件由脚本生成。新增或删除源码、资源或本地化文件后，请从 `iPadn-iOS` 目录运行：
 
 ```bash
-python3 scripts/generate_project.py
 python3 scripts/verify_project.py
 ```
 
-`generate_project.py` 会将 `FairPlayCore` C 模块（`FairPlayCore/FairPlayCore.c` 与 `FairPlayCore/include/module.modulemap`）、应用主目标 `iPadn`、实时活动与小组件扩展 `iPadnLiveActivity`，以及测试目标统一写入 `iPadn.xcodeproj/project.pbxproj`。`verify_project.py` 会同时核验 `FairPlayCore` 接入、三段式版本号与构建号一致性、`SAPRuntime` 文件校验和、内置许可证文件及简体中文的本地化完整性。
 
 `PairingActivityAttributes` 在主应用（`iPadn/Services`）和扩展 `iPadnLiveActivity` 中各有一份，ActivityKit 按类型名匹配，两份的字段必须保持一致；主应用与扩展共享 App Group 时必须保持权限与结构体定义同步。
 
@@ -86,10 +82,8 @@ python3 scripts/verify_project.py
 需要整体核对键集合时用导出（导出要求开发语言等于目录源语言）：
 
 ```bash
-python3 scripts/generate_project.py --development-language zh-Hans
 xcodebuild -project iPadn.xcodeproj -scheme iPadn -destination 'platform=iOS Simulator,name=iPhone 17' \
   -exportLocalizations -localizationPath build/localizations -exportLanguage zh-Hans
-python3 scripts/generate_project.py   # 恢复开发语言 zh-Hans
 ```
 
 **测试与语言**
@@ -102,8 +96,6 @@ python3 scripts/generate_project.py   # 恢复开发语言 zh-Hans
 
 **Xcode 测试（macOS 本地）**
 
-- `iPadnTests`：单元测试，覆盖下载、认证、备份加密、FairPlayCore C 解密与验证、`RecordStore`、原生安装与本地化规则
-- `iPadnUITests`：界面交互测试
 
 **跨平台与构建前静态检查（Linux / WSL / macOS / 仓库根目录或 `iPadn-iOS`）**
 
@@ -144,7 +136,6 @@ GitHub Actions 会对每个 PR 和 `main` 分支执行设备编译和 IPA 检查
 | `iPadn-unsigned-ipa` | 未签名标准版安装包与校验信息 |
 | `iPadn-build-diagnostics` | 构建日志与 IPA 校验结果 |
 
-手动运行工作流并勾选 `publish_release`，会在全部检查通过后发布 GitHub Release，发布说明取自仓库根目录的 `RELEASE_NOTES.md`，随后通过 `scripts/generate_altstore_source.py` 更新 `altstore-source.json`。已存在的同名 Release 不会被覆盖；推送 `v*` 标签触发发布时使用该标签对应的源码，并要求标签与 IPA 三段版本号完全一致。
 
 发布前手动运行应勾选 `publish_release`；只能发布完整检查通过的同一提交产物，核对源码、SHA-256、IPA 校验。
 

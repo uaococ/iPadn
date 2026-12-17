@@ -7,10 +7,9 @@ struct SettingsView: View {
     /// Settings are grouped into pages, like the system's Settings app, so
     /// the first screen stays short.
     enum Page: String, Hashable, Codable {
-        case root, downloads, notifications, follow, sources, translation, maintenance
+        case downloads, notifications, follow, sources, translation, maintenance
         var title: LocalizedStringKey {
             switch self {
-            case .root: return "设置"
             case .downloads: return "下载"
             case .notifications: return "通知"
             case .follow: return "关注"
@@ -20,7 +19,7 @@ struct SettingsView: View {
             }
         }
     }
-    var page = Page.root
+    var page = Page.downloads
     @EnvironmentObject private var store: ToolStore
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -101,11 +100,6 @@ struct SettingsView: View {
             Section {
                 Stepper("同时下载：\(store.settings.maxConcurrentDownloads)", value: $store.settings.maxConcurrentDownloads, in: 1...6)
                 Stepper("等待任务上限：\(store.settings.maxQueuedDownloads)", value: $store.settings.maxQueuedDownloads, in: 1...100)
-                Toggle("下载完成通知", isOn: $store.settings.notifications)
-                Toggle("新版本提醒", isOn: $store.settings.updateNotifications)
-                    .compatibleOnChange(of: store.settings.updateNotifications) { on in
-                        if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
-                    }
                 Toggle("仅使用 Wi‑Fi 下载", isOn: $store.settings.wifiOnlyDownloads)
                     .accessibilityIdentifier("settings.wifi-only")
                 Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
@@ -143,10 +137,6 @@ struct SettingsView: View {
             }
             if page == .follow {
             Section {
-                Toggle("关注应用提醒", isOn: $store.settings.watchNotifications)
-                    .compatibleOnChange(of: store.settings.watchNotifications) { on in
-                        if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
-                    }
                 Toggle("目标价提醒", isOn: $store.settings.targetPrices)
                     .accessibilityIdentifier("settings.target-prices")
             } header: { Text("关注") } footer: {

@@ -521,7 +521,7 @@ private struct AccountsListContent: View {
                 if checkingAccountID == account.id { checkingAccountID = nil }
             }
             do {
-                let result = try await apple.checkAccountStatus(account, useCache: store.settings.useSignerCache)
+                let result = try await apple.checkAccountStatus(account, useCache: true)
                 UX.success()
                 await ModalPresentationGate.waitUntilDismissed()
                 statusCheckAlert = StatusCheckAlertContent(
@@ -561,7 +561,7 @@ private struct AccountsListContent: View {
                 checkingAccountID = target.id
                 let label = target.displayName(order: nameOrder)
                 do {
-                    let result = try await apple.checkAccountStatus(target, useCache: store.settings.useSignerCache)
+                    let result = try await apple.checkAccountStatus(target, useCache: true)
                     let regionPrefix = result.storeCountry.map { "[\($0)] " } ?? ""
                     let balanceLabel: String
                     switch result.balance {
@@ -1043,7 +1043,7 @@ struct LoginView: View {
         loginTask = Task {
             defer { busy = false; loginTask = nil }
             do {
-                try await apple.login(email: email, password: password, code: "", useCache: store.settings.useSignerCache)
+                try await apple.login(email: email, password: password, code: "", useCache: true)
                 // Signed in without a code this time.
                 dismissPending = true; showPassword = false; password = ""; UX.success(); onSignedIn?(); dismiss()
             } catch AppleLoginError.verificationRequired {
@@ -1059,7 +1059,7 @@ struct LoginView: View {
         loginTask = Task {
             defer { busy = false; loginTask = nil }
             do {
-                try await apple.login(email: email, password: password, code: verifying ? code : "", useCache: store.settings.useSignerCache)
+                try await apple.login(email: email, password: password, code: verifying ? code : "", useCache: true)
                 dismissPending = true; showPassword = false; password = ""; code = ""; UX.success(); onSignedIn?(); dismiss()
             } catch AppleLoginError.verificationRequired {
                 verifying = true; code = ""
@@ -1130,7 +1130,7 @@ struct ExistingAccountVerificationView: View {
         Task {
             defer { busy = false }
             do {
-                if try await apple.requestVerificationCode(expectedID: accountID, useCache: store.settings.useSignerCache) {
+                if try await apple.requestVerificationCode(expectedID: accountID, useCache: true) {
                     sent = true
                 } else if let last = Self.lastSilentSignIn, Date().timeIntervalSince(last) < 60 {
                     // Signed in, yet the store still wants verification: only a code helps.
@@ -1156,7 +1156,7 @@ struct ExistingAccountVerificationView: View {
         Task {
             defer { busy = false }
             do {
-                try await apple.verifyCurrentAccount(code: code, expectedID: accountID, useCache: store.settings.useSignerCache)
+                try await apple.verifyCurrentAccount(code: code, expectedID: accountID, useCache: true)
                 dismissPending = true
                 code = ""; UX.success()
                 onVerified()

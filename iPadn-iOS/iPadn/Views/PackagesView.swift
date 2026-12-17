@@ -9,7 +9,6 @@ struct PackagesView: View {
     @ObservedObject private var ui = FairPlayPresentation.shared
     @ObservedObject private var service = FairPlayHub.shared.service
     @ObservedObject private var records = DecryptRecordStore.shared
-    @ObservedObject private var packageRemovals = PackageFileRemovalStore.shared
 
     @State private var picking = false
     @State private var importing = false
@@ -225,7 +224,7 @@ struct PackagesView: View {
                                     .revealActions(
                                         id: "pkg.out." + record.id.uuidString,
                                         enabled: !service.isRunning && outputURL != nil,
-                                        restored: packageRemovals.recentlyRestoredRecordIDs.contains(record.id),
+                                        restored: false,
                                         contentVerticalPadding: 6,
                                         [.delete(fills: true) {
                                             if let url = outputURL { swipeDeleteOutput(record: record, url: url) }
@@ -264,7 +263,7 @@ struct PackagesView: View {
                                     .revealActions(
                                         id: "pkg.orphan." + canonical,
                                         enabled: !service.isRunning,
-                                        restored: packageRemovals.recentlyRestoredPaths.contains(canonical),
+                                        restored: false,
                                         contentVerticalPadding: 6,
                                         [
                                             .delete(fills: true) { swipeDeleteUnlinkedFile(url) },

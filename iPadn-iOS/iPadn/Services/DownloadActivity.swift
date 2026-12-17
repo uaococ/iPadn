@@ -4,9 +4,6 @@ import Combine
 import Foundation
 import OSLog
 import UIKit
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 
 private let activityLog = Logger(subsystem: "app.local.iPadn", category: "LiveActivity")
 
@@ -953,9 +950,6 @@ final class DownloadActivity {
                 guard let self else { return }
                 if UIApplication.shared.applicationState != .active {
                     self.manager?.pollBackgroundTaskProgress()
-                    #if canImport(TestFlightKit)
-                    TFTransfer.pollActiveProgress()
-                    #endif
                 }
                 self.refresh()
             }

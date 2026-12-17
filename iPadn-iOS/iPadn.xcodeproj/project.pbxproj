@@ -12,13 +12,6 @@
 			path = iPadn.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		970FB190220EDCE2E3BBCD1A = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.cfbundle;
-			includeInIndex = 0;
-			path = iPadnTests.xctest;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		DD50F997FCAFECF80500856B = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -119,16 +112,6 @@
 			isa = PBXBuildFile;
 			fileRef = 22DA4C22F669ACB74C08D737;
 		};
-		25B34768D06848A231914199 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/AppIconService.swift";
-			sourceTree = "<group>";
-		};
-		FEB0446825228C21245EA3F7 = {
-			isa = PBXBuildFile;
-			fileRef = 25B34768D06848A231914199;
-		};
 		85BBD237A09E32D159E7886F = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -158,16 +141,6 @@
 		E0631520F368539F2C0854C8 = {
 			isa = PBXBuildFile;
 			fileRef = 0BD07ACE3BF45E1B7AA5D034;
-		};
-		0D7793336967BAC68EF84AA3 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/AppLock.swift";
-			sourceTree = "<group>";
-		};
-		D8129C13FC18530BE758CA16 = {
-			isa = PBXBuildFile;
-			fileRef = 0D7793336967BAC68EF84AA3;
 		};
 		142642DDC483CA865905799C = {
 			isa = PBXFileReference;
@@ -369,16 +342,6 @@
 			isa = PBXBuildFile;
 			fileRef = 294558996050B2FE227179BC;
 		};
-		641EDCA6269EC023680B951F = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/InstallCoordinator.swift";
-			sourceTree = "<group>";
-		};
-		ADC17C7A602FB18C9799B6A1 = {
-			isa = PBXBuildFile;
-			fileRef = 641EDCA6269EC023680B951F;
-		};
 		43307BBF4EB32558D5FCFF38 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -448,16 +411,6 @@
 		14C1042C6829DC36888C3E28 = {
 			isa = PBXBuildFile;
 			fileRef = 2967D942AFBD968AD100DC1E;
-		};
-		14D835E667B0399405137B53 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "Services/PackageFileRemovalStore.swift";
-			sourceTree = "<group>";
-		};
-		5A7675955159464481AA7D98 = {
-			isa = PBXBuildFile;
-			fileRef = 14D835E667B0399405137B53;
 		};
 		8EF4977EC0C2C9F1B0803640 = {
 			isa = PBXFileReference;
@@ -970,231 +923,11 @@
 			isa = PBXBuildFile;
 			fileRef = 393950C9B69B23E630913278;
 		};
-		B1E20DC347439AF2CCE8DC53 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatDark60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		E7F3703136205FD16FC1CCCF = {
-			isa = PBXBuildFile;
-			fileRef = B1E20DC347439AF2CCE8DC53;
-		};
-		08AAF37A844A16A250497AF6 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatDark60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		CF6959F587DF978F9357F85F = {
-			isa = PBXBuildFile;
-			fileRef = 08AAF37A844A16A250497AF6;
-		};
-		4BB7DF0D7799199BCC36286A = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatDark76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		E53F7EC5A67DC13AEA4FE99A = {
-			isa = PBXBuildFile;
-			fileRef = 4BB7DF0D7799199BCC36286A;
-		};
-		B61C5A8A1873982464C898AF = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatDark83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		7D3E618526418216547A634D = {
-			isa = PBXBuildFile;
-			fileRef = B61C5A8A1873982464C898AF;
-		};
-		EF0257403808219BA1E09ACB = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatLight60x60@2x.png";
-			sourceTree = "<group>";
-		};
-		6DF302EDEE4F72787921576D = {
-			isa = PBXBuildFile;
-			fileRef = EF0257403808219BA1E09ACB;
-		};
-		F32DB995308CB01F625CF433 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatLight60x60@3x.png";
-			sourceTree = "<group>";
-		};
-		B158637B29C311A0175E1715 = {
-			isa = PBXBuildFile;
-			fileRef = F32DB995308CB01F625CF433;
-		};
-		123CB017A7B5873D61497751 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatLight76x76@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		33C760F83BF421BDDF4BF208 = {
-			isa = PBXBuildFile;
-			fileRef = 123CB017A7B5873D61497751;
-		};
-		4887376D01512C51B383F8C1 = {
-			isa = PBXFileReference;
-			lastKnownFileType = image.png;
-			path = "Resources/AlternateIcons/AppIconFlatLight83x83@2x~ipad.png";
-			sourceTree = "<group>";
-		};
-		46355C88DA743D4AFADFD637 = {
-			isa = PBXBuildFile;
-			fileRef = 4887376D01512C51B383F8C1;
-		};
 		C1E36C75A6B6E7BC0D47881C = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			path = Info.plist;
 			sourceTree = "<group>";
-		};
-		3E67DF7B4D1CCCEB8A15489A = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = AccountBackupTests.swift;
-			sourceTree = "<group>";
-		};
-		BF9D6D0D18A435A35E427414 = {
-			isa = PBXBuildFile;
-			fileRef = 3E67DF7B4D1CCCEB8A15489A;
-		};
-		265919398CD78910A79343EB = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = AppleAuthenticationTests.swift;
-			sourceTree = "<group>";
-		};
-		96345D4CE313B1979D8456ED = {
-			isa = PBXBuildFile;
-			fileRef = 265919398CD78910A79343EB;
-		};
-		DF17B7F31CB119020ABB3383 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = CoreTests.swift;
-			sourceTree = "<group>";
-		};
-		9CD55C88894B030A66E10BFC = {
-			isa = PBXBuildFile;
-			fileRef = DF17B7F31CB119020ABB3383;
-		};
-		FE8B3E8758EB5D71A776EF48 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = DownloadConcurrencyTests.swift;
-			sourceTree = "<group>";
-		};
-		350D3A300250E672882AB320 = {
-			isa = PBXBuildFile;
-			fileRef = FE8B3E8758EB5D71A776EF48;
-		};
-		D61FDC87C6AEED68C75D19DB = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = DownloadRemovalTransactionTests.swift;
-			sourceTree = "<group>";
-		};
-		C3CBC32770C9C84E34C8E263 = {
-			isa = PBXBuildFile;
-			fileRef = D61FDC87C6AEED68C75D19DB;
-		};
-		69C52787104B1BC61CE57363 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = FairPlayTests.swift;
-			sourceTree = "<group>";
-		};
-		A2D62CB15B08CD65230AAB7D = {
-			isa = PBXBuildFile;
-			fileRef = 69C52787104B1BC61CE57363;
-		};
-		C893DFB88667291E462080FF = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = InstallationTests.swift;
-			sourceTree = "<group>";
-		};
-		F7855E1B1CA17D39AF64B21B = {
-			isa = PBXBuildFile;
-			fileRef = C893DFB88667291E462080FF;
-		};
-		0839A19DD44ED152FEDC3CB6 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = NativeInstallerTests.swift;
-			sourceTree = "<group>";
-		};
-		8CC8D5809371F6681292BD8F = {
-			isa = PBXBuildFile;
-			fileRef = 0839A19DD44ED152FEDC3CB6;
-		};
-		29BAAF86330B38648CF0CC40 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = RevealDismissOverlayTests.swift;
-			sourceTree = "<group>";
-		};
-		9E6BEA258BA752EF52BBAC1D = {
-			isa = PBXBuildFile;
-			fileRef = 29BAAF86330B38648CF0CC40;
-		};
-		1BC8496CF9A7B5FAA0C3DDD1 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = RevealIconPathTests.swift;
-			sourceTree = "<group>";
-		};
-		8D817E3F2E82CE5A60145A15 = {
-			isa = PBXBuildFile;
-			fileRef = 1BC8496CF9A7B5FAA0C3DDD1;
-		};
-		94420EBB8D5817F4BAE9011D = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = RevealMotionTests.swift;
-			sourceTree = "<group>";
-		};
-		87ACBECE32FC2ECA6FF9CA60 = {
-			isa = PBXBuildFile;
-			fileRef = 94420EBB8D5817F4BAE9011D;
-		};
-		5A16626D8F838F65AD30E1C1 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = ServiceResponseTests.swift;
-			sourceTree = "<group>";
-		};
-		9EF5340217398D630611606B = {
-			isa = PBXBuildFile;
-			fileRef = 5A16626D8F838F65AD30E1C1;
-		};
-		31FC0197097DEB265624F791 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = VersionDateQueryTests.swift;
-			sourceTree = "<group>";
-		};
-		94D74D268EED7E604E63E8E4 = {
-			isa = PBXBuildFile;
-			fileRef = 31FC0197097DEB265624F791;
-		};
-		43B20E5B39E4494D4F6661D0 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = VisualTests.swift;
-			sourceTree = "<group>";
-		};
-		6474B699E7D3303EDAF747F3 = {
-			isa = PBXBuildFile;
-			fileRef = 43B20E5B39E4494D4F6661D0;
 		};
 		C4C7024636D986EEE9BC4648 = {
 			isa = PBXFileReference;
@@ -1231,18 +964,9 @@
 			package = 9BC77B6C9BFAFB5749CF4757;
 			productName = ZIPFoundation;
 		};
-		F7DFB174695B0A1A0FA95C8C = {
-			isa = XCSwiftPackageProductDependency;
-			package = 9BC77B6C9BFAFB5749CF4757;
-			productName = ZIPFoundation;
-		};
 		0E2952C57168E56459E1915B = {
 			isa = PBXBuildFile;
 			productRef = 0507EAB0D89D8F0B76FF0550;
-		};
-		0359D093502DDF5CA655C10F = {
-			isa = PBXBuildFile;
-			productRef = F7DFB174695B0A1A0FA95C8C;
 		};
 		A5660BF89DD2D657048780AB = {
 			isa = PBXGroup;
@@ -1257,11 +981,9 @@
 				9C74C66866F0A2483D0A8371,
 				97B77CBFB5B60DE50E8659BA,
 				22DA4C22F669ACB74C08D737,
-				25B34768D06848A231914199,
 				85BBD237A09E32D159E7886F,
 				7E60346E3184636F15C36607,
 				0BD07ACE3BF45E1B7AA5D034,
-				0D7793336967BAC68EF84AA3,
 				142642DDC483CA865905799C,
 				88FD0C0038F36D6C93A24DF2,
 				03223D703FED7749D0182600,
@@ -1282,7 +1004,6 @@
 				BCDB149703DDF289FBA19140,
 				3228CD82BBADE4C6F497128C,
 				294558996050B2FE227179BC,
-				641EDCA6269EC023680B951F,
 				43307BBF4EB32558D5FCFF38,
 				BF089C0042E2220446CA2CF8,
 				CBFA0D7D5F1BFB873CBCDA92,
@@ -1290,7 +1011,6 @@
 				5B91EEA0EE37ED3FB808AFEF,
 				2B3184F85E6B0547A9BD3729,
 				2967D942AFBD968AD100DC1E,
-				14D835E667B0399405137B53,
 				8EF4977EC0C2C9F1B0803640,
 				6FD3FF480779FC13F78B2062,
 				3883336C6654D547EEC00DB6,
@@ -1341,14 +1061,6 @@
 				0DCDD6B6150838BA6D7A2C9C,
 				B48068D2D8523DD400DE9F9C,
 				393950C9B69B23E630913278,
-				B1E20DC347439AF2CCE8DC53,
-				08AAF37A844A16A250497AF6,
-				4BB7DF0D7799199BCC36286A,
-				B61C5A8A1873982464C898AF,
-				EF0257403808219BA1E09ACB,
-				F32DB995308CB01F625CF433,
-				123CB017A7B5873D61497751,
-				4887376D01512C51B383F8C1,
 				C1E36C75A6B6E7BC0D47881C,
 			);
 			path = iPadn;
@@ -1364,34 +1076,10 @@
 			path = FairPlayCore;
 			sourceTree = "<group>";
 		};
-		3A1926085471FC5F24CD7859 = {
-			isa = PBXGroup;
-			children = (
-				3E67DF7B4D1CCCEB8A15489A,
-				265919398CD78910A79343EB,
-				DF17B7F31CB119020ABB3383,
-				FE8B3E8758EB5D71A776EF48,
-				D61FDC87C6AEED68C75D19DB,
-				69C52787104B1BC61CE57363,
-				C893DFB88667291E462080FF,
-				0839A19DD44ED152FEDC3CB6,
-				29BAAF86330B38648CF0CC40,
-				1BC8496CF9A7B5FAA0C3DDD1,
-				94420EBB8D5817F4BAE9011D,
-				5A16626D8F838F65AD30E1C1,
-				31FC0197097DEB265624F791,
-				43B20E5B39E4494D4F6661D0,
-				B0563010449BDC3A2DFEF8A0,
-			);
-			path = iPadnTests;
-			sourceTree = "<group>";
-		};
 		4EDC8BFAFC6BD936B849F38C = {
 			isa = PBXGroup;
 			children = (
 				DEF93E8F8AC229A0D98BBEFA,
-				970FB190220EDCE2E3BBCD1A,
-				4ED35644D2543696A1034554,
 				87F88906E1FE65AD72091384,
 				82BA069C66798A19A9B5B449,
 			);
@@ -1403,9 +1091,7 @@
 			children = (
 				A5660BF89DD2D657048780AB,
 				F2EB1709906F40C6F3CBB998,
-				3A1926085471FC5F24CD7859,
 				4EDC8BFAFC6BD936B849F38C,
-				E6EFEE88595978CBA23F4B6F,
 				39E53A5B4D47BF25EC27D946,
 				44F582497743219F107E1229,
 			);
@@ -1425,11 +1111,9 @@
 				43E25ABCD2BA73E3BFD8EDE0,
 				1C018FC21201DC15AA0DD851,
 				6B67E3E3DF658A73D9917D23,
-				FEB0446825228C21245EA3F7,
 				C65BFB920B096427B3107DAB,
 				149794F5729071AD82D12787,
 				E0631520F368539F2C0854C8,
-				D8129C13FC18530BE758CA16,
 				3A4495F960A9883B3206BB45,
 				36F3F0285F00499BB5753DC1,
 				D9FE40E25730AE6E6B295708,
@@ -1450,7 +1134,6 @@
 				BF33CC061A259701E2392CC4,
 				BA280790D649F882F8B296E5,
 				C0E20030ACC5F23732E47CAE,
-				ADC17C7A602FB18C9799B6A1,
 				4F5447AC56A605806430F5AF,
 				9A7AD2AA157DAB0A6B64CB89,
 				2C7449DA5EF8F6D67C792A4E,
@@ -1458,7 +1141,6 @@
 				E3EC285CE756D3DAC630593D,
 				6C76F185666D0A3F556D344F,
 				14C1042C6829DC36888C3E28,
-				5A7675955159464481AA7D98,
 				4D79E74E9CA15CF0827993E9,
 				5FDDCE29B86AB47F87041EDD,
 				9C7165EF870A84BE8C05FD9F,
@@ -1517,14 +1199,6 @@
 				205361543E379B7DFD2D6733,
 				4850C12D6B2731E5117A603F,
 				85310CBF180B460ABE6CA437,
-				E7F3703136205FD16FC1CCCF,
-				CF6959F587DF978F9357F85F,
-				E53F7EC5A67DC13AEA4FE99A,
-				7D3E618526418216547A634D,
-				6DF302EDEE4F72787921576D,
-				B158637B29C311A0175E1715,
-				33C760F83BF421BDDF4BF208,
-				46355C88DA743D4AFADFD637,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1561,53 +1235,6 @@
 			shellPath = "/bin/bash";
 			shellScript = "set -euo pipefail\npython3 \"$SRCROOT/scripts/assemble_runtime.py\"\n";
 			alwaysOutOfDate = 1;
-		};
-		F4E9F38E16B01050A03B8113 = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				BF9D6D0D18A435A35E427414,
-				96345D4CE313B1979D8456ED,
-				9CD55C88894B030A66E10BFC,
-				350D3A300250E672882AB320,
-				C3CBC32770C9C84E34C8E263,
-				A2D62CB15B08CD65230AAB7D,
-				F7855E1B1CA17D39AF64B21B,
-				8CC8D5809371F6681292BD8F,
-				9E6BEA258BA752EF52BBAC1D,
-				8D817E3F2E82CE5A60145A15,
-				87ACBECE32FC2ECA6FF9CA60,
-				9EF5340217398D630611606B,
-				94D74D268EED7E604E63E8E4,
-				6474B699E7D3303EDAF747F3,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		376CB33734054840C2006334 = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				0359D093502DDF5CA655C10F,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B0563010449BDC3A2DFEF8A0 = {
-			isa = PBXFileReference;
-			lastKnownFileType = file;
-			path = "Fixtures/localhost-test-only.p12";
-			sourceTree = "<group>";
-		};
-		FF10D9D830157358AAD43161 = {
-			isa = PBXBuildFile;
-			fileRef = B0563010449BDC3A2DFEF8A0;
-		};
-		F3450B63233CC3F0A1670847 = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				FF10D9D830157358AAD43161,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 		653F00C218B171A375DB131B = {
 			isa = XCBuildConfiguration;
@@ -1757,85 +1384,12 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		FFCF2052198FB39C6972134D = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadnTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				GENERATE_INFOPLIST_FILE = YES;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iPadn.app/iPadn";
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				SWIFT_INCLUDE_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				HEADER_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				ONLY_ACTIVE_ARCH = YES;
-				ENABLE_TESTABILITY = YES;
-			};
-			name = Debug;
-		};
-		A38DFF1D652F9EDE21F290BB = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadnTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				GENERATE_INFOPLIST_FILE = YES;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iPadn.app/iPadn";
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				SWIFT_INCLUDE_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				HEADER_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-			};
-			name = Release;
-		};
-		7967B6803B2DE095ECFF5BBD = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				FFCF2052198FB39C6972134D,
-				A38DFF1D652F9EDE21F290BB,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		0EA9EA0A0633EB7A283CC58E = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 985959785319747668373CC6;
 			proxyType = 1;
 			remoteGlobalIDString = 28842F0FBEF7D211F304ACBC;
 			remoteInfo = iPadn;
-		};
-		19A7FBCA10A205FCAFD6F090 = {
-			isa = PBXTargetDependency;
-			target = 28842F0FBEF7D211F304ACBC;
-			targetProxy = 0EA9EA0A0633EB7A283CC58E;
 		};
 		28842F0FBEF7D211F304ACBC = {
 			isa = PBXNativeTarget;
@@ -1860,142 +1414,6 @@
 			productName = iPadn;
 			productReference = DEF93E8F8AC229A0D98BBEFA;
 			productType = "com.apple.product-type.application";
-		};
-		BD64E34F3B89E990E8D455E3 = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 7967B6803B2DE095ECFF5BBD;
-			buildPhases = (
-				F4E9F38E16B01050A03B8113,
-				376CB33734054840C2006334,
-				F3450B63233CC3F0A1670847,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				19A7FBCA10A205FCAFD6F090,
-			);
-			name = iPadnTests;
-			packageProductDependencies = (
-				F7DFB174695B0A1A0FA95C8C,
-			);
-			productName = iPadnTests;
-			productReference = 970FB190220EDCE2E3BBCD1A;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		4ED35644D2543696A1034554 = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.cfbundle;
-			includeInIndex = 0;
-			path = iPadnUITests.xctest;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		EBF3B4F3DEA8DDAB2177C0AC = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = InteractionTests.swift;
-			sourceTree = "<group>";
-		};
-		E6EFEE88595978CBA23F4B6F = {
-			isa = PBXGroup;
-			children = (
-				EBF3B4F3DEA8DDAB2177C0AC,
-			);
-			path = iPadnUITests;
-			sourceTree = "<group>";
-		};
-		E9356E900EF90F1AB17B213D = {
-			isa = PBXBuildFile;
-			fileRef = EBF3B4F3DEA8DDAB2177C0AC;
-		};
-		ED158573A061B231C0A453CC = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				E9356E900EF90F1AB17B213D,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		985F8090218516D8753FD452 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadnUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				GENERATE_INFOPLIST_FILE = YES;
-				SWIFT_INCLUDE_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				HEADER_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				TEST_TARGET_NAME = iPadn;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				ONLY_ACTIVE_ARCH = YES;
-				ENABLE_TESTABILITY = YES;
-			};
-			name = Debug;
-		};
-		A886F3335DEEAEE77A300CC2 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadnUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				GENERATE_INFOPLIST_FILE = YES;
-				SWIFT_INCLUDE_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				HEADER_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/FairPlayCore/include",
-				);
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				TEST_TARGET_NAME = iPadn;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-			};
-			name = Release;
-		};
-		75C638FCA6AA00F3FCEE4B52 = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				985F8090218516D8753FD452,
-				A886F3335DEEAEE77A300CC2,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		52A966A000CFCE4A907042FB = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 75C638FCA6AA00F3FCEE4B52;
-			buildPhases = (
-				ED158573A061B231C0A453CC,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				19A7FBCA10A205FCAFD6F090,
-			);
-			name = iPadnUITests;
-			productName = iPadnUITests;
-			productReference = 4ED35644D2543696A1034554;
-			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		87F88906E1FE65AD72091384 = {
 			isa = PBXFileReference;
@@ -2370,10 +1788,6 @@
 					28842F0FBEF7D211F304ACBC = {
 						CreatedOnToolsVersion = 16.0;
 					};
-					BD64E34F3B89E990E8D455E3 = {
-						CreatedOnToolsVersion = 16.0;
-						TestTargetID = 28842F0FBEF7D211F304ACBC;
-					};
 				};
 			};
 			buildConfigurationList = 49B2A46CE88C43D97CE97256;
@@ -2390,8 +1804,6 @@
 			projectRoot = "";
 			targets = (
 				28842F0FBEF7D211F304ACBC,
-				BD64E34F3B89E990E8D455E3,
-				52A966A000CFCE4A907042FB,
 				E56D0D10E7FBD5A0251B398D,
 				E733ED0A4A3658B4B43805FC,
 			);

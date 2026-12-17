@@ -1151,16 +1151,6 @@
         }
       }
     },
-    "TestFlight": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TestFlight"
-          }
-        }
-      }
-    },
     "URL Scheme": {
       "localizations": {
         "zh-Hans": {
@@ -1247,17 +1237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iMessage 信息"
-          }
-        }
-      }
-    },
-    "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 仅允许系统官方「TestFlight」写入 30 天测试描述文件（第三方安装通道会遇到系统权限限制）。"
           }
         }
       }
@@ -1368,17 +1347,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "•"
-          }
-        }
-      }
-    },
-    "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 原生直装 / 降级历史版本：请先用官方「TestFlight」App 安装过一次该应用，待本机保有 30 天测试描述文件后，即可在 iPadn 直接原生安装或切换历史版本；"
           }
         }
       }
@@ -3067,17 +3035,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除"
-          }
-        }
-      }
-    },
-    "删除 TestFlight 安装包？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除 TestFlight 安装包？"
           }
         }
       }
@@ -5624,17 +5581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已下载应用新版本提醒"
-          }
-        }
-      }
-    },
-    "已下载的 TestFlight 安装包会被删除，TestFlight 页对应应用将同步恢复为「获取」。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载的 TestFlight 安装包会被删除，TestFlight 页对应应用将同步恢复为「获取」。"
           }
         }
       }
@@ -15171,7 +15117,6 @@
         }
       }
     }
-
   },
   "version": "1.0"
 }

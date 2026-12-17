@@ -103,20 +103,9 @@ final class FairPlayService: ObservableObject {
     /// immediately even before the first progress callback arrives.
     @Published private(set) var activeRecordID: UUID?
 
-    /// Strip `META-INF`, `iTunesMetadata.plist` (which carries the buyer's Apple ID),
-    /// `_MASReceipt`, and (on clean decrypts) `SC_Info` when repacking decrypted IPAs.
-    @Published var stripStoreMetadata: Bool {
-        didSet { UserDefaults.standard.set(stripStoreMetadata, forKey: Self.stripMetadataKey) }
-    }
-
-    private static let stripMetadataKey = "fairplay.stripStoreMetadata"
     private var cancelFlag = CancelFlag()
     private var runID = UUID()
     private var task: Task<Void, Never>?
-    init() {
-        // 34(3): always strip store/account metadata after decrypt; no toggle.
-        stripStoreMetadata = true
-    }
 
     var isRunning: Bool { phase == .running }
 
@@ -134,7 +123,7 @@ final class FairPlayService: ObservableObject {
         // Record first: the workbench reads records, so it must exist before the
         // first progress tick, not after the run finishes.
         let bytes = (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? NSNumber)?.intValue ?? 0
-        let shouldStripStoreMetadata = stripStoreMetadata
+        let shouldStripStoreMetadata = true
         let record = DecryptRecord(sourceJobID: jobID,
                                    sourceName: source.lastPathComponent,
                                    sourceBytes: bytes,

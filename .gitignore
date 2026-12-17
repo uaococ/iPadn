@@ -17,7 +17,6 @@
 /artifacts/
 /Documents/
 *.p12
-!/iPadn-iOS/iPadnTests/Fixtures/localhost-test-only.p12
 *.mobileprovision
 signing.json
 *.log

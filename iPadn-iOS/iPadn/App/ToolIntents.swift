@@ -125,9 +125,9 @@ struct DownloadStatusIntent: AppIntent {
             let written = state?.written ?? job.downloaded, expected = max(state?.expected ?? 0, job.expected)
             let percent = (expected > 0 ? Double(written) / Double(expected) : 0).formatted(.percent.precision(.fractionLength(0)))
             switch job.status {
-            case .running, .pausing: return AppText.text("\(job.app.name)：正在下载 \(percent)%")
+            case .running, .pausing: return AppText.text("\(job.app.name)：正在下载 \(percent)")
             case .queued: return AppText.text("\(job.app.name)：等待中")
-            case .paused: return AppText.text("\(job.app.name)：已暂停 \(percent)%")
+            case .paused: return AppText.text("\(job.app.name)：已暂停 \(percent)")
             case .processing: return AppText.text("\(job.app.name)：正在处理")
             default: return nil
             }

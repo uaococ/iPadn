@@ -9,7 +9,6 @@ import struct
 import zipfile
 from pathlib import Path
 
-ALTERNATE_ICONS = ['AppIconFlatLight', 'AppIconFlatDark']
 DEFAULT_ALLOWED_BUNDLE_IDS = ('app.local.iPadn', 'app.local.iPadn.fp')
 PROHIBITED_SECRET_EXTENSIONS = ('.p12', '.mobileprovision', '.key', '.pem', '.profraw', '.dll', '.exe', '.dylib', '.a')
 PROHIBITED_SECRET_BASENAMES = {'signing.json'}
@@ -106,12 +105,7 @@ with zipfile.ZipFile(ipa) as archive:
     for key in ['CFBundleIcons', 'CFBundleIcons~ipad']:
         icons = info[key]
         assert icons['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppIcon', key
-        for name in ALTERNATE_ICONS:
-            alternate = icons['CFBundleAlternateIcons'][name]
-            assert alternate['CFBundleIconFiles'], 'Missing standalone alternate icon declaration: ' + key + ' ' + name
-    for name in ALTERNATE_ICONS:
-        for suffix in ['60x60@2x.png', '60x60@3x.png', '76x76@2x~ipad.png', '83x83@2x~ipad.png']:
-            assert prefix + name + suffix in namelist, 'Missing alternate icon PNG: ' + name + suffix
+        assert 'CFBundleAlternateIcons' not in icons, key
     manifest = json.loads((ROOT / 'vendor/SAPRuntime/manifest.json').read_text(encoding='utf-8'))['files']
     runtime_prefix = prefix + 'SAPRuntime/'
     runtime_entries = {

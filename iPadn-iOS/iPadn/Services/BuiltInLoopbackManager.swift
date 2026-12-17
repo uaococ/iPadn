@@ -1,9 +1,6 @@
 import Foundation
 import Network
 import NetworkExtension
-#if canImport(TestFlightKit)
-import TestFlightKit
-#endif
 
 /// Controls iPadn's optional built-in `10.7.0.1` loopback Packet Tunnel (`iPadnLoopback.appex`).
 ///

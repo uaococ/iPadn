@@ -425,7 +425,7 @@ struct AppDetailView: View {
         .onDisappear { dateQuery.cancel() }
         .task {
             // Getting the app needs the signing runtime; load it while the page is read.
-            if apple.active != nil, store.settings.useSignerCache { store.signer.prewarm() }
+            if apple.active != nil { store.signer.prewarm() }
             guard autoStart, !autoStarted else { return }
             autoStarted = true
             if apple.active == nil { showLogin = true }
@@ -828,7 +828,6 @@ struct AppDetailView: View {
         let platform = store.settings.store.platform
         let isVisualPreview = store.isVisualPreview
         let appID = app.id
-        let showIcons = false
         let allowMetadata = readsMetadata
 
         HStack(alignment: .firstTextBaseline) {
@@ -883,7 +882,6 @@ struct AppDetailView: View {
                     cacheKey: VersionMetadataStore.key(platform: platform, appID: appID, versionID: version.id),
                     isVisualPreview: isVisualPreview,
                     translatedNote: translatedNotes[version.id],
-                    showHistoryIcons: showIcons,
                     readsMetadata: allowMetadata,
                     versionsKey: versionsKey,
                     versionsStale: versionsStale,
@@ -1498,7 +1496,6 @@ private struct VersionRowView: View {
     let cacheKey: String
     let isVisualPreview: Bool
     let translatedNote: String?
-    let showHistoryIcons: Bool
     let readsMetadata: Bool
     let versionsKey: String
     let versionsStale: Bool
@@ -1527,17 +1524,6 @@ private struct VersionRowView: View {
         let readingSize = size == nil && isLoading
 
         HStack(alignment: .top, spacing: 12) {
-            if showHistoryIcons {
-                VersionHistoryIcon(
-                    versionID: version.id,
-                    cacheKey: cacheKey,
-                    isVisualPreview: isVisualPreview,
-                    available: info?.hasUnverifiedMissingIcon == true ? nil : info?.iconAvailable,
-                    loading: isLoading,
-                    context: versionsKey,
-                    loadImage: { await store.cachedVersionImage(app: app, versionID: version.id) }
-                )
-            }
             VStack(alignment: .leading, spacing: 6) {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 8) { headerContent(name: name, known: known, reading: reading) }
@@ -1580,7 +1566,7 @@ private struct VersionRowView: View {
             Button("复制版本 ID", systemImage: "doc.on.doc") { onCopy(version.id) }
                 .accessibilityIdentifier("detail.version.copy-id." + version.id)
         }
-        .task(id: "\(version.id)-\(versionsKey)-\(readsMetadata)-\(versionsStale)-\(showHistoryIcons)") {
+        .task(id: "\(version.id)-\(versionsKey)-\(readsMetadata)-\(versionsStale)") {
             await loadMetadataIfNeeded()
         }
     }
@@ -1643,19 +1629,10 @@ private struct VersionRowView: View {
 
     private static func needsMetadataLoad(
         version: AppVersion,
-        info: VersionMetadata?,
-        showIcons: Bool,
-        cacheKey: String,
-        isVisualPreview: Bool
+        info: VersionMetadata?
     ) -> Bool {
         guard let info else { return true }
         if info.packageSize == nil { return true }
-        if showIcons {
-            if info.iconAvailable == nil || info.hasUnverifiedMissingIcon { return true }
-            if info.iconAvailable == true, !isVisualPreview, VersionIconCache.cached(cacheKey) == nil {
-                return true
-            }
-        }
         let pref = VersionService.versionPreference(info.version, rejectingID: version.id)
         return pref < 2 && info.ticketChecked != true
     }
@@ -1698,8 +1675,7 @@ private struct VersionRowView: View {
         guard readsMetadata, !versionsStale else { return }
         let currentInfo = liveMetadata ?? metadataBox.metadata[version.id] ?? initialMetadata
         guard Self.needsMetadataLoad(
-            version: version, info: currentInfo,
-            showIcons: showHistoryIcons, cacheKey: cacheKey, isVisualPreview: isVisualPreview
+            version: version, info: currentInfo
         ) else {
             if liveMetadata == nil, let currentInfo { liveMetadata = currentInfo }
             return
@@ -1713,7 +1689,7 @@ private struct VersionRowView: View {
         }
         guard !Task.isCancelled, !versionsStale else { return }
         if let satisfied = await store.cachedSatisfiedVersionMetadata(
-            app: app, versionID: version.id, requiringIcon: showHistoryIcons
+            app: app, versionID: version.id, requiringIcon: false
         ) {
             guard !Task.isCancelled else { return }
             applyResolved(satisfied, notifySearch: false)
@@ -1722,8 +1698,7 @@ private struct VersionRowView: View {
         let latestInfo = liveMetadata ?? metadataBox.metadata[version.id] ?? initialMetadata
         guard !Task.isCancelled,
               Self.needsMetadataLoad(
-                  version: version, info: latestInfo,
-                  showIcons: showHistoryIcons, cacheKey: cacheKey, isVisualPreview: isVisualPreview
+                  version: version, info: latestInfo
               ) else { return }
         isLoading = true
         defer { isLoading = false }
@@ -1731,7 +1706,7 @@ private struct VersionRowView: View {
             let value = try await store.versionMetadata(
                 app: app,
                 versionID: version.id,
-                includingIcon: showHistoryIcons,
+                includingIcon: false,
                 knownVersion: version.version,
                 knownVersions: metadataBox.versionsSnapshot
             ) { partial in
@@ -1748,66 +1723,6 @@ private struct VersionRowView: View {
                 return
             }
             onFailure()
-        }
-    }
-}
-
-/// Renders cached thumbnails synchronously from `VersionIconCache` on frame 0 and debounces
-/// disk reads/decodes so high-speed scrolling never drops frames.
-private struct VersionHistoryIcon: View {
-    let versionID: String
-    let cacheKey: String
-    let isVisualPreview: Bool
-    let available: Bool?
-    let loading: Bool
-    let context: String
-    let loadImage: @Sendable () async -> UIImage?
-    @State private var image: UIImage?
-    @State private var loadedImageKey: String?
-
-    var body: some View {
-        let memoryImage = isVisualPreview ? nil : VersionIconCache.cached(cacheKey)
-        let displayedImage = memoryImage ?? (loadedImageKey == cacheKey ? image : nil)
-
-        ZStack {
-            if let displayedImage {
-                Image(uiImage: displayedImage).resizable().scaledToFit()
-            } else {
-                RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.secondary.opacity(0.10))
-                if loading { ProgressView().controlSize(.small) }
-                else { Image(systemName: "app.dashed").font(.title2).foregroundStyle(.secondary) }
-            }
-        }
-        .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(displayedImage == nil ? Text("未获取该版本图标") : Text("该版本应用图标"))
-        .accessibilityIdentifier((displayedImage == nil ? "detail.version.icon-missing." : "detail.version.icon.") + versionID)
-        .task(id: "\(context)-\(versionID)-\(available == true)") {
-            if memoryImage != nil {
-                if image != nil { image = nil }
-                if loadedImageKey != nil { loadedImageKey = nil }
-                return
-            }
-            if loadedImageKey != cacheKey, image != nil { image = nil }
-            guard available == true else {
-                if image != nil { image = nil }
-                loadedImageKey = nil
-                return
-            }
-            if !isVisualPreview {
-                // Skip disk reads and PNG decoding while rows fly past during fast scroll.
-                do { try await Task.sleep(nanoseconds: 75_000_000) } catch { return }
-                guard !Task.isCancelled else { return }
-            }
-            let decoded = await loadImage()
-            guard !Task.isCancelled else { return }
-            image = decoded
-            loadedImageKey = cacheKey
-        }
-        .onDisappear {
-            if image != nil { image = nil }
-            loadedImageKey = nil
         }
     }
 }

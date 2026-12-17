@@ -312,7 +312,7 @@ struct DownloadsView: View {
                                     // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
                                     .revealActions(id: "download." + job.id.uuidString,
                                                    enabled: !actionBusy && job.status != .processing && job.status != .pausing,
-                                                   restored: manager.recentlyRestoredIDs.contains(job.id),
+                                                   restored: false,
                                                    contentVerticalPadding: 6,
                                                    [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
                                     .contextMenu {

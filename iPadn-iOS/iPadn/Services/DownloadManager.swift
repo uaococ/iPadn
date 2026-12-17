@@ -1060,201 +1060,10 @@ final class DownloadManager: NSObject, ObservableObject {
         schedule()
     }
 
-    /// A swipe removes the durable task immediately but retains its files in
-    /// the existing crash-recoverable quarantine until Undo expires.
-    private struct UndoRemoval {
-        let created: Date
-        var expires: Date
-        let jobs: [(index: Int, job: DownloadJob)]
-        let resume: Set<UUID>
-        let files: [(id: UUID, aside: URL, original: URL)]
-    }
-    private var undoRemovals: [UUID: UndoRemoval] = [:]
-    private var undoRemovalTimers: [UUID: Task<Void, Never>] = [:]
-    @Published private(set) var recentlyRestoredIDs: Set<UUID> = []
-    private var restoredClearTask: Task<Void, Never>?
-
-    private func markRecentlyRestored(_ ids: Set<UUID>) {
-        guard !ids.isEmpty else { return }
-        recentlyRestoredIDs.formUnion(ids)
-        restoredClearTask?.cancel()
-        restoredClearTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .milliseconds(900)) } catch { return }
-            self?.recentlyRestoredIDs.removeAll()
-        }
-    }
-
-    func removeReversibly(_ id: UUID) async throws -> (token: UUID, created: Date)? {
-        let token = UUID()
-        guard try await removeBatch([id], undoToken: token) > 0,
-              let receipt = undoRemovals[token] else { return nil }
-        return (token, receipt.created)
-    }
-
-    func removeBatchReversibly(_ ids: Set<UUID>) async throws -> (token: UUID, count: Int, created: Date)? {
-        guard !ids.isEmpty else { return nil }
-        let token = UUID()
-        let count = try await removeBatch(ids, undoToken: token)
-        guard count > 0, let receipt = undoRemovals[token] else { return nil }
-        return (token, count, receipt.created)
-    }
-
-    /// Consecutive swipes share the latest notice and five-second window.
-    func extendRemovalUndo(_ tokens: [UUID], until deadline: Date) {
-        for token in tokens where undoRemovals[token] != nil {
-            undoRemovals[token]?.expires = deadline
-            armRemovalUndo(token)
-        }
-    }
-
-    private func armRemovalUndo(_ token: UUID) {
-        undoRemovalTimers.removeValue(forKey: token)?.cancel()
-        guard let receipt = undoRemovals[token] else { return }
-        let delay = max(0, receipt.expires.timeIntervalSinceNow)
-        undoRemovalTimers[token] = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            self?.finishRemovalUndo(token)
-        }
-    }
-
-    private func finishRemovalUndo(_ token: UUID) {
-        guard let receipt = undoRemovals.removeValue(forKey: token) else { return }
-        undoRemovalTimers.removeValue(forKey: token)?.cancel()
-        for item in receipt.jobs { packageIconCache.removeValue(forKey: item.job.id) }
-        persistQueue.async {
-            for file in receipt.files { try? FileManager.default.removeItem(at: file.aside) }
-            for item in receipt.jobs {
-                let id = item.job.id
-                for url in [LocalResources.resumeURL(id), LocalResources.stagingURL(id), PackageIconService.cacheURL(id), Self.decryptedURL(id)] {
-                    try? FileManager.default.removeItem(at: url)
-                }
-                TemporaryExportSweeper.removeShareHardLink(for: id)
-                LocalResources.defaults.removeObject(forKey: Self.pendingFilenameKey(id))
-            }
-        }
-    }
-
-    func undoRemoval(_ token: UUID) async throws {
-        try await undoRemovalGroup([token])
-    }
-
-    /// Claim the whole group before the first disk await. Otherwise the expiry
-    /// timer for a later receipt can delete its files while an earlier save runs.
-    func undoRemovalGroup(_ tokens: [UUID]) async throws {
-        guard removingIDs.isEmpty, !loadingJobs else { throw ToolError.message(AppText.text("正在保存任务，请稍后重试")) }
-        guard storageError == nil else { throw ToolError.message(storageError!) }
-        let now = Date()
-        var claimed: [(token: UUID, receipt: UndoRemoval)] = []
-        var seen = Set<UUID>()
-        let unique = tokens.filter { seen.insert($0).inserted }
-        for token in unique.reversed() {
-            guard let receipt = undoRemovals[token] else { continue }
-            guard now < receipt.expires else { finishRemovalUndo(token); continue }
-            guard !receipt.jobs.contains(where: { item in jobs.contains { $0.id == item.job.id } }) else { continue }
-            claimed.append((token, receipt))
-        }
-        guard !claimed.isEmpty else { return }
-        for item in claimed {
-            undoRemovals.removeValue(forKey: item.token)
-            undoRemovalTimers.removeValue(forKey: item.token)?.cancel()
-        }
-        let entries = claimed.flatMap { $0.receipt.jobs }
-        removingIDs = Set(entries.map { $0.job.id })
-        defer { removingIDs.removeAll(); persist(); schedule(); finishBackgroundIfReady() }
-        let insert: ([DownloadJob]) -> [DownloadJob] = { current in
-            var result = current
-            // Each receipt's indices describe the list at that deletion; undo
-            // deletions in reverse order rather than sorting across receipts.
-            for item in claimed {
-                for entry in item.receipt.jobs.sorted(by: { $0.index < $1.index }) {
-                    result.insert(entry.job, at: min(entry.index, result.count))
-                }
-            }
-            return result
-        }
-        let restored = insert(currentJobs), save = saveJobs
-        let fileEntries = claimed.flatMap { $0.receipt.files }
-        do {
-            let renamedFilenames: [UUID: String] = try await withCheckedThrowingContinuation { continuation in
-                persistQueue.async {
-                    do {
-                        let fm = FileManager.default
-                        var resolvedMoves: [(from: URL, to: URL)] = []
-                        var reservedPaths = Set<String>()
-                        var renamed: [UUID: String] = [:]
-                        for entry in fileEntries {
-                            var target = entry.original
-                            let dir = entry.original.deletingLastPathComponent()
-                            let ext = entry.original.pathExtension
-                            let stem = entry.original.deletingPathExtension().lastPathComponent
-                            if fm.fileExists(atPath: target.path) || reservedPaths.contains(target.path) {
-                                var picked: URL?
-                                for suffix in 2...999 {
-                                    let candidateName = ext.isEmpty ? "\(stem) (\(suffix))" : "\(stem) (\(suffix)).\(ext)"
-                                    let candidate = dir.appendingPathComponent(candidateName)
-                                    if !fm.fileExists(atPath: candidate.path) && !reservedPaths.contains(candidate.path) {
-                                        picked = candidate
-                                        break
-                                    }
-                                }
-                                if picked == nil {
-                                    let fallbackName = ext.isEmpty
-                                        ? "\(stem)-\(UUID().uuidString.prefix(8))"
-                                        : "\(stem)-\(UUID().uuidString.prefix(8)).\(ext)"
-                                    picked = dir.appendingPathComponent(fallbackName)
-                                }
-                                if let picked {
-                                    target = picked
-                                    renamed[entry.id] = picked.lastPathComponent
-                                }
-                            }
-                            reservedPaths.insert(target.path)
-                            resolvedMoves.append((from: entry.aside, to: target))
-                        }
-                        var jobsToSave = restored
-                        if !renamed.isEmpty {
-                            for idx in jobsToSave.indices {
-                                if let newName = renamed[jobsToSave[idx].id] {
-                                    jobsToSave[idx].localFilename = newName
-                                }
-                            }
-                        }
-                        try DownloadRemovalTransaction.perform(resolvedMoves) { try save(jobsToSave) }
-                        continuation.resume(returning: renamed)
-                    } catch { continuation.resume(throwing: error) }
-                }
-            }
-            // Publish once, preserving unrelated updates delivered during I/O.
-            for entry in entries { packageIconCache.removeValue(forKey: entry.job.id) }
-            let restoredIDs = Set(entries.map(\.job.id))
-            var published = insert(currentJobs)
-            if !renamedFilenames.isEmpty {
-                for idx in published.indices {
-                    if let newName = renamedFilenames[published[idx].id] {
-                        published[idx].localFilename = newName
-                    }
-                }
-            }
-            jobs = published
-            markRecentlyRestored(restoredIDs)
-            for id in claimed.reduce(into: Set<UUID>(), { $0.formUnion($1.receipt.resume) }) { resume(id) }
-        } catch {
-            for item in claimed {
-                undoRemovals[item.token] = item.receipt
-                armRemovalUndo(item.token)
-            }
-            throw error
-        }
-    }
-
     /// One durable commit for a batch. Pause live transfers first; move packages
     /// aside and roll them back if the task-list write fails. Disk work is serial
     /// with earlier progress saves, and never runs on the main actor.
     func removeBatch(_ ids: Set<UUID>) async throws -> Int {
-        try await removeBatch(ids, undoToken: nil)
-    }
-
-    private func removeBatch(_ ids: Set<UUID>, undoToken: UUID?) async throws -> Int {
         if !removingIDs.isEmpty || loadingJobs {
             let queueDeadline = Date().addingTimeInterval(5)
             while (!removingIDs.isEmpty || loadingJobs) && Date() < queueDeadline {
@@ -1316,33 +1125,17 @@ final class DownloadManager: NSObject, ObservableObject {
                 do {
                     try DownloadRemovalTransaction.perform(moves) { try save(next) }
                 } catch { continuation.resume(throwing: error); return }
-                if undoToken == nil {
-                    for move in moves { try? FileManager.default.removeItem(at: move.to) }
-                    for id in removed {
-                        for url in [LocalResources.resumeURL(id), LocalResources.stagingURL(id), PackageIconService.cacheURL(id), Self.decryptedURL(id)] {
-                            try? FileManager.default.removeItem(at: url)
-                        }
-                        TemporaryExportSweeper.removeShareHardLink(for: id)
-                        LocalResources.defaults.removeObject(forKey: Self.pendingFilenameKey(id))
+                for move in moves { try? FileManager.default.removeItem(at: move.to) }
+                for id in removed {
+                    for url in [LocalResources.resumeURL(id), LocalResources.stagingURL(id), PackageIconService.cacheURL(id), Self.decryptedURL(id)] {
+                        try? FileManager.default.removeItem(at: url)
                     }
+                    TemporaryExportSweeper.removeShareHardLink(for: id)
+                    LocalResources.defaults.removeObject(forKey: Self.pendingFilenameKey(id))
                 }
                 continuation.resume()
             }
         }
-        if let undoToken {
-            let created = Date()
-            undoRemovals[undoToken] = UndoRemoval(created: created,
-                expires: created.addingTimeInterval(UndoNotice.duration),
-                jobs: currentJobs.enumerated().compactMap { index, job in
-                    removed.contains(job.id) ? (index, job) : nil
-                },
-                resume: Set(selected.filter { $0.status == .running }.map(\.id)),
-                files: files.map { id, original in
-                    (id: id, aside: LocalResources.support.appendingPathComponent("\(id.uuidString).removing.ipa"), original: original)
-                })
-            armRemovalUndo(undoToken)
-        }
-        recentlyRestoredIDs.subtract(removed)
         jobs.removeAll { removed.contains($0.id) }
         for id in removed {
             tasks.removeValue(forKey: id)?.cancel()

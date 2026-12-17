@@ -707,7 +707,7 @@ final class ToolStore: ObservableObject {
         }
         let task = Task<Bool, Never> { @MainActor in
             do {
-                let needsCode = try await apple.requestVerificationCode(expectedID: id, useCache: settings.useSignerCache)
+                let needsCode = try await apple.requestVerificationCode(expectedID: id, useCache: true)
                 guard apple.activeID == id else { return false }
                 if needsCode {
                     // Apple already pushed a 6-digit code to trusted devices; open
@@ -2232,7 +2232,7 @@ final class ToolStore: ObservableObject {
         let newlyClaimed = try await apple.claimFreeLicense(
             appID: app.id,
             store: settings.store,
-            useCache: settings.useSignerCache
+            useCache: true
         )
         invalidateOfficialVersionCache(for: app.id)
         if let accountID = apple.activeID, !owned.contains(where: { $0.id == app.id }) {
@@ -2266,7 +2266,7 @@ final class ToolStore: ObservableObject {
     private func appleVersions(for app: StoreApp, context: StoreContext, force: Bool) async throws -> [AppVersion] {
         var seen = Set<String>()
         let asset = try await apple.asset(appID: app.id, versionID: nil, store: context,
-                                          useCache: settings.useSignerCache, allowLicenseAcquisition: false)
+                                          useCache: true, allowLicenseAcquisition: false)
         if let ticketIcon = asset.app.iconURL {
             backfillRemoteArtwork(ticketIcon, for: app.id)
         }
@@ -2397,7 +2397,7 @@ final class ToolStore: ObservableObject {
         }
         #endif
         let platform = settings.store.platform
-        let useCache = settings.useSignerCache
+        let useCache = true
         let metadataStore = self.metadataStore
         let key = VersionMetadataStore.key(platform: platform, appID: app.id, versionID: versionID)
         let effectiveVersions = knownVersions.isEmpty ? cachedOfficialVersions(platform: platform, appID: app.id) : knownVersions
@@ -2561,16 +2561,6 @@ final class ToolStore: ObservableObject {
             promoteCachedVersionIconIfNeeded(appID: app.id, platform: platform, versionIDs: [versionID])
         }
         return result
-    }
-
-    func cachedVersionImage(app: StoreApp, versionID: String) async -> UIImage? {
-        #if DEBUG
-        if visualPreview {
-            let data = await cachedVersionIcon(app: app, versionID: versionID)
-            return data.flatMap(UIImage.init(data:))
-        }
-        #endif
-        return await VersionIconCache.load(versionMetadataKey(app: app, versionID: versionID))
     }
 
     func cachedVersionIcon(app: StoreApp, versionID: String) async -> Data? {
@@ -2922,7 +2912,7 @@ final class ToolStore: ObservableObject {
     func startDownload(app: StoreApp, versionID: String?, marketingVersion: String? = nil, switchToDownloadsTab: Bool = false) async throws {
         let store = settings.store
         var asset = try await SAPSigner.$userInitiated.withValue(true) {
-            try await apple.asset(appID: app.id, versionID: versionID, store: store, useCache: settings.useSignerCache)
+            try await apple.asset(appID: app.id, versionID: versionID, store: store, useCache: true)
         }
         // Apple DownloadDispatch often omits artwork even when the store
         // listing showed it. Do not lose that listing before enqueuing.
@@ -3202,7 +3192,7 @@ final class ToolStore: ObservableObject {
         var app = latest
         if app.iconURL == nil { app.iconURL = job.app.iconURL }
         var asset = try await apple.asset(appID: job.app.id, versionID: nil,
-            store: StoreContext(country: settings.store.country, platform: platform), useCache: settings.useSignerCache)
+            store: StoreContext(country: settings.store.country, platform: platform), useCache: true)
         if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
         try downloads.enqueue(asset)
         invalidateOfficialVersionCache(for: app.id)
@@ -3221,7 +3211,7 @@ final class ToolStore: ObservableObject {
             if Task.isCancelled { break }
             do {
                 var asset = try await apple.asset(appID: app.id, versionID: nil, store: effectiveStore,
-                                                  useCache: settings.useSignerCache)
+                                                  useCache: true)
                 if asset.app.iconURL == nil { asset.app.iconURL = app.iconURL }
                 try downloads.enqueue(asset)
                 invalidateOfficialVersionCache(for: app.id)
@@ -3262,7 +3252,7 @@ final class ToolStore: ObservableObject {
         default: platform = .iOS
         }
         var asset = try await apple.asset(appID: job.app.id, versionID: job.asset?.app.externalVersionID ?? job.app.externalVersionID,
-            store: StoreContext(country: settings.store.country, platform: platform), useCache: settings.useSignerCache)
+            store: StoreContext(country: settings.store.country, platform: platform), useCache: true)
         if asset.app.storeMarketingVersion == nil {
             asset.app.storeMarketingVersion = job.resolvedMarketingVersion
         }
@@ -3322,7 +3312,7 @@ final class ToolStore: ObservableObject {
         }
 
         do {
-            dmapApps = try await apple.ownedApps(useCache: settings.useSignerCache)
+            dmapApps = try await apple.ownedApps(useCache: true)
             try Task.checkCancellation()
             guard ownedRefreshToken == token, apple.activeID == id, accountRemoving == nil,
                   apple.accounts.contains(where: { $0.id == id }) else { return }
@@ -3366,7 +3356,7 @@ final class ToolStore: ObservableObject {
             let commerceResult = try await apple.commercePurchaseHistory(
                 sinceYear: sinceYear,
                 throughYear: currentYear,
-                useCache: settings.useSignerCache,
+                useCache: true,
                 allowSessionRefresh: fullHistory
             )
             try Task.checkCancellation()
@@ -3546,7 +3536,7 @@ final class ToolStore: ObservableObject {
                 }
                 self.delistedArtworkAttempted.insert(ticketKey)
                 self.delistedArtworkBudgetUsed += 1
-                if let iconURL = await self.apple.ticketArtworkURL(appID: appID, useCache: self.settings.useSignerCache) {
+                if let iconURL = await self.apple.ticketArtworkURL(appID: appID, useCache: self.true) {
                     guard !Task.isCancelled, self.apple.activeID == accountID, self.ownedRevision == revision else { return }
                     consecutiveFailures = 0
                     self.backfillRemoteArtwork(iconURL, for: appID)

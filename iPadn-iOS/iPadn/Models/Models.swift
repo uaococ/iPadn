@@ -618,7 +618,6 @@ struct ToolSettings: Codable, Equatable {
     var accountAvatarStyle: AccountAvatarStyle = .initials
     /// Preferred navigation chrome on iPad regular-width layouts.
     var iPadNavigationStyle: IPadNavigationStyle = .topAndSidebar
-    var useSignerCache = true
     var plistServer = ""
     /// One-tap installation through the public loopback certificate (default).
     var automaticInstallation = true
@@ -635,7 +634,7 @@ struct ToolSettings: Codable, Equatable {
     init() { }
     private enum CodingKeys: String, CodingKey {
         case store, maxConcurrentDownloads, maxQueuedDownloads, notifications
-        case useSignerCache, plistServer, versionSources, localInstallation, localInstallHost
+        case plistServer, versionSources, localInstallation, localInstallHost
         case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
         case compatibleDownloadMode, nativeInstallation
         case wifiOnlyDownloads, autoInstall, deletePackageAfterInstall
@@ -682,7 +681,6 @@ struct ToolSettings: Codable, Equatable {
             baseCurrency = decodedCurrency
         }
         compatibleDownloadMode = try values.decodeIfPresent(Bool.self, forKey: .compatibleDownloadMode) ?? compatibleDownloadMode
-        useSignerCache = try values.decodeIfPresent(Bool.self, forKey: .useSignerCache) ?? useSignerCache
         plistServer = try values.decodeIfPresent(String.self, forKey: .plistServer) ?? plistServer
         localInstallation = try values.decodeIfPresent(Bool.self, forKey: .localInstallation) ?? plistServer.isEmpty
         localInstallHost = ManifestBuilder.migratedLocalHost(try values.decodeIfPresent(String.self, forKey: .localInstallHost) ?? localInstallHost)
