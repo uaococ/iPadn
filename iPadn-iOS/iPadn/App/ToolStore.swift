@@ -3536,7 +3536,7 @@ final class ToolStore: ObservableObject {
                 }
                 self.delistedArtworkAttempted.insert(ticketKey)
                 self.delistedArtworkBudgetUsed += 1
-                if let iconURL = await self.apple.ticketArtworkURL(appID: appID, useCache: self.true) {
+                if let iconURL = await self.apple.ticketArtworkURL(appID: appID, useCache: true) {
                     guard !Task.isCancelled, self.apple.activeID == accountID, self.ownedRevision == revision else { return }
                     consecutiveFailures = 0
                     self.backfillRemoteArtwork(iconURL, for: appID)
