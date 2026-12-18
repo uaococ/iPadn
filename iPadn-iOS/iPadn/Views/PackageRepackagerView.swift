@@ -1,0 +1,310 @@
+import SwiftUI
+
+/// Lightweight IPA trimming and Info.plist customization tool for unencrypted / decrypted packages.
+struct PackageRepackagerView: View {
+    let sourceURL: URL
+    var displayName: String
+    var iconURL: URL? = nil
+
+    @EnvironmentObject private var store: ToolStore
+    @EnvironmentObject private var manager: DownloadManager
+
+    @State private var summary: PackageRepackagerService.Summary?
+    @State private var loadError: String?
+    @State private var options = PackageRepackagerService.Options()
+    @State private var running = false
+    @State private var progressValue: Double = 0
+    @State private var progressText = ""
+    @State private var result: PackageRepackagerService.Result?
+    @State private var runError: String?
+    @State private var presentation: PackageFilePresentation?
+    @State private var importedToLibrary = false
+    @State private var workTask: Task<Void, Never>?
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    AppIcon(url: iconURL, size: 54)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: summary?.displayName ?? displayName)
+                            .font(.headline)
+                            .lineLimit(1)
+                        if let summary {
+                            let meta = [
+                                summary.version.isEmpty ? "" : "v\(summary.version)",
+                                summary.sourceBytes > 0 ? summary.sourceBytes.byteLabel : ""
+                            ].filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !meta.isEmpty {
+                                Text(verbatim: meta)
+                                    .font(.footnote.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !summary.bundleID.isEmpty {
+                                Text(verbatim: summary.bundleID)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            if let loadError {
+                Section { InlineIssue(message: loadError) }
+            } else if let summary {
+                Section {
+                    Toggle(isOn: $options.removeExtensions) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("移除应用扩展（PlugIns）")
+                            Text(summary.extensionCount > 0
+                                 ? AppText.text("共 \(summary.extensionCount) 个扩展（约 \(summary.extensionBytes.byteLabel)），可节省免费个人签名 App ID 配额")
+                                 : AppText.text("当前安装包不包含应用扩展"))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running || summary.extensionCount == 0)
+                    .accessibilityIdentifier("repack.remove-extensions")
+
+                    Toggle(isOn: $options.removeWatchOrClip) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("移除 Watch 与 App Clip")
+                            Text(summary.hasWatchOrClip
+                                 ? AppText.text("约 \(summary.watchOrClipBytes.byteLabel)，移除后可缩减包体积")
+                                 : AppText.text("当前安装包不包含 Watch 或 App Clip"))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running || !summary.hasWatchOrClip)
+                    .accessibilityIdentifier("repack.remove-watch")
+
+                    Toggle(isOn: $options.enableFileSharing) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("开启「文件」文档共享")
+                            Text(summary.fileSharingEnabled
+                                 ? AppText.text("此包已开启，勾选后将同时启用就地文档访问")
+                                 : AppText.text("写入 UIFileSharingEnabled，自签安装后可在系统「文件」中访问文稿目录"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running)
+                    .accessibilityIdentifier("repack.file-sharing")
+                } header: {
+                    Text("精简与增强")
+                }
+
+                Section {
+                    LabeledContent("显示名称") {
+                        TextField(summary.displayName, text: $options.customDisplayName)
+                            .multilineTextAlignment(.trailing)
+                            .disabled(running)
+                    }
+                    LabeledContent("Bundle ID") {
+                        TextField(summary.bundleID, text: $options.customBundleID)
+                            .font(.footnote.monospaced())
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(running)
+                    }
+                    LabeledContent("最低系统") {
+                        TextField(summary.minimumOS.isEmpty ? "16.0" : summary.minimumOS, text: $options.customMinimumOS)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.decimalPad)
+                            .disabled(running)
+                    }
+                } header: {
+                    Text("自定义信息（留空保持不变）")
+                } footer: {
+                    Text("修改后将生成全新的未签名 IPA 副本，原始安装包不会被修改。生成的副本需使用签名工具重签后方可安装。")
+                }
+
+                if let runError {
+                    Section { InlineIssue(message: runError) }
+                }
+
+                if running {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgressView(value: progressValue)
+                            HStack {
+                                Text(verbatim: progressText.isEmpty ? AppText.text("正在处理…") : progressText)
+                                    .font(.footnote.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("取消", role: .destructive) {
+                                    workTask?.cancel()
+                                }
+                                .font(.footnote)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } else {
+                    Section {
+                        HStack {
+                            Spacer(minLength: 0)
+                            Button {
+                                startRepackage()
+                            } label: {
+                                Text("生成定制 IPA")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .frame(maxWidth: 420)
+                            .disabled(!options.hasAnyModification)
+                            .accessibilityIdentifier("repack.run")
+                            Spacer(minLength: 0)
+                        }
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        .listRowBackground(Color.clear)
+                    }
+                }
+
+                if let result {
+                    Section {
+                        LabeledContent("新文件名") {
+                            Text(verbatim: result.outputFilename)
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        LabeledContent("体积变化") {
+                            let saved = result.sourceBytes - result.outputBytes
+                            let delta = saved > 0 ? " (-\(saved.byteLabel))" : ""
+                            Text(verbatim: "\(result.outputBytes.byteLabel)\(delta)")
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(saved > 0 ? UX.Semantic.positiveText : .secondary)
+                        }
+                        if result.removedEntryCount > 0 {
+                            LabeledContent("已移除条目") {
+                                Text(verbatim: "\(result.removedEntryCount)")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button {
+                            importResultIntoLibrary(result)
+                        } label: {
+                            Label(importedToLibrary ? "已导入到「下载」" : "导入到「下载」",
+                                  systemImage: importedToLibrary ? "checkmark.circle.fill" : "tray.and.arrow.down")
+                        }
+                        .disabled(importedToLibrary)
+                        .accessibilityIdentifier("repack.import-library")
+                        Button("保存定制 IPA", systemImage: "folder") {
+                            export(result, kind: .save)
+                        }
+                        Button("分享定制 IPA", systemImage: "square.and.arrow.up") {
+                            export(result, kind: .share)
+                        }
+                    } header: {
+                        Text("生成结果")
+                    }
+                }
+            } else {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在分析安装包…").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .toolPage()
+        .navigationTitle("裁剪与定制 IPA")
+        .navigationBarTitleDisplayMode(.inline)
+        .dismissKeyboardOnOutsideTap()
+        .packageFilePresenter($presentation)
+        .task(id: sourceURL) {
+            let url = sourceURL
+            do {
+                summary = try await Task.detached(priority: .userInitiated) {
+                    try PackageRepackagerService.inspect(url)
+                }.value
+            } catch {
+                loadError = error.localizedDescription
+            }
+        }
+        .onDisappear {
+            workTask?.cancel()
+            if let old = result?.outputURL.deletingLastPathComponent() {
+                try? FileManager.default.removeItem(at: old)
+            }
+        }
+    }
+
+    private func startRepackage() {
+        guard !running else { return }
+        if let old = result?.outputURL.deletingLastPathComponent() {
+            try? FileManager.default.removeItem(at: old)
+        }
+        result = nil
+        runError = nil
+        importedToLibrary = false
+        running = true
+        progressValue = 0
+        progressText = AppText.text("正在准备…")
+        let url = sourceURL
+        let currentOptions = options
+        workTask = Task {
+            do {
+                let output = try await Task.detached(priority: .userInitiated) {
+                    try PackageRepackagerService.repackage(sourceURL: url, options: currentOptions) { value, label in
+                        Task { @MainActor in
+                            progressValue = value
+                            progressText = label
+                        }
+                    }
+                }.value
+                await MainActor.run {
+                    running = false
+                    result = output
+                    UX.success()
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    running = false
+                    progressText = ""
+                }
+            } catch {
+                await MainActor.run {
+                    running = false
+                    runError = error.localizedDescription
+                    UX.error()
+                }
+            }
+        }
+    }
+
+    private func importResultIntoLibrary(_ output: PackageRepackagerService.Result) {
+        guard !importedToLibrary else { return }
+        Task { @MainActor in
+            do {
+                try await manager.importFile(output.outputURL)
+                FairPlayPresentation.shared.markFilesChanged()
+                importedToLibrary = true
+                UX.success()
+                store.infoMessage = AppText.text("定制 IPA 已导入到「下载」")
+            } catch {
+                UX.error()
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func export(_ output: PackageRepackagerService.Result, kind: PackageFilePresentation.Kind) {
+        Task { @MainActor in
+            do {
+                presentation = try await PackageFileActions.prepareAsync(output.outputURL, name: output.outputFilename, kind: kind)
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+}

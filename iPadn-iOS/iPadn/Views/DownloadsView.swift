@@ -23,6 +23,13 @@ struct DownloadsView: View {
     }
     @State private var inspectingPackage: PackageInspectTarget?
     @State private var browsingContents: PackageInspectTarget?
+    private struct RepackageTarget: Identifiable {
+        let id = UUID()
+        let file: URL
+        let name: String
+        let iconURL: URL?
+    }
+    @State private var repackaging: RepackageTarget?
     @State private var actionBusy = false
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
@@ -126,6 +133,18 @@ struct DownloadsView: View {
                     }
             }
             .presentationDetents([.fraction(0.75), .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $repackaging) { target in
+            NavigationStack {
+                PackageRepackagerView(sourceURL: target.file, displayName: target.name, iconURL: target.iconURL)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { repackaging = nil }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
@@ -335,6 +354,18 @@ struct DownloadsView: View {
                                             }
                                             Button("浏览安装包内容", systemImage: "folder") {
                                                 browsingContents = PackageInspectTarget(file: file, job: job)
+                                            }
+                                            // Repackaging only works on unencrypted
+                                            // packages: unknown/encrypted stay hidden.
+                                            if packages.listedEncryptionState(for: file, jobID: job.id) == .plain {
+                                                Button("裁剪与定制 IPA", systemImage: "scissors") {
+                                                    repackaging = RepackageTarget(
+                                                        file: file,
+                                                        name: job.app.name,
+                                                        iconURL: packages.iconURL(for: file, job: job, manager: manager)
+                                                    )
+                                                }
+                                                .accessibilityIdentifier("downloads.repackage")
                                             }
                                         }
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
@@ -567,12 +598,27 @@ struct DownloadTaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+    private var activeAutoInstall: DownloadManager.AutoInstallProgress? {
+        guard let current = manager.autoInstalling, current.id == job.id else { return nil }
+        return current
+    }
     /// Identity of the status line and trailing control: a change swaps them
     /// with the sequential transition below instead of a cross-fade.
     private var controlKey: String {
-        job.status.rawValue
+        "\(job.status.rawValue)-\(activeAutoInstall != nil)"
     }
     @ViewBuilder private var statusLine: some View {
+        if let install = activeAutoInstall {
+            let pct = Int((install.fraction * 100).rounded())
+            Text(install.hasProgress ? "\(AppText.text("正在安装")) \(pct)%" : AppText.text("正在安装"))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        } else {
+            statusLineContent
+        }
+    }
+    @ViewBuilder private var statusLineContent: some View {
         switch job.status {
         case .running:
             TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -656,6 +702,9 @@ struct DownloadTaskRow: View {
             : AppText.text("剩余 \(Int(ceil(min(seconds / 3600, 999)))) 小时")
     }
     private var trailingPhase: AppStoreActionPhase? {
+        if let install = activeAutoInstall {
+            return install.hasProgress ? .downloading(install.fraction) : .processing
+        }
         switch job.status {
         case .running:
             return job.expected > 0 ? .downloading(job.progress) : .loading
@@ -687,6 +736,9 @@ struct DownloadTaskRow: View {
         }
     }
     private var trailingAccessibilityLabel: String {
+        if let install = activeAutoInstall {
+            return install.canCancel ? AppText.text("取消") : AppText.text("正在安装")
+        }
         switch job.status {
         case .running: return AppText.text("暂停")
         case .queued: return AppText.text("等待下载，点按暂停")
@@ -704,9 +756,19 @@ struct DownloadTaskRow: View {
         }
     }
     private var trailingAccessibilityValue: String? {
-        job.status == .running && job.expected > 0 ? "\(Int(job.progress * 100))%" : nil
+        if let install = activeAutoInstall, install.hasProgress {
+            return "\(Int((install.fraction * 100).rounded()))%"
+        }
+        return job.status == .running && job.expected > 0 ? "\(Int(job.progress * 100))%" : nil
     }
     private func handleTrailingTap() {
+        if let install = activeAutoInstall {
+            if install.canCancel {
+                UX.feedback()
+                _ = manager.cancelAutoInstall(job.id)
+            }
+            return
+        }
         switch job.status {
         case .pausing, .processing:
             break
@@ -721,19 +783,20 @@ struct DownloadTaskRow: View {
     }
     @ViewBuilder private var trailingControls: some View {
         if showsTrailingControl, let phase = trailingPhase {
+            let install = activeAutoInstall
             AppStoreActionButton(
                 phase: phase,
                 alignment: .center,
                 insideNavigationLink: false,
-                showsStopSquare: false,
-                ringSymbol: "pause.fill",
+                showsStopSquare: install?.canCancel ?? false,
+                ringSymbol: install == nil ? "pause.fill" : "",
                 usesSpinningProcessingRing: true,
                 accessibilityLabelText: trailingAccessibilityLabel,
                 accessibilityValueText: trailingAccessibilityValue,
                 action: handleTrailingTap
             )
             .accessibilityIdentifier(
-                job.status == .completed && !celebrating && job.canInstallOnCurrentDevice
+                install == nil && job.status == .completed && !celebrating && job.canInstallOnCurrentDevice
                     ? "download.install." + job.app.id
                     : "download.action." + job.app.id
             )
@@ -754,7 +817,11 @@ struct DownloadTaskRow: View {
                     trailingControls
                 }
             }
-            if [.running, .pausing, .paused].contains(job.status), job.expected > 0 {
+            if let install = activeAutoInstall, install.hasProgress {
+                ProgressView(value: install.fraction).tint(UX.tint)
+                    .transition(.opacity)
+                    .accessibilityLabel("安装进度").accessibilityValue("\(Int((install.fraction * 100).rounded()))%")
+            } else if [.running, .pausing, .paused].contains(job.status), job.expected > 0 {
                 ProgressView(value: job.progress).tint(job.status == .running ? UX.tint : .secondary)
                     .animation(reduceMotion ? nil : .linear(duration: 0.25), value: job.progress)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: job.status == .running)

@@ -616,11 +616,22 @@ struct AppDetailView: View {
                                         apple.select(item.id)
                                     }
                                 } label: {
-                                    let flag = StoreService.country(forStorefront: item.storeFront).map { StoreRegions.flag($0.uppercased()) + " " } ?? ""
-                                    if item.needsReauthentication {
-                                        Label("\(flag)\(item.id)（需重新登录）", systemImage: "person.crop.circle.badge.exclamationmark")
-                                    } else {
-                                        Label("\(flag)\(item.id)", systemImage: item.id == apple.activeID ? "checkmark" : "person.crop.circle")
+                                    let entry = item.switcherMenuDisplay(nameOrder: store.settings.accountNameOrder)
+                                    let isCurrent = !item.needsReauthentication && item.id == apple.activeID
+                                    let useRegionBadge = store.settings.accountAvatarStyle == .regionCode
+                                    Label {
+                                        Text(verbatim: entry.title)
+                                    } icon: {
+                                        if item.needsReauthentication {
+                                            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                                        } else if useRegionBadge, let code = entry.regionCode, !code.isEmpty {
+                                            Image(uiImage: MenuRegionBadge.image(for: code, filled: isCurrent))
+                                        } else {
+                                            Image(systemName: isCurrent ? "checkmark" : "person.crop.circle")
+                                        }
+                                    }
+                                    if let subtitle = entry.subtitle {
+                                        Text(verbatim: subtitle)
                                     }
                                 }
                             }
@@ -636,6 +647,11 @@ struct AppDetailView: View {
                         }
                         .accessibilityLabel(AppText.text("当前账号 \(account.id)，点按切换账号"))
                         .accessibilityIdentifier("detail.switch-account")
+                        .onAppear {
+                            if store.settings.accountAvatarStyle == .regionCode {
+                                MenuRegionBadge.prewarm(codes: apple.accounts.compactMap { StoreService.country(forStorefront: $0.storeFront) })
+                            }
+                        }
                     } else {
                         Text("使用 \(account.id)").font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                     }

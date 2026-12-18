@@ -77,6 +77,10 @@ struct AppIcon: View {
     /// The image last loaded, with the address it came from.
     @State private var loaded: (url: URL, image: UIImage)?
     private var source: URL? { url.map { $0.isFileURL ? $0 : StoreService.sharpArtwork($0) } }
+    private struct LoadKey: Equatable {
+        let source: URL?
+        let hasImage: Bool
+    }
     var body: some View {
         let source = source
         // An icon already in memory shows in the very first frame.
@@ -92,21 +96,96 @@ struct AppIcon: View {
         .overlay(RoundedRectangle(cornerRadius: size * UX.iconCorner, style: .continuous)
             .stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityHidden(true)
-        .task(id: source) {
-            guard let source else { return }
-            // Already decoded in NSCache and rendered directly in `body` — do not
-            // mutate `@State loaded`, avoiding a redundant SwiftUI pass per scrolled row.
-            if IconCache.cached(source, size: size) != nil { return }
-            guard let image = await IconCache.load(source, size: size), !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { loaded = (source, image) }
+        .task(id: LoadKey(source: source, hasImage: image != nil)) {
+            guard image == nil, let source else { return }
+            if let hit = IconCache.cached(source, size: size) {
+                loaded = (source, hit)
+                return
+            }
+            guard let decoded = await IconCache.load(source, size: size), !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { loaded = (source, decoded) }
         }
-        .onDisappear { loaded = nil }
     }
     private var placeholder: some View {
         ZStack {
             Color(.tertiarySystemFill)
             Image(systemName: "app.fill").font(.system(size: size * 0.4)).foregroundStyle(.quaternary)
         }
+    }
+}
+
+/// Crisp template-rendered mini region tag (e.g. `TW`, `US`) for native `UIMenu` items.
+/// Uses a delicate outline tag for inactive accounts and a solid punched-out pill
+/// (SF Symbols `.fill` style) for the currently active account. Supports background pre-warming
+/// so switching accounts never draws bitmaps on the main thread during animations.
+@MainActor
+enum MenuRegionBadge {
+    private static var cache: [String: UIImage] = [:]
+
+    static func image(for code: String, filled: Bool = false) -> UIImage {
+        let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let cacheKey = "\(normalized)|\(filled ? "1" : "0")"
+        if let cached = cache[cacheKey] { return cached }
+        let rendered = render(code: normalized, filled: filled)
+        cache[cacheKey] = rendered
+        return rendered
+    }
+
+    static func prewarm(codes: [String]) {
+        let missing = Array(Set(codes.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }))
+            .flatMap { code -> [(String, Bool)] in
+                var pairs: [(String, Bool)] = []
+                if cache["\(code)|0"] == nil { pairs.append((code, false)) }
+                if cache["\(code)|1"] == nil { pairs.append((code, true)) }
+                return pairs
+            }
+        guard !missing.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            let built = missing.map { ("\($0.0)|\($0.1 ? "1" : "0")", render(code: $0.0, filled: $0.1)) }
+            await MainActor.run {
+                for (key, img) in built where cache[key] == nil {
+                    cache[key] = img
+                }
+            }
+        }
+    }
+
+    private nonisolated static func render(code: String, filled: Bool) -> UIImage {
+        let size = CGSize(width: 22, height: 14)
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 3
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let font = UIFont.systemFont(ofSize: code.count > 2 ? 6.8 : 8.0, weight: filled ? .bold : .semibold)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: UIColor.black,
+                .kern: 0.2,
+            ]
+            let attr = NSAttributedString(string: code, attributes: attrs)
+            let textSize = attr.size()
+            let drawOrigin = CGPoint(
+                x: (size.width - textSize.width) / 2,
+                y: (size.height - textSize.height) / 2 - 0.15
+            )
+            if filled {
+                let path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3.8)
+                UIColor.black.setFill()
+                path.fill()
+                ctx.cgContext.setBlendMode(.clear)
+                attr.draw(at: drawOrigin)
+                ctx.cgContext.setBlendMode(.normal)
+            } else {
+                let strokeWidth: CGFloat = 1.0
+                let insetRect = CGRect(origin: .zero, size: size).insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
+                let path = UIBezierPath(roundedRect: insetRect, cornerRadius: 3.8)
+                path.lineWidth = strokeWidth
+                UIColor.black.setStroke()
+                path.stroke()
+                attr.draw(at: drawOrigin)
+            }
+        }
+        return rendered.withRenderingMode(.alwaysTemplate)
     }
 }
 
@@ -460,6 +539,8 @@ private struct StoreActionPhaseHost: View {
             alignment: alignment,
             minSlotHeight: minSlotHeight,
             insideNavigationLink: insideNavigationLink,
+            showsStopSquare: autoInstalling.map(\.canCancel) ?? true,
+            ringSymbol: autoInstalling != nil ? "" : "pause.fill",
             accessibilityLabelText: accessibilityLabelText,
             accessibilityValueText: accessibilityValueText,
             action: action

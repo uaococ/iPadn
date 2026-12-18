@@ -33,6 +33,13 @@ struct PackagesView: View {
         let record: DecryptRecord
     }
     @State private var inspectingPackage: PackageInspectTarget?
+    private struct RepackageTarget: Identifiable {
+        let id = UUID()
+        let file: URL
+        let name: String
+        let iconURL: URL?
+    }
+    @State private var repackaging: RepackageTarget?
 
     private enum PendingDelete: Identifiable {
         case outputRecord(DecryptRecord, URL)
@@ -113,6 +120,18 @@ struct PackagesView: View {
                         }
                 }
                 .presentationDetents([.fraction(0.75), .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $repackaging) { target in
+                NavigationStack {
+                    PackageRepackagerView(sourceURL: target.file, displayName: target.name, iconURL: target.iconURL)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { repackaging = nil }
+                            }
+                        }
+                }
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
             .background {
@@ -240,6 +259,19 @@ struct PackagesView: View {
                                         if let url = outputURL {
                                             Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                                                 inspectingPackage = PackageInspectTarget(file: url, record: record)
+                                            }
+                                            // Only a verified decrypted (unencrypted)
+                                            // product can be repackaged; partial or
+                                            // failed outputs stay hidden.
+                                            if DecryptOutcomeStyle(record) == .success {
+                                                Button("裁剪与定制 IPA", systemImage: "scissors") {
+                                                    repackaging = RepackageTarget(
+                                                        file: url,
+                                                        name: cleanName,
+                                                        iconURL: ui.iconURL(for: record, manager: manager)
+                                                    )
+                                                }
+                                                .accessibilityIdentifier("decrypt.repackage")
                                             }
                                             Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
                                             Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }

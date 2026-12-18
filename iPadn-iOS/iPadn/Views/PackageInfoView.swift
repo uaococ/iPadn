@@ -13,6 +13,9 @@ struct PackageInfoView: View {
     var decryptRecord: DecryptRecord? = nil
     @State private var info: PackageInfo?
     @State private var issue: String?
+    @State private var extractingIcon = false
+    @State private var iconShare: SharedFile?
+    @State private var iconError: String?
 
 
     var body: some View {
@@ -47,6 +50,25 @@ struct PackageInfoView: View {
                     row("编译 SDK", info.formattedSDK)
                     row("Xcode 版本", info.formattedXcode)
                     row("适用设备", info.devices)
+                    if let profile = info.embeddedProfile {
+                        LabeledContent("签名描述文件") {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                if let exp = profile.expirationDate {
+                                    let expired = exp.timeIntervalSinceReferenceDate < Date().timeIntervalSinceReferenceDate
+                                    Text(exp.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.body.monospacedDigit())
+                                        .foregroundStyle(expired ? UX.Semantic.dangerText : .secondary)
+                                }
+                                let meta = [profile.teamName, profile.teamID].filter { !$0.isEmpty }.joined(separator: " · ")
+                                if !meta.isEmpty {
+                                    Text(verbatim: meta)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
                     if !info.languages.isEmpty {
                         NavigationLink {
                             List(info.languages, id: \.self) { code in
@@ -92,6 +114,7 @@ struct PackageInfoView: View {
                 Section("其他") {
                     LabeledContent("Apple Watch 版", value: info.hasWatchApp ? AppText.text("包含") : AppText.text("不包含"))
                     LabeledContent("App Clip", value: info.hasAppClip ? AppText.text("包含") : AppText.text("不包含"))
+                    LabeledContent("文件共享", value: info.fileSharingEnabled ? AppText.text("已开启") : AppText.text("未开启"))
                     LabeledContent("内置框架") {
                         Text(verbatim: "\(info.frameworks)").monospacedDigit()
                     }
@@ -108,6 +131,46 @@ struct PackageInfoView: View {
                                 .font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                         }
                         .padding(.vertical, 2)
+                    }
+                }
+                Section("检查与提取") {
+                    Button {
+                        extractIcon(info: info)
+                    } label: {
+                        HStack {
+                            Label("提取高清应用图标", systemImage: "photo")
+                            Spacer()
+                            if extractingIcon { ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .disabled(extractingIcon)
+                    .accessibilityIdentifier("package-info.extract-icon")
+                    if let iconError {
+                        Text(verbatim: iconError)
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                    if !info.sizeBreakdown.isEmpty {
+                        NavigationLink {
+                            PackageSizeBreakdownView(info: info)
+                        } label: {
+                            LabeledContent {
+                                Text(verbatim: info.uncompressedSize.byteLabel)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            } label: {
+                                Label("体积占用分布", systemImage: "chart.pie")
+                            }
+                        }
+                        .accessibilityIdentifier("package-info.size-breakdown")
+                    }
+                    if !info.rawInfoPlistXML.isEmpty {
+                        NavigationLink {
+                            PackageRawPlistView(xml: info.rawInfoPlistXML)
+                        } label: {
+                            Label("查看原始 Info.plist", systemImage: "doc.text")
+                        }
+                        .accessibilityIdentifier("package-info.raw-plist")
                     }
                 }
                 if let job, !otherVersions(of: job).isEmpty {
@@ -142,10 +205,55 @@ struct PackageInfoView: View {
             }
         }
         .toolPage().navigationTitle("安装包信息").navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $iconShare) { shared in
+            ShareSheet(items: [shared.url])
+        }
         .task(id: file) {
             let url = file
             do { info = try await Task.detached(priority: .userInitiated) { try PackageInfoService.read(url) }.value }
             catch { issue = error.localizedDescription }
+        }
+    }
+
+    private func extractIcon(info: PackageInfo) {
+        guard !extractingIcon else { return }
+        extractingIcon = true
+        iconError = nil
+        let ipaURL = file
+        let fallbackURL = job.flatMap { manager.packageIconURL($0) }
+        let stem = PackageService.safeName(info.name.isEmpty ? file.deletingPathExtension().lastPathComponent : info.name)
+        Task { @MainActor in
+            defer { extractingIcon = false }
+            do {
+                let outputURL: URL? = try await Task.detached(priority: .userInitiated) {
+                    let pngData: Data?
+                    if let extracted = try PackageIconService.fullResolutionPNG(from: ipaURL) {
+                        pngData = extracted
+                    } else if let fallbackURL, let cached = try? Data(contentsOf: fallbackURL), !cached.isEmpty {
+                        pngData = cached
+                    } else {
+                        pngData = nil
+                    }
+                    guard let pngData else { return nil }
+                    let folder = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("ExtractedIcons", isDirectory: true)
+                        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let target = folder.appendingPathComponent("\(stem)_icon.png")
+                    try pngData.write(to: target, options: .atomic)
+                    return target
+                }.value
+                if let outputURL {
+                    UX.success()
+                    iconShare = SharedFile(url: outputURL)
+                } else {
+                    UX.error()
+                    iconError = AppText.text("此安装包仅包含编译后的资源目录（Assets.car），未找到可直接提取的 PNG 图标。")
+                }
+            } catch {
+                UX.error()
+                iconError = error.localizedDescription
+            }
         }
     }
 
@@ -229,6 +337,147 @@ struct PackageBuildInfoRows: View {
             if !Task.isCancelled {
                 buildInfo = result
                 loaded = true
+            }
+        }
+    }
+}
+
+private struct PackageSizeBreakdownView: View {
+    let info: PackageInfo
+
+    private var total: Int64 { max(info.uncompressedSize, 1) }
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("安装包体积（压缩后）") {
+                    Text(verbatim: info.packageSize.byteLabel).monospacedDigit().foregroundStyle(.secondary)
+                }
+                LabeledContent("解包后总大小") {
+                    Text(verbatim: info.uncompressedSize.byteLabel).monospacedDigit().foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("总览")
+            }
+
+            Section("分类占比") {
+                ForEach(info.sizeBreakdown) { category in
+                    let ratio = min(max(Double(category.uncompressedBytes) / Double(total), 0), 1)
+                    let percent = Int((ratio * 100).rounded())
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(verbatim: category.title)
+                                .font(.body.weight(.medium))
+                            Spacer(minLength: 8)
+                            Text(verbatim: "\(category.uncompressedBytes.byteLabel) (\(percent)%)")
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color(.tertiarySystemFill))
+                                Capsule()
+                                    .fill(Color.accentColor.opacity(0.85))
+                                    .frame(width: max(4, proxy.size.width * ratio))
+                            }
+                        }
+                        .frame(height: 6)
+                        Text("\(category.fileCount) 个文件 · 压缩后 \(category.compressedBytes.byteLabel)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+            if !info.largestFiles.isEmpty {
+                Section("体积最大的文件") {
+                    ForEach(info.largestFiles) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(verbatim: (item.path as NSString).lastPathComponent)
+                                    .font(.body)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Text(verbatim: item.uncompressedBytes.byteLabel)
+                                    .font(.footnote.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(verbatim: item.path)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+        .toolPage()
+        .navigationTitle("体积占用分布")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PackageRawPlistView: View {
+    let xml: String
+    @State private var query = ""
+    @State private var copied = false
+
+    private var displayedText: String {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return PackageRawPlistView.truncated(xml)
+        }
+        let lines = xml.split(separator: "\n", omittingEmptySubsequences: false)
+        var matched: [String] = []
+        for idx in lines.indices where lines[idx].localizedCaseInsensitiveContains(trimmed) {
+            let start = max(0, idx - 1)
+            let end = min(lines.count - 1, idx + 1)
+            let block = lines[start...end].map(String.init).joined(separator: "\n")
+            if matched.last != block { matched.append(block) }
+            if matched.count >= 80 { break }
+        }
+        if matched.isEmpty { return AppText.text("没有找到匹配的内容。") }
+        return matched.joined(separator: "\n---\n")
+    }
+
+    private static func truncated(_ raw: String) -> String {
+        let limit = 40_000
+        guard raw.count > limit else { return raw }
+        return String(raw.prefix(limit)) + AppText.text("\n\n…（仅显示前 \(limit) 个字符，可搜索关键字或复制完整原文）")
+    }
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: displayedText)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .toolPage()
+        .navigationTitle("Info.plist")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "搜索键名或值")
+        .toolbar {
+            ToolbarItem(placement: .compatibleTopBarTrailing) {
+                Button {
+                    UIPasteboard.general.string = xml
+                    copied = true
+                    UX.feedback()
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 1_400_000_000)
+                        copied = false
+                    }
+                } label: {
+                    CopyFeedbackIcon(copied: copied, font: .body, idleColor: .accentColor)
+                }
+                .accessibilityLabel("复制 Info.plist")
             }
         }
     }

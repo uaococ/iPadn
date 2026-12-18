@@ -641,7 +641,10 @@ enum NativeInstaller {
         let lowered = detail.lowercased()
         switch stage {
         case "connect":
-            return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。")
+            if isCellularOnlyActive() {
+                return AppText.text("当前正在使用蜂窝数据，系统会拦截 10.7.0.1 本机回环。无需开启飞行模式，先保持回环开启，再下拉控制中心临时关闭「蜂窝数据」即可继续原生安装，装完再打开蜂窝数据。")
+            }
+            return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
         case "pairing_file":
             return AppText.text("无法读取当前配对凭证，请重新配对或重新导入。")
         case "pairing" where isPairingTransportFailure(detail):
@@ -722,17 +725,108 @@ enum NativeInstaller {
 
     private static let cachedPortLock = NSLock()
     private static var lastKnownLocalPort: UInt16?
+    private static let persistedPortKey = "ipadn.nativeInstaller.remotedPort"
+    private static let persistedBootTimeKey = "ipadn.nativeInstaller.remotedBootTime"
 
-    private static func rememberLocalPort(_ port: UInt16) {
+    /// Returns the kernel boot timestamp in seconds (`KERN_BOOTTIME`), stable across
+    /// app relaunches within the same OS boot and automatically invalidated on reboot.
+    private static func currentBootTimeSeconds() -> Int64? {
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.stride
+        let rc = sysctl(&mib, UInt32(mib.count), &tv, &size, nil, 0)
+        guard rc == 0, tv.tv_sec > 0 else { return nil }
+        return Int64(tv.tv_sec)
+    }
+
+    static func rememberLocalPort(_ port: UInt16) {
+        guard port > 0 else { return }
         cachedPortLock.lock()
         lastKnownLocalPort = port
         cachedPortLock.unlock()
+        if port != fallbackPort, let bootTime = currentBootTimeSeconds() {
+            let defaults = UserDefaults.standard
+            defaults.set(Int(port), forKey: persistedPortKey)
+            defaults.set(bootTime, forKey: persistedBootTimeKey)
+        }
     }
 
-    private static func cachedLocalPort() -> UInt16? {
+    static func cachedLocalPort() -> UInt16? {
         cachedPortLock.lock()
-        defer { cachedPortLock.unlock() }
-        return lastKnownLocalPort
+        if let port = lastKnownLocalPort {
+            cachedPortLock.unlock()
+            return port
+        }
+        cachedPortLock.unlock()
+
+        let defaults = UserDefaults.standard
+        let storedPort = defaults.integer(forKey: persistedPortKey)
+        guard storedPort > 0, storedPort <= Int(UInt16.max),
+              let savedBoot = defaults.object(forKey: persistedBootTimeKey) as? Int64,
+              let currentBoot = currentBootTimeSeconds(),
+              abs(currentBoot - savedBoot) <= 3 else {
+            return nil
+        }
+        let port = UInt16(storedPort)
+        cachedPortLock.lock()
+        if lastKnownLocalPort == nil {
+            lastKnownLocalPort = port
+        }
+        let resolved = lastKnownLocalPort
+        cachedPortLock.unlock()
+        return resolved
+    }
+
+    private static func physicalNetworkSummary() -> (hasLAN: Bool, hasCellular: Bool) {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return (false, false) }
+        defer { freeifaddrs(list) }
+
+        var hasLAN = false
+        var hasCellular = false
+        let requiredFlags = UInt32(IFF_UP | IFF_RUNNING)
+
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let flags = ptr.pointee.ifa_flags
+            guard (flags & requiredFlags) == requiredFlags,
+                  let sa = ptr.pointee.ifa_addr else { continue }
+            let family = Int32(sa.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            let name = String(cString: ptr.pointee.ifa_name)
+            // `en0` is Wi-Fi; `pdp_ip0` is cellular internet data (excluding `pdp_ip1` VoLTE/IMS
+            // and USB debug interfaces like `en2`/`en3`).
+            let isLAN = name == "en0"
+            let isCell = name == "pdp_ip0"
+            guard isLAN || isCell else { continue }
+
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else {
+                continue
+            }
+            let ip = String(cString: host).lowercased()
+            if ip.hasPrefix("fe80:") || ip.hasPrefix("169.254.") { continue }
+            if isLAN { hasLAN = true }
+            if isCell { hasCellular = true }
+            if hasLAN && hasCellular { break }
+        }
+        return (hasLAN, hasCellular)
+    }
+
+    /// Returns `true` when the device currently has an active cellular data interface
+    /// (`pdp_ip0`) with no routable Wi-Fi (`en0`) IP address.
+    /// In this state XNU marks third-party `utun` loopback tunnels as cellular-delegated
+    /// and `remotepairingd` rejects inbound connections with `ECONNREFUSED`.
+    static func isCellularOnlyActive() -> Bool {
+        let net = physicalNetworkSummary()
+        return net.hasCellular && !net.hasLAN
+    }
+
+    /// Returns `true` when either Wi-Fi (`en0`) or Cellular Data (`pdp_ip0`)
+    /// has a routable address. iOS `nesessionmanager` refuses to start a brand-new
+    /// `NEPacketTunnelProvider` while zero physical network interfaces are active.
+    static func hasAnyPhysicalNetwork() -> Bool {
+        let net = physicalNetworkSummary()
+        return net.hasLAN || net.hasCellular
     }
 
     /// Lightweight live probe of `10.7.0.1` loopback reachability (works identically
@@ -851,20 +945,29 @@ enum NativeInstaller {
         }
         let effectivePort = report.port
         if !report.reachable {
+            let cellularOnly = isCellularOnlyActive()
             let sawRemoteOnly = !report.fromDiscovery && report.rejectedRemotePeerCount > 0
+            if cellularOnly {
+                return ConnectionDiagnostic(
+                    status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
+                    title: AppText.text("蜂窝数据下回环被系统拦截"),
+                    summary: AppText.text("当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
+                    advice: AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
+                )
+            }
             if sawRemoteOnly {
                 return ConnectionDiagnostic(
                     status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: true),
                     title: AppText.text("仅扫描到局域网其他设备"),
                     summary: AppText.text("附近发现了 \(report.rejectedRemotePeerCount) 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。"),
-                    advice: AppText.text("请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。")
+                    advice: AppText.text("请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。")
                 )
             }
             return ConnectionDiagnostic(
                 status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
                 title: AppText.text("10.7.0.1 回环未连通"),
                 summary: AppText.text("本机回环地址 10.7.0.1:\(String(effectivePort)) 暂无响应，安装服务无法到达这台设备。"),
-                advice: AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。")
+                advice: AppText.text("请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
             )
         }
         guard hasPairingFile else {
@@ -1241,7 +1344,20 @@ enum RemotePairingPort {
         cache.invalidate()
         let report = await Search().runReport(timeout: timeout)
         if !Task.isCancelled {
-            cache.store(port: report.port, fromDiscovery: report.fromDiscovery)
+            if report.fromDiscovery {
+                NativeInstaller.rememberLocalPort(report.port)
+                cache.store(port: report.port, fromDiscovery: true)
+                return report
+            }
+            if let persisted = NativeInstaller.cachedLocalPort() {
+                cache.store(port: persisted, fromDiscovery: false)
+                return DiscoveryReport(
+                    port: persisted,
+                    fromDiscovery: false,
+                    rejectedRemotePeerCount: report.rejectedRemotePeerCount
+                )
+            }
+            cache.store(port: report.port, fromDiscovery: false)
         }
         return report
     }
@@ -1254,10 +1370,18 @@ enum RemotePairingPort {
             Task<(port: UInt16, fromCache: Bool), Never> {
                 defer { cache.clearTask(id: taskID) }
                 let found = await Search().run(timeout: timeout)
-                guard !Task.isCancelled else { return (NativeInstaller.fallbackPort, false) }
-                let port = found ?? NativeInstaller.fallbackPort
-                cache.store(port: port, fromDiscovery: found != nil)
-                return (port, false)
+                guard !Task.isCancelled else { return (NativeInstaller.cachedLocalPort() ?? NativeInstaller.fallbackPort, false) }
+                if let found {
+                    NativeInstaller.rememberLocalPort(found)
+                    cache.store(port: found, fromDiscovery: true)
+                    return (found, false)
+                }
+                if let persisted = NativeInstaller.cachedLocalPort() {
+                    cache.store(port: persisted, fromDiscovery: false)
+                    return (persisted, false)
+                }
+                cache.store(port: NativeInstaller.fallbackPort, fromDiscovery: false)
+                return (NativeInstaller.fallbackPort, false)
             }
         }
         return await task.value

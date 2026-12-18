@@ -275,6 +275,81 @@ struct AppleAccount: Codable, Identifiable {
     var creditDisplay: String? = nil
     var creditUpdatedAt: Date? = nil
 
+    /// Approximate visual width in Latin-character units (CJK/wide glyphs ≈ 1.85).
+    private static func menuVisualWidth(_ text: String) -> Double {
+        var total = 0.0
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0x2E80...0x9FFF).contains(v)
+                || (0xAC00...0xD7AF).contains(v)
+                || (0xF900...0xFAFF).contains(v)
+                || (0xFF00...0xFFEF).contains(v)
+            {
+                total += 1.85
+            } else {
+                total += 1.0
+            }
+        }
+        return total
+    }
+
+    /// Middle-truncates overly long emails so native `UIMenu` subtitles stay on one line
+    /// while preserving the `@domain` portion intact.
+    static func compactMenuEmail(_ email: String, maxLength: Int = 19) -> String {
+        guard email.count > maxLength else { return email }
+        if let at = email.lastIndex(of: "@") {
+            let local = email[..<at]
+            let domain = email[at...] // includes "@"
+            let localBudget = maxLength - domain.count - 1 // reserve 1 char for "…"
+            if localBudget >= 5, local.count > localBudget {
+                let tailCount = 2
+                let headCount = localBudget - tailCount
+                return "\(local.prefix(headCount))…\(local.suffix(tailCount))\(domain)"
+            }
+            if localBudget >= 2, local.count > localBudget {
+                return "\(local.prefix(localBudget))…\(domain)"
+            }
+        }
+        let head = max(3, (maxLength - 1) / 2)
+        let tail = max(3, maxLength - 1 - head)
+        return "\(email.prefix(head))…\(email.suffix(tail))"
+    }
+
+    /// Compact title + single-line subtitle + ISO region code for the quick
+    /// account-switcher menu. Simplified fork variant: no account note and no
+    /// privacy masking (both features were removed from this fork), so the
+    /// subtitle is the domain-preserving email, prefixed by the
+    /// reauthentication marker when the session has expired.
+    func switcherMenuDisplay(nameOrder: AccountNameOrder) -> (title: String, subtitle: String?, regionCode: String?) {
+        let regionCode = StoreService.country(forStorefront: storeFront)?.uppercased()
+        let rawName = displayName(order: nameOrder)
+        let hasDistinctName = !rawName.isEmpty && rawName.caseInsensitiveCompare(id) != .orderedSame
+
+        func composedSubtitle(includeEmail: Bool) -> String? {
+            let maxLineWidth = 20.0
+            let prefixText = needsReauthentication ? AppText.text("需重新登录") : ""
+            if !includeEmail {
+                return prefixText.isEmpty ? nil : prefixText
+            }
+            if prefixText.isEmpty {
+                return Self.compactMenuEmail(id, maxLength: 19)
+            }
+            let remaining = Int(floor(maxLineWidth - Self.menuVisualWidth(prefixText) - 0.8))
+            let domainLength = id.lastIndex(of: "@").map { id[$0...].count } ?? 0
+            // Include the email beside the marker only if it can stay readable with its domain intact.
+            if remaining >= max(9, domainLength + 3) {
+                let shortEmail = Self.compactMenuEmail(id, maxLength: remaining)
+                return "\(prefixText) \(shortEmail)"
+            }
+            return prefixText
+        }
+
+        if hasDistinctName {
+            return (rawName, composedSubtitle(includeEmail: true), regionCode)
+        }
+        return (Self.compactMenuEmail(id, maxLength: 19), composedSubtitle(includeEmail: false), regionCode)
+    }
+
     /// Authenticated store session: Apple sign-in issues both DSID and token.
     /// Imported profile placeholders leave credentials empty until signed in here.
     var hasValidSession: Bool {

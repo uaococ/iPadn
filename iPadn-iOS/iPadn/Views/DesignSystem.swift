@@ -894,7 +894,7 @@ struct ProgressRing: View {
                         .fill(UX.tint)
                         .frame(width: 9, height: 9)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6)))
-                } else {
+                } else if !symbol.isEmpty {
                     Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(UX.tint)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6)))
                 }

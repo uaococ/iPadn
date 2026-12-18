@@ -22,6 +22,7 @@ final class BuiltInLoopbackManager: ObservableObject {
 
     @Published private(set) var status: NEVPNStatus = .invalid
     @Published private(set) var liveState: LiveLoopbackState = .checking
+    @Published private(set) var isCellularOnly = false
     @Published private(set) var busy = false
     @Published private(set) var lastError: String?
 
@@ -80,8 +81,13 @@ final class BuiltInLoopbackManager: ObservableObject {
         if pathMonitor == nil {
             let monitor = NWPathMonitor()
             monitor.pathUpdateHandler = { [weak self] _ in
+                let cellularOnly = NativeInstaller.isCellularOnlyActive()
                 Task { @MainActor [weak self] in
-                    self?.scheduleLiveLoopbackRefresh(delayNanoseconds: 300_000_000)
+                    guard let self else { return }
+                    if self.isCellularOnly != cellularOnly {
+                        self.isCellularOnly = cellularOnly
+                    }
+                    self.scheduleLiveLoopbackRefresh(delayNanoseconds: 300_000_000)
                 }
             }
             monitor.start(queue: monitorQueue)
@@ -128,8 +134,14 @@ final class BuiltInLoopbackManager: ObservableObject {
         }
         guard !Task.isCancelled else { return }
         let wasConnected = isConnected
-        let result = await NativeInstaller.probeLiveLoopback()
+        let (result, cellularOnly) = await (
+            NativeInstaller.probeLiveLoopback(),
+            Task.detached(priority: .utility) { NativeInstaller.isCellularOnlyActive() }.value
+        )
         guard !Task.isCancelled, wasConnected == isConnected else { return }
+        if isCellularOnly != cellularOnly {
+            isCellularOnly = cellularOnly
+        }
         if result.reachable {
             liveState = isConnected
                 ? .connectedBuiltIn(port: result.port)
@@ -226,7 +238,12 @@ final class BuiltInLoopbackManager: ObservableObject {
             }
             status = mgr.connection.status
             if status != .connected {
-                lastError = AppText.text("内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。")
+                let pathSatisfied = pathMonitor?.currentPath.status == .satisfied
+                let physNet = await Task.detached(priority: .utility) { NativeInstaller.hasAnyPhysicalNetwork() }.value
+                let hasNet = pathSatisfied || physNet
+                lastError = hasNet
+                    ? AppText.text("内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。")
+                    : AppText.text("无网络时系统不允许新启动回环，请先打开「蜂窝数据」或 Wi-Fi 开启内置回环后，再临时关闭「蜂窝数据」。")
                 return false
             }
             return true

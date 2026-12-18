@@ -114,6 +114,55 @@ enum PackageIconService {
         return minimumPixels > 0 ? nil : smallFallback
     }
 
+    /// Extracts the highest-resolution primary PNG icon inside an IPA without downscaling.
+    static func fullResolutionPNG(from ipa: URL) throws -> Data? {
+        let archive = try Archive(url: ipa, accessMode: .read)
+        guard let info = archive.first(where: {
+            let parts = $0.path.split(separator: "/")
+            return parts.count == 3 && parts[0] == "Payload" && parts[1].hasSuffix(".app") && parts[2] == "Info.plist"
+        }), let infoData = try read(info, archive: archive, limit: 2_000_000),
+              let plist = try PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else { return nil }
+        let prefix = String(info.path.dropLast("Info.plist".count))
+        let phone = (plist["CFBundleIcons"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
+        let pad = (plist["CFBundleIcons~ipad"] as? [String: Any])?["CFBundlePrimaryIcon"] as? [String: Any] ?? [:]
+        let declared = (phone["CFBundleIconFiles"] as? [String] ?? []) +
+            (pad["CFBundleIconFiles"] as? [String] ?? []) + (plist["CFBundleIconFiles"] as? [String] ?? []) +
+            [plistString(plist["CFBundleIconFile"])]
+        let names = declared.filter { !$0.isEmpty }.map { ($0 as NSString).deletingPathExtension.lowercased() }
+        let mainPNGs = archive.filter { entry in
+            guard entry.type == .file, entry.path.hasPrefix(prefix) else { return false }
+            let relative = String(entry.path.dropFirst(prefix.count))
+            return !relative.contains("/") && relative.lowercased().hasSuffix(".png")
+        }
+        let primary = mainPNGs.filter { entry in
+            let name = (entry.path as NSString).lastPathComponent.lowercased()
+            return names.contains { name == $0 + ".png" || name.hasPrefix($0 + "@") || name.hasPrefix($0 + "~") }
+        }
+        let conventional = mainPNGs.filter {
+            let name = ($0.path as NSString).lastPathComponent.lowercased()
+            return name.hasPrefix("appicon") || name.hasPrefix("icon.") || name.hasPrefix("icon@")
+        }
+        for candidates in [primary, conventional] {
+            var best: (pixels: Int, width: Int, height: Int, image: CGImage)?
+            for entry in candidates {
+                guard let data = try read(entry, archive: archive, limit: 8_000_000),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                      let width = props[kCGImagePropertyPixelWidth] as? Int,
+                      let height = props[kCGImagePropertyPixelHeight] as? Int,
+                      width > 0, height > 0, width <= 4096, height <= 4096,
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+                if width * height > (best?.pixels ?? 0) {
+                    best = (width * height, width, height, image)
+                }
+            }
+            if let best, let png = UIImage(cgImage: best.image).pngData() {
+                return png
+            }
+        }
+        return nil
+    }
+
     private static func read(_ entry: Entry, archive: Archive, limit: Int) throws -> Data? {
         guard entry.type == .file, entry.uncompressedSize <= UInt64(limit) else { return nil }
         var data = Data()

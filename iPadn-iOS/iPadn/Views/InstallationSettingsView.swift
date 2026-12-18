@@ -566,7 +566,9 @@ struct InstallationSettingsView: View {
         }
         guard let diag = connectionDiagnostic, !diag.isHealthy else { return nil }
         if case .loopbackUnreachable = diag.status {
-            return AppText.text("确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）")
+            return loopback.isCellularOnly
+                ? AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再恢复。")
+                : AppText.text("确认手机已连接 Wi-Fi；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」即可安装（无需开飞行模式，不断电话与蓝牙）。")
         }
         return diag.advice.isEmpty ? nil : diag.advice
     }
@@ -901,7 +903,7 @@ private struct NativeInstallHelpSheet: View {
         NavigationStack {
             List {
                 Section("10.7.0.1 本机回环") {
-                    helpTopic("网络条件", detail: "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。")
+                    helpTopic("网络条件", detail: "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。")
                     if BuiltInLoopbackManager.isSupported {
                         helpTopic("内置回环", detail: "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。")
                     }

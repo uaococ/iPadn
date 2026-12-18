@@ -8004,16 +8004,6 @@
         }
       }
     },
-    "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN），并确保已连接 Wi-Fi；户外无 Wi-Fi 时可下完包后开启飞行模式再连回环。若降级了旧版代理，记得开启「阻止 App Store 更新」。"
-          }
-        }
-      }
-    },
     "无法连接本机安装服务。请先在 LocalDevVPN 中点按连接（或使用已开启 10.7.0.1 回环的代理工具），并确保已连接 Wi-Fi；若户外无 Wi-Fi，可先开启飞行模式再连接回环进行安装。": {
       "localizations": {
         "zh-Hans": {
@@ -10606,16 +10596,6 @@
         }
       }
     },
-    "确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "确认手机已连接 Wi-Fi（无 Wi-Fi 时可开启飞行模式后打开回环）"
-          }
-        }
-      }
-    },
     "确认通过外部链接下载？": {
       "localizations": {
         "zh-Hans": {
@@ -12206,16 +12186,6 @@
         }
       }
     },
-    "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关、Loon ≤ 3.5.3 / 支持 IP Rewrite 的旧版代理或 LocalDevVPN），并确保连着 Wi-Fi（无 Wi-Fi 时可下完包后开飞行模式再连回环）。降级旧版代理后记得开启「阻止 App Store 更新」。"
-          }
-        }
-      }
-    },
     "请先登录 Apple 账号": {
       "localizations": {
         "zh-Hans": {
@@ -12412,16 +12382,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请直接点按上方「重新配对」生成新的本机配对。"
-          }
-        }
-      }
-    },
-    "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关、已配置 10.7.0.1 路由的旧版代理或 LocalDevVPN）；也可先关闭 Wi-Fi 开启飞行模式后再连回环重试。"
           }
         }
       }
@@ -13914,16 +13874,6 @@
         }
       }
     },
-    "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要连接 Wi-Fi；户外无 Wi-Fi 时，可先下完安装包后开启飞行模式再连回环安装。"
-          }
-        }
-      }
-    },
     "需要重新安装并信任新的描述文件。": {
       "localizations": {
         "zh-Hans": {
@@ -15113,6 +15063,676 @@
           "stringUnit": {
             "state": "translated",
             "value": "「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。"
+          }
+        }
+      }
+    },
+    "安装进度": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装进度"
+          }
+        }
+      }
+    },
+    "主程序": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主程序"
+          }
+        }
+      }
+    },
+    "框架": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "框架"
+          }
+        }
+      }
+    },
+    "图像与媒体资源": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图像与媒体资源"
+          }
+        }
+      }
+    },
+    "其他资源": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他资源"
+          }
+        }
+      }
+    },
+    "签名描述文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名描述文件"
+          }
+        }
+      }
+    },
+    "文件共享": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件共享"
+          }
+        }
+      }
+    },
+    "检查与提取": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查与提取"
+          }
+        }
+      }
+    },
+    "提取高清应用图标": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提取高清应用图标"
+          }
+        }
+      }
+    },
+    "此安装包仅包含编译后的资源目录（Assets.car），未找到可直接提取的 PNG 图标。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此安装包仅包含编译后的资源目录（Assets.car），未找到可直接提取的 PNG 图标。"
+          }
+        }
+      }
+    },
+    "体积占用分布": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体积占用分布"
+          }
+        }
+      }
+    },
+    "查看原始 Info.plist": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看原始 Info.plist"
+          }
+        }
+      }
+    },
+    "安装包体积（压缩后）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装包体积（压缩后）"
+          }
+        }
+      }
+    },
+    "解包后总大小": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解包后总大小"
+          }
+        }
+      }
+    },
+    "总览": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总览"
+          }
+        }
+      }
+    },
+    "分类占比": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分类占比"
+          }
+        }
+      }
+    },
+    "%lld 个文件 · 压缩后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件 · 压缩后 %@"
+          }
+        }
+      }
+    },
+    "体积最大的文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体积最大的文件"
+          }
+        }
+      }
+    },
+    "没有找到匹配的内容。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到匹配的内容。"
+          }
+        }
+      }
+    },
+    "\n\n…（仅显示前 %lld 个字符，可搜索关键字或复制完整原文）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\n…（仅显示前 %lld 个字符，可搜索关键字或复制完整原文）"
+          }
+        }
+      }
+    },
+    "搜索键名或值": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索键名或值"
+          }
+        }
+      }
+    },
+    "复制 Info.plist": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 Info.plist"
+          }
+        }
+      }
+    },
+    "当前正在使用蜂窝数据，系统会拦截 10.7.0.1 本机回环。无需开启飞行模式，先保持回环开启，再下拉控制中心临时关闭「蜂窝数据」即可继续原生安装，装完再打开蜂窝数据。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前正在使用蜂窝数据，系统会拦截 10.7.0.1 本机回环。无需开启飞行模式，先保持回环开启，再下拉控制中心临时关闭「蜂窝数据」即可继续原生安装，装完再打开蜂窝数据。"
+          }
+        }
+      }
+    },
+    "无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
+          }
+        }
+      }
+    },
+    "蜂窝数据下回环被系统拦截": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蜂窝数据下回环被系统拦截"
+          }
+        }
+      }
+    },
+    "当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:%@ 的本机回环连接。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:%@ 的本机回环连接。"
+          }
+        }
+      }
+    },
+    "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。"
+          }
+        }
+      }
+    },
+    "请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。"
+          }
+        }
+      }
+    },
+    "请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
+          }
+        }
+      }
+    },
+    "无网络时系统不允许新启动回环，请先打开「蜂窝数据」或 Wi-Fi 开启内置回环后，再临时关闭「蜂窝数据」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无网络时系统不允许新启动回环，请先打开「蜂窝数据」或 Wi-Fi 开启内置回环后，再临时关闭「蜂窝数据」。"
+          }
+        }
+      }
+    },
+    "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再恢复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再恢复。"
+          }
+        }
+      }
+    },
+    "确认手机已连接 Wi-Fi；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」即可安装（无需开飞行模式，不断电话与蓝牙）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认手机已连接 Wi-Fi；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」即可安装（无需开飞行模式，不断电话与蓝牙）。"
+          }
+        }
+      }
+    },
+    "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。"
+          }
+        }
+      }
+    },
+    "Bundle ID 格式无效，仅支持英文字母、数字、连字符与点号（例如 com.example.app）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle ID 格式无效，仅支持英文字母、数字、连字符与点号（例如 com.example.app）。"
+          }
+        }
+      }
+    },
+    "体积变化": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体积变化"
+          }
+        }
+      }
+    },
+    "保存定制 IPA": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存定制 IPA"
+          }
+        }
+      }
+    },
+    "修改后将生成全新的未签名 IPA 副本，原始安装包不会被修改。生成的副本需使用签名工具重签后方可安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改后将生成全新的未签名 IPA 副本，原始安装包不会被修改。生成的副本需使用签名工具重签后方可安装。"
+          }
+        }
+      }
+    },
+    "共 %lld 个扩展（约 %@），可节省免费个人签名 App ID 配额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 个扩展（约 %@），可节省免费个人签名 App ID 配额"
+          }
+        }
+      }
+    },
+    "写入 UIFileSharingEnabled，自签安装后可在系统「文件」中访问文稿目录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入 UIFileSharingEnabled，自签安装后可在系统「文件」中访问文稿目录"
+          }
+        }
+      }
+    },
+    "分享定制 IPA": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享定制 IPA"
+          }
+        }
+      }
+    },
+    "安装包结构异常，已中止处理（%@）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装包结构异常，已中止处理（%@）。"
+          }
+        }
+      }
+    },
+    "定制 IPA 已导入到「下载」": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定制 IPA 已导入到「下载」"
+          }
+        }
+      }
+    },
+    "导入到「下载」": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入到「下载」"
+          }
+        }
+      }
+    },
+    "已导入到「下载」": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入到「下载」"
+          }
+        }
+      }
+    },
+    "已移除条目": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除条目"
+          }
+        }
+      }
+    },
+    "开启「文件」文档共享": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启「文件」文档共享"
+          }
+        }
+      }
+    },
+    "当前安装包不包含 Watch 或 App Clip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前安装包不包含 Watch 或 App Clip"
+          }
+        }
+      }
+    },
+    "当前安装包不包含应用扩展": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前安装包不包含应用扩展"
+          }
+        }
+      }
+    },
+    "新文件名": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新文件名"
+          }
+        }
+      }
+    },
+    "无法创建临时文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建临时文件"
+          }
+        }
+      }
+    },
+    "显示名称": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示名称"
+          }
+        }
+      }
+    },
+    "最低系统版本格式无效，请输入如 16.0 或 17.4。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低系统版本格式无效，请输入如 16.0 或 17.4。"
+          }
+        }
+      }
+    },
+    "正在分析安装包…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在分析安装包…"
+          }
+        }
+      }
+    },
+    "正在重新打包（%lld/%lld）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新打包（%lld/%lld）"
+          }
+        }
+      }
+    },
+    "此包已开启，勾选后将同时启用就地文档访问": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此包已开启，勾选后将同时启用就地文档访问"
+          }
+        }
+      }
+    },
+    "生成定制 IPA": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成定制 IPA"
+          }
+        }
+      }
+    },
+    "生成新安装包失败：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成新安装包失败：%@"
+          }
+        }
+      }
+    },
+    "生成结果": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成结果"
+          }
+        }
+      }
+    },
+    "移除 Watch 与 App Clip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 Watch 与 App Clip"
+          }
+        }
+      }
+    },
+    "移除应用扩展（PlugIns）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除应用扩展（PlugIns）"
+          }
+        }
+      }
+    },
+    "精简与增强": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精简与增强"
+          }
+        }
+      }
+    },
+    "约 %@，移除后可缩减包体积": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 %@，移除后可缩减包体积"
+          }
+        }
+      }
+    },
+    "自定义信息（留空保持不变）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义信息（留空保持不变）"
+          }
+        }
+      }
+    },
+    "裁剪与定制 IPA": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪与定制 IPA"
+          }
+        }
+      }
+    },
+    "请至少选择一项裁剪或修改项。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少选择一项裁剪或修改项。"
+          }
+        }
+      }
+    },
+    "这不是有效的 IPA 安装包。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是有效的 IPA 安装包。"
+          }
+        }
+      }
+    },
+    "重新打包完成": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打包完成"
           }
         }
       }
