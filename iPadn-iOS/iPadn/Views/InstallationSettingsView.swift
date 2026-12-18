@@ -165,13 +165,16 @@ struct InstallationSettingsView: View {
                         Label("配对凭证", systemImage: "key")
                     }
                     .accessibilityIdentifier("installation.pairing-credential-status")
+                    // The status capsule probes 10.7.0.1 itself, so it
+                    // also reports an external loopback tool; only the
+                    // built-in toggle below needs the NE entitlement.
+                    LabeledContent {
+                        liveLoopbackBadge
+                    } label: {
+                        Label("本机回环", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .accessibilityIdentifier("installation.loopback-live-status")
                     if BuiltInLoopbackManager.isSupported {
-                        LabeledContent {
-                            liveLoopbackBadge
-                        } label: {
-                            Label("本机回环", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        .accessibilityIdentifier("installation.loopback-live-status")
                         Toggle(isOn: builtInLoopbackBinding) {
                             Label {
                                 HStack(spacing: 8) {
