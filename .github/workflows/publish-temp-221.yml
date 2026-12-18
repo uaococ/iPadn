@@ -1,0 +1,45 @@
+name: Publish iPadn 221 temp
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iPadn-unsigned-ipa
+          path: release
+          run-id: 50268499404
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify and prepare
+        run: |
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path('release')
+          info=json.loads((root/'build-info.json').read_text())
+          ver=json.loads((root/'ipa-verification.json').read_text())
+          assert info['version']=='2.4.9-20261218.221+11577d0', info
+          assert str(info['build'])=='55', info
+          assert info['commit']=='11577d001bb633ee5a70da16cbe364bf1b3e6ac9', info
+          assert info['minimum_ios']=='16.0', info
+          assert ver['passed'] and ver['version']==info['version']
+          ipa=root/'iPadn-unsigned.ipa'
+          data=ipa.read_bytes(); assert len(data)==35543744, len(data)
+          digest=hashlib.sha256(data).hexdigest()
+          assert digest=='777ffb04a2d493432f05bbf86835b4c7f81d0e4be8b2a08bbd85b3d68b30597c', digest
+          asset=root/'iPadn-2.4.9-20261218.221+11577d0-unsigned.ipa'
+          ipa.rename(asset)
+          (root/(asset.name+'.sha256')).write_text(digest+'  '+asset.name+'\n')
+          (root/'notes.md').write_text('iPadn 2.4.9-20261218.221+11577d0\n\n内置 VPN 回环已删除，保留本机回环检测胶囊。\n')
+          print('verified',info,digest)
+          PY
+      - name: Publish latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" || true
+          gh release create latest "release/iPadn-2.4.9-20261218.221+11577d0-unsigned.ipa" "release/iPadn-2.4.9-20261218.221+11577d0-unsigned.ipa.sha256" release/build-info.json --repo "$GITHUB_REPOSITORY" --target 11577d001bb633ee5a70da16cbe364bf1b3e6ac9 --title "iPadn 2.4.9-20261218.221+11577d0" --notes-file release/notes.md --latest
