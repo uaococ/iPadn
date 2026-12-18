@@ -644,11 +644,11 @@ enum NativeInstaller {
             if isCellularOnlyActive() {
                 return AppText.text("当前正在使用蜂窝数据，系统会拦截 10.7.0.1 本机回环。无需开启飞行模式，先保持回环开启，再下拉控制中心临时关闭「蜂窝数据」即可继续原生安装，装完再打开蜂窝数据。")
             }
-            return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
+            return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
         case "pairing_file":
             return AppText.text("无法读取当前配对凭证，请重新配对或重新导入。")
         case "pairing" where isPairingTransportFailure(detail):
-            return AppText.text("10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用「内置回环」/ LocalDevVPN 后重试。")
+            return AppText.text("10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用 LocalDevVPN 后重试。")
         case "pairing" where lowered.contains("pair-verify") || lowered.contains("auth") || lowered.contains("srp"):
             return AppText.text("配对没有完成。请确认输入的配对码正确，然后重试。")
         case "pairing":
@@ -821,17 +821,8 @@ enum NativeInstaller {
         return net.hasCellular && !net.hasLAN
     }
 
-    /// Returns `true` when either Wi-Fi (`en0`) or Cellular Data (`pdp_ip0`)
-    /// has a routable address. iOS `nesessionmanager` refuses to start a brand-new
-    /// `NEPacketTunnelProvider` while zero physical network interfaces are active.
-    static func hasAnyPhysicalNetwork() -> Bool {
-        let net = physicalNetworkSummary()
-        return net.hasLAN || net.hasCellular
-    }
-
-    /// Lightweight live probe of `10.7.0.1` loopback reachability (works identically
-    /// for iPadn's built-in loopback and external proxy/VPN tools such as Stash, Loon,
-    /// Surge, or LocalDevVPN). Fast-paths the last known local `remoted` port (~5ms)
+    /// Lightweight live probe of `10.7.0.1` loopback reachability provided by
+    /// external proxy/VPN tools such as Stash, Loon, Surge, or LocalDevVPN. Fast-paths the last known local `remoted` port (~5ms)
     /// before falling back to a full 2.2s Bonjour discovery so mDNS jitter never
     /// causes false-negative "Disconnected" flips.
     static func probeLiveLoopback() async -> (reachable: Bool, port: UInt16) {
@@ -960,14 +951,14 @@ enum NativeInstaller {
                     status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: true),
                     title: AppText.text("仅扫描到局域网其他设备"),
                     summary: AppText.text("附近发现了 \(report.rejectedRemotePeerCount) 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。"),
-                    advice: AppText.text("请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。")
+                    advice: AppText.text("请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。")
                 )
             }
             return ConnectionDiagnostic(
                 status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
                 title: AppText.text("10.7.0.1 回环未连通"),
                 summary: AppText.text("本机回环地址 10.7.0.1:\(String(effectivePort)) 暂无响应，安装服务无法到达这台设备。"),
-                advice: AppText.text("请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
+                advice: AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
             )
         }
         guard hasPairingFile else {
@@ -997,7 +988,7 @@ enum NativeInstaller {
                     status: .tunnelFailed,
                     title: AppText.text("10.7.0.1 回环握手超时"),
                     summary: AppText.text("端口 \(String(effectivePort)) 虽有连接响应，但设备握手超时无返回。当前配对凭证未失效，无需反复重新配对。"),
-                    advice: AppText.text("常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用「内置回环」/ LocalDevVPN 后重试。")
+                    advice: AppText.text("常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用 LocalDevVPN 后重试。")
                 )
             case "pairing", "pairing_file":
                 return ConnectionDiagnostic(

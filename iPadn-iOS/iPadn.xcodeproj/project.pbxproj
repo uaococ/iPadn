@@ -145,7 +145,7 @@
 		142642DDC483CA865905799C = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			path = "Services/BuiltInLoopbackManager.swift";
+			path = "Services/LiveLoopbackMonitor.swift";
 			sourceTree = "<group>";
 		};
 		3A4495F960A9883B3206BB45 = {
@@ -1103,7 +1103,6 @@
 			children = (
 				DEF93E8F8AC229A0D98BBEFA,
 				87F88906E1FE65AD72091384,
-				82BA069C66798A19A9B5B449,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1115,7 +1114,6 @@
 				F2EB1709906F40C6F3CBB998,
 				4EDC8BFAFC6BD936B849F38C,
 				39E53A5B4D47BF25EC27D946,
-				44F582497743219F107E1229,
 			);
 			sourceTree = "<group>";
 		};
@@ -1429,7 +1427,6 @@
 			);
 			dependencies = (
 				5F2AABE8DFB1638A4A4E9731,
-				EBCC76C3FF48971C177B64CA,
 			);
 			name = iPadn;
 			packageProductDependencies = (
@@ -1657,140 +1654,6 @@
 				);
 			};
 		};
-		82BA069C66798A19A9B5B449 = {
-			isa = PBXFileReference;
-			explicitFileType = "wrapper.app-extension";
-			includeInIndex = 0;
-			path = iPadnLoopback.appex;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		1C9E57FBB292761F88CA8D23 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = PacketTunnelProvider.swift;
-			sourceTree = "<group>";
-		};
-		9A26E21E05B1E3A176B3BB8C = {
-			isa = PBXBuildFile;
-			fileRef = 1C9E57FBB292761F88CA8D23;
-		};
-		B16D2AF9D0F29DC704A70779 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.xml;
-			path = Info.plist;
-			sourceTree = "<group>";
-		};
-		44F582497743219F107E1229 = {
-			isa = PBXGroup;
-			children = (
-				1C9E57FBB292761F88CA8D23,
-				B16D2AF9D0F29DC704A70779,
-			);
-			path = iPadnLoopback;
-			sourceTree = "<group>";
-		};
-		9A4B11CA1EDBBB23A885C274 = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				9A26E21E05B1E3A176B3BB8C,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		753C2E211D5906BAE720E560 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadn.Loopback;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				INFOPLIST_FILE = "iPadnLoopback/Info.plist";
-				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 2.4.9;
-				CURRENT_PROJECT_VERSION = 55;
-				SKIP_INSTALL = YES;
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				ONLY_ACTIVE_ARCH = YES;
-				ENABLE_TESTABILITY = YES;
-			};
-			name = Debug;
-		};
-		83E1869820E35F9A57C4B0B8 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.local.iPadn.Loopback;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
-				TARGETED_DEVICE_FAMILY = "1,2";
-				INFOPLIST_FILE = "iPadnLoopback/Info.plist";
-				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 2.4.9;
-				CURRENT_PROJECT_VERSION = 55;
-				SKIP_INSTALL = YES;
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-			};
-			name = Release;
-		};
-		F12670905310D11F977C841E = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				753C2E211D5906BAE720E560,
-				83E1869820E35F9A57C4B0B8,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		E733ED0A4A3658B4B43805FC = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = F12670905310D11F977C841E;
-			buildPhases = (
-				9A4B11CA1EDBBB23A885C274,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = iPadnLoopback;
-			productName = iPadnLoopback;
-			productReference = 82BA069C66798A19A9B5B449;
-			productType = "com.apple.product-type.app-extension";
-		};
-		0E3F315409D35A9A5C42A4E5 = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 985959785319747668373CC6;
-			proxyType = 1;
-			remoteGlobalIDString = E733ED0A4A3658B4B43805FC;
-			remoteInfo = iPadnLoopback;
-		};
-		EBCC76C3FF48971C177B64CA = {
-			isa = PBXTargetDependency;
-			target = E733ED0A4A3658B4B43805FC;
-			targetProxy = 0E3F315409D35A9A5C42A4E5;
-		};
-		363BCFF5FCB5782632E7CE98 = {
-			isa = PBXBuildFile;
-			fileRef = 82BA069C66798A19A9B5B449;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-				);
-			};
-		};
 		6D1D40D9616D7E90F1E634C7 = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1798,7 +1661,6 @@
 			dstSubfolderSpec = 13;
 			files = (
 				29C296BFB12C7EC437BC3604,
-				363BCFF5FCB5782632E7CE98,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1829,7 +1691,6 @@
 			targets = (
 				28842F0FBEF7D211F304ACBC,
 				E56D0D10E7FBD5A0251B398D,
-				E733ED0A4A3658B4B43805FC,
 			);
 			packageReferences = (
 				9BC77B6C9BFAFB5749CF4757,

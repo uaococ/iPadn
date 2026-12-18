@@ -1956,36 +1956,6 @@
         }
       }
     },
-    "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS。仅在原生安装时按需开启；若正在使用 Stash 等自带回环的代理工具，保持关闭即可（系统同时仅允许一个 VPN 通道）。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS。仅在原生安装时按需开启；若正在使用 Stash 等自带回环的代理工具，保持关闭即可（系统同时仅允许一个 VPN 通道）。"
-          }
-        }
-      }
-    },
-    "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。"
-          }
-        }
-      }
-    },
-    "仅路由 10.7.0.1，不接管网络流量或 DNS；需连 Wi-Fi（无 Wi-Fi 时下完包开飞行模式）。使用 Stash 等自带回环的代理工具时保持关闭即可。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅路由 10.7.0.1，不接管网络流量或 DNS；需连 Wi-Fi（无 Wi-Fi 时下完包开飞行模式）。使用 Stash 等自带回环的代理工具时保持关闭即可。"
-          }
-        }
-      }
-    },
     "仍使用蜂窝数据下载": {
       "localizations": {
         "zh-Hans": {
@@ -2768,26 +2738,6 @@
         }
       }
     },
-    "内置回环": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内置回环"
-          }
-        }
-      }
-    },
-    "内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内置回环未能成功建立，请确认已允许系统 VPN 配置权限后重试。"
-          }
-        }
-      }
-    },
     "内置框架": {
       "localizations": {
         "zh-Hans": {
@@ -3338,16 +3288,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "原生安装"
-          }
-        }
-      }
-    },
-    "原生安装可选的内置回环，不用 LocalDevVPN。开启会断开当前 VPN；已用其他工具连接 10.7.0.1 时请保持关闭。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生安装可选的内置回环，不用 LocalDevVPN。开启会断开当前 VPN；已用其他工具连接 10.7.0.1 时请保持关闭。"
           }
         }
       }
@@ -6258,16 +6198,6 @@
         }
       }
     },
-    "已连通（内置）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连通（内置）"
-          }
-        }
-      }
-    },
     "已连通（外部工具）": {
       "localizations": {
         "zh-Hans": {
@@ -6506,36 +6436,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。"
-          }
-        }
-      }
-    },
-    "开启内置回环": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启内置回环"
-          }
-        }
-      }
-    },
-    "开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。"
-          }
-        }
-      }
-    },
-    "开启内置回环并重测": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开启内置回环并重测"
           }
         }
       }
@@ -14185,13 +14085,12 @@
         }
       }
     },
-    "10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用「内置回环」/ LocalDevVPN 后重试。": {
-      "extractionState": "manual",
+    "10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用 LocalDevVPN 后重试。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用「内置回环」/ LocalDevVPN 后重试。"
+            "value": "10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用 LocalDevVPN 后重试。"
           }
         }
       }
@@ -14493,13 +14392,12 @@
         }
       }
     },
-    "常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用「内置回环」/ LocalDevVPN 后重试。": {
-      "extractionState": "manual",
+    "常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用 LocalDevVPN 后重试。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用「内置回环」/ LocalDevVPN 后重试。"
+            "value": "常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用 LocalDevVPN 后重试。"
           }
         }
       }
@@ -15297,12 +15195,12 @@
         }
       }
     },
-    "无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
+    "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接 10.7.0.1 本机回环。请先开启回环工具（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
+            "value": "无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
           }
         }
       }
@@ -15337,32 +15235,22 @@
         }
       }
     },
-    "请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。": {
+    "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请确认本机回环已开启（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。"
+            "value": "请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。"
           }
         }
       }
     },
-    "请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
+    "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先打开回环工具并连接（如内置回环、Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
-          }
-        }
-      }
-    },
-    "无网络时系统不允许新启动回环，请先打开「蜂窝数据」或 Wi-Fi 开启内置回环后，再临时关闭「蜂窝数据」。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无网络时系统不允许新启动回环，请先打开「蜂窝数据」或 Wi-Fi 开启内置回环后，再临时关闭「蜂窝数据」。"
+            "value": "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。"
           }
         }
       }

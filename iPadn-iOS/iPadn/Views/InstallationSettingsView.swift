@@ -52,7 +52,7 @@ struct InstallationSettingsView: View {
         case checking, notImported, valid, untrusted, outdated
         case unavailable(String)
     }
-    @ObservedObject private var loopback = BuiltInLoopbackManager.shared
+    @ObservedObject private var loopback = LiveLoopbackMonitor.shared
     @Environment(\.scenePhase) private var scenePhase
     private var showingPairingGuide: Bool {
         if case .pairingGuide = activeSheet { return true }
@@ -165,73 +165,32 @@ struct InstallationSettingsView: View {
                         Label("配对凭证", systemImage: "key")
                     }
                     .accessibilityIdentifier("installation.pairing-credential-status")
-                    // The status capsule probes 10.7.0.1 itself, so it
-                    // also reports an external loopback tool; only the
-                    // built-in toggle below needs the NE entitlement.
+                    // The status capsule probes 10.7.0.1 itself and
+                    // reports an external loopback tool (LocalDevVPN or
+                    // a proxy tool); iPadn has no built-in VPN loopback.
                     LabeledContent {
                         liveLoopbackBadge
                     } label: {
                         Label("本机回环", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .accessibilityIdentifier("installation.loopback-live-status")
-                    if BuiltInLoopbackManager.isSupported {
-                        Toggle(isOn: builtInLoopbackBinding) {
-                            Label {
-                                HStack(spacing: 8) {
-                                    Text("内置回环")
-                                    if loopback.busy || loopback.isTransitioning {
-                                        ProgressView().controlSize(.small)
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "network")
-                            }
-                        }
-                        .disabled(loopback.busy || loopback.isTransitioning || busy)
-                        .accessibilityIdentifier("installation.builtin-loopback-toggle")
-                        if let error = loopback.lastError, !error.isEmpty {
-                            Text(verbatim: error)
-                                .font(.footnote)
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let diag = connectionDiagnostic,
-                           case .loopbackUnreachable = diag.status,
-                           !loopback.isConnected {
-                            Button("开启内置回环并重测") {
-                                Task {
-                                    if await loopback.startAndWait() {
-                                        checkConnection(manual: true)
-                                    }
-                                }
-                            }
-                            .buttonStyle(CapsuleButtonStyle())
-                            .disabled(loopback.busy || loopback.isTransitioning || busy)
-                            .accessibilityIdentifier("installation.builtin-loopback-quick-start")
-                        }
-                    }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let advice = diagnosticAdvice {
                             Text(verbatim: advice)
                         }
-                        if BuiltInLoopbackManager.isSupported {
-                            Text("开启内置回环会断开当前 VPN。已用其他工具连接 10.7.0.1 时，请保持关闭。")
-                        }
                     }
                 }
-                if BuiltInLoopbackManager.isSupported {
-                    Section {
-                        Button { activeSheet = .installHelp } label: {
-                            HStack {
-                                Label("安装帮助", systemImage: "questionmark.circle")
-                                Spacer()
-                                DisclosureChevron()
-                            }
+                Section {
+                    Button { activeSheet = .installHelp } label: {
+                        HStack {
+                            Label("安装帮助", systemImage: "questionmark.circle")
+                            Spacer()
+                            DisclosureChevron()
                         }
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("installation.help")
                     }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("installation.help")
                 }
                 if pairing.phase != .idle, !showingPairingGuide {
                     Section {
@@ -338,10 +297,6 @@ struct InstallationSettingsView: View {
             .onDisappear {
                 checkTask?.cancel(); checkTask = nil
                 loopback.stopLiveMonitoring()
-            }
-            .compatibleOnChange(of: loopback.isConnected) { connected in
-                connectionDiagnostic = nil
-                if !connected && working == .connection { checkTask?.cancel() }
             }
             .compatibleOnChange(of: loopback.liveState) { state in
                 guard let result = connectionDiagnostic else { return }
@@ -476,25 +431,6 @@ struct InstallationSettingsView: View {
             }
         }
     }
-    private var builtInLoopbackBinding: Binding<Bool> {
-        Binding(
-            get: { loopback.busy || loopback.isConnected || loopback.status == .connecting || loopback.status == .reasserting },
-            set: { enable in
-                UX.feedback()
-                connectionDiagnostic = nil
-                Task {
-                    if enable {
-                        if await loopback.startAndWait() {
-                            checkConnection(manual: false)
-                        }
-                    } else {
-                        loopback.stop()
-                    }
-                }
-            }
-        )
-    }
-
     /// One status capsule for the native/certificate pages: checking
     /// spinner, green check, orange warning, or a grey neutral label.
     private struct StatusBadge: View {
@@ -533,8 +469,6 @@ struct InstallationSettingsView: View {
         switch loopback.liveState {
         case .checking:
             StatusBadge(kind: .checking, text: "检测中…")
-        case .connectedBuiltIn:
-            StatusBadge(kind: .ok, text: "已连通（内置）")
         case .connectedExternal:
             StatusBadge(kind: .ok, text: "已连通（外部工具）")
         case .disconnected:
@@ -907,9 +841,6 @@ private struct NativeInstallHelpSheet: View {
             List {
                 Section("10.7.0.1 本机回环") {
                     helpTopic("网络条件", detail: "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。")
-                    if BuiltInLoopbackManager.isSupported {
-                        helpTopic("内置回环", detail: "仅路由 10.7.0.1 本机回环地址，不接管网络流量或 DNS；仅在原生安装时按需开启即可。")
-                    }
                     helpTopic("外部代理", detail: "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。")
                 }
                 Section("本机配对") {

@@ -52,18 +52,12 @@ done
 # Embed entitlements with ldid. The Xcode build above runs with signing
 # disabled, so without this step the IPA carries no entitlements at all and
 # SideStore/AltStore have nothing to inherit when re-signing: the App Group
-# (FairPlay decrypt staging container) and the Packet Tunnel entitlement
-# (built-in loopback, needed on both the host app and the loopback
-# extension) would both be lost. ldid fake-signing only writes the
-# entitlement blob into LC_CODE_SIGNATURE; it is not an Apple signature and
+# (FairPlay decrypt staging container) would be lost. ldid fake-signing
+# only writes the entitlement blob into LC_CODE_SIGNATURE; it is not an Apple signature and
 # the IPA still needs re-signing before installation.
 if ! command -v ldid >/dev/null 2>&1; then
   echo 'ldid is required to embed entitlements (brew install ldid).' >&2
   exit 1
-fi
-loopback_appex="$app_bundle/PlugIns/iPadnLoopback.appex"
-if [ -d "$loopback_appex" ]; then
-  ldid -S"$project_root/iPadnLoopback/iPadnLoopback.entitlements" "$loopback_appex/iPadnLoopback"
 fi
 ldid -S"$project_root/iPadn/iPadn.entitlements" "$app_bundle/iPadn"
 ditto -c -k --keepParent "$package_root/Payload" "$project_root/build/iPadn-unsigned.ipa"

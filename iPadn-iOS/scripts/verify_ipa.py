@@ -191,7 +191,6 @@ with zipfile.ZipFile(ipa) as archive:
     has_native_symbols = any(symbol in executable for symbol in native_symbols)
     native = has_native_symbols or (prefix + 'idevice-MIT.txt') in namelist
     extension = prefix + 'PlugIns/iPadnLiveActivity.appex/'
-    loopback_extension = prefix + 'PlugIns/iPadnLoopback.appex/'
     if native or os.environ.get('IPADN_REQUIRE_NATIVE') == '1':
         for symbol in native_symbols:
             assert symbol in executable, 'Native installation symbol missing: ' + symbol.decode()
@@ -199,27 +198,21 @@ with zipfile.ZipFile(ipa) as archive:
         assert extension + 'Info.plist' in namelist, 'Missing pairing Live Activity extension'
         extension_info = plistlib.loads(archive.read(extension + 'Info.plist'))
         assert extension_info['CFBundleIdentifier'].endswith('.LiveActivity'), 'Unexpected extension identifier'
-        if loopback_extension + 'Info.plist' in namelist:
-            loopback_info = plistlib.loads(archive.read(loopback_extension + 'Info.plist'))
-            assert loopback_info['CFBundleIdentifier'].endswith('.Loopback'), 'Unexpected loopback extension identifier'
         assert info.get('NSSupportsLiveActivities') is True, 'Live Activities not declared'
         for service in ['_remotepairing._tcp', '_remotepairing-pairable-host._tcp']:
             assert service in info.get('NSBonjourServices', []), 'Missing Bonjour service declaration: ' + service
     assert prefix + 'embedded.mobileprovision' not in namelist, 'Unexpected provisioning profile'
     # Entitlements must be embedded by ldid at packaging time; without them
-    # SideStore/AltStore re-signing cannot grant the App Group or the Packet
-    # Tunnel entitlement. _CodeSignature is therefore expected, not banned.
+    # SideStore/AltStore re-signing cannot grant the App Group.
+    # _CodeSignature is therefore expected, not banned. The built-in VPN
+    # loopback was removed: no loopback extension, no NE entitlement.
     main_entitlements = extract_entitlements(executable)
     assert 'group.b049540b2af108ef.1' in main_entitlements.get(
         'com.apple.security.application-groups', []), 'App Group entitlement missing from main executable'
-    assert 'packet-tunnel-provider' in main_entitlements.get(
-        'com.apple.developer.networking.networkextension', []), 'Packet Tunnel entitlement missing from main executable'
-    if loopback_extension + 'Info.plist' in namelist:
-        loopback_info = plistlib.loads(archive.read(loopback_extension + 'Info.plist'))
-        loopback_entitlements = extract_entitlements(
-            archive.read(loopback_extension + loopback_info['CFBundleExecutable']))
-        assert 'packet-tunnel-provider' in loopback_entitlements.get(
-            'com.apple.developer.networking.networkextension', []), 'Packet Tunnel entitlement missing from loopback extension'
+    assert 'com.apple.developer.networking.networkextension' not in main_entitlements, \
+        'NetworkExtension entitlement must not be embedded (built-in loopback removed)'
+    assert not any('iPadnLoopback.appex' in entry for entry in namelist), \
+        'Built-in loopback extension must not be bundled'
 
     executable_paths = [prefix + info['CFBundleExecutable']]
     for entry in sorted(archive.namelist()):
@@ -260,7 +253,7 @@ report = {
                'vendored runtime SHA-256 (bijective)', 'secret and binary scan clean',
                'third-party license notices (ZIPFoundation, RevealAnimations, SAPRuntime BSD/LGPL)',
                'FairPlayCore C core linked',
-               'no provisioning profile; App Group and Packet Tunnel entitlements embedded',
+               'no provisioning profile; App Group entitlement embedded, no NE entitlement or loopback extension',
                'standard mode',
                'Mach-O LC_BUILD_VERSION sdk >= ' + args.min_sdk if args.min_sdk else 'Mach-O LC_BUILD_VERSION present',
                'CADisableMinimumFrameDurationOnPhone=true' if args.require_high_refresh else 'high refresh opt-in checked',
