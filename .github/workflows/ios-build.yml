@@ -76,6 +76,11 @@ jobs:
           echo "version=${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
           echo "Build version: ${BUILD_VERSION}"
 
+      - name: Install ldid for embedding entitlements
+        run: |
+          brew install ldid
+          ldid -h 2>&1 | head -n 2 || true
+
       - name: Build unsigned device IPA
         env:
           IPADN_REQUIRE_NATIVE: '1'

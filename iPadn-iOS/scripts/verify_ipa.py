@@ -71,6 +71,48 @@ def inspect_macho_ios_versions(blob: bytes) -> list[dict[str, str]]:
     return _read_thin_ios_versions(blob, 0)
 
 
+LC_CODE_SIGNATURE = 0x1D
+CSMAGIC_EMBEDDED_ENTITLEMENTS = 0xFADE7171
+
+
+def extract_entitlements(data: bytes) -> dict:
+    """Return the entitlements dict embedded in a thin Mach-O, or {}."""
+    if len(data) < 32 or struct.unpack_from('<I', data, 0)[0] != MH_MAGIC_64:
+        return {}
+    ncmds = struct.unpack_from('<I', data, 16)[0]
+    cursor = 32
+    for _ in range(ncmds):
+        if cursor + 8 > len(data):
+            break
+        cmd, size = struct.unpack_from('<II', data, cursor)
+        if cmd == LC_CODE_SIGNATURE and cursor + 16 <= len(data):
+            sig_offset, sig_size = struct.unpack_from('<II', data, cursor + 8)
+            return _parse_superblob_entitlements(data[sig_offset:sig_offset + sig_size])
+        cursor += size
+    return {}
+
+
+def _parse_superblob_entitlements(blob: bytes) -> dict:
+    # SuperBlob: magic, length, count, then (type, offset) index entries.
+    if len(blob) < 12:
+        return {}
+    count = struct.unpack_from('>I', blob, 8)[0]
+    for i in range(count):
+        index_at = 12 + i * 8
+        if index_at + 8 > len(blob):
+            break
+        _slot_type, offset = struct.unpack_from('>II', blob, index_at)
+        if offset + 8 > len(blob):
+            continue
+        magic, length = struct.unpack_from('>II', blob, offset)
+        if magic == CSMAGIC_EMBEDDED_ENTITLEMENTS and offset + length <= len(blob):
+            try:
+                return plistlib.loads(blob[offset + 8:offset + length])
+            except Exception:
+                return {}
+    return {}
+
+
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('ipa', nargs='?', default=str(ROOT / 'build/iPadn-unsigned.ipa'))
@@ -164,7 +206,20 @@ with zipfile.ZipFile(ipa) as archive:
         for service in ['_remotepairing._tcp', '_remotepairing-pairable-host._tcp']:
             assert service in info.get('NSBonjourServices', []), 'Missing Bonjour service declaration: ' + service
     assert prefix + 'embedded.mobileprovision' not in namelist, 'Unexpected provisioning profile'
-    assert not any(name.startswith(prefix + '_CodeSignature/') for name in namelist), 'Unexpected signing envelope'
+    # Entitlements must be embedded by ldid at packaging time; without them
+    # SideStore/AltStore re-signing cannot grant the App Group or the Packet
+    # Tunnel entitlement. _CodeSignature is therefore expected, not banned.
+    main_entitlements = extract_entitlements(executable)
+    assert 'group.b049540b2af108ef.1' in main_entitlements.get(
+        'com.apple.security.application-groups', []), 'App Group entitlement missing from main executable'
+    assert 'packet-tunnel-provider' in main_entitlements.get(
+        'com.apple.developer.networking.networkextension', []), 'Packet Tunnel entitlement missing from main executable'
+    if loopback_extension + 'Info.plist' in namelist:
+        loopback_info = plistlib.loads(archive.read(loopback_extension + 'Info.plist'))
+        loopback_entitlements = extract_entitlements(
+            archive.read(loopback_extension + loopback_info['CFBundleExecutable']))
+        assert 'packet-tunnel-provider' in loopback_entitlements.get(
+            'com.apple.developer.networking.networkextension', []), 'Packet Tunnel entitlement missing from loopback extension'
 
     executable_paths = [prefix + info['CFBundleExecutable']]
     for entry in sorted(archive.namelist()):
@@ -205,7 +260,7 @@ report = {
                'vendored runtime SHA-256 (bijective)', 'secret and binary scan clean',
                'third-party license notices (ZIPFoundation, RevealAnimations, SAPRuntime BSD/LGPL)',
                'FairPlayCore C core linked',
-               'no provisioning profile or signing envelope',
+               'no provisioning profile; App Group and Packet Tunnel entitlements embedded',
                'standard mode',
                'Mach-O LC_BUILD_VERSION sdk >= ' + args.min_sdk if args.min_sdk else 'Mach-O LC_BUILD_VERSION present',
                'CADisableMinimumFrameDurationOnPhone=true' if args.require_high_refresh else 'high refresh opt-in checked',
