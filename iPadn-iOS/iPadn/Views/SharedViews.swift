@@ -33,6 +33,80 @@ enum ImageDownsampler {
         }
         return UIImage(data: data)
     }
+    /// Trims uniform transparent outer canvas padding found on macOS Big Sur+ App Store
+    /// icon PNGs (~10% transparent margin + drop shadow around an 824x824 squircle inside
+    /// a 1024x1024 canvas) so Mac icons fill iOS's squircle frame edge-to-edge without
+    /// looking shrunk inside a double border. Opaque images bail out in O(1).
+    static func trimTransparentIconPadding(_ image: UIImage) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        switch cg.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return image
+        default:
+            break
+        }
+        let width = cg.width
+        let height = cg.height
+        guard width >= 32, height >= 32, abs(width - height) <= max(2, width / 20) else { return image }
+
+        let bytesPerRow = width * 4
+        var rgba = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let rendered: Bool = rgba.withUnsafeMutableBytes { raw in
+            guard let ptr = raw.baseAddress,
+                  let ctx = CGContext(
+                      data: ptr,
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard rendered else { return image }
+
+        // Threshold at 200/255 ignores soft macOS outer drop shadows and finds the true icon squircle.
+        var minX = width
+        var maxX = -1
+        var minY = height
+        var maxY = -1
+        for y in 0..<height {
+            let rowStart = y * bytesPerRow
+            for x in 0..<width where rgba[rowStart + x * 4 + 3] >= 200 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+        guard maxX > minX, maxY > minY else { return image }
+
+        let left = minX
+        let right = width - 1 - maxX
+        let top = minY
+        let bottom = height - 1 - maxY
+        let minPad = max(2, Int((Double(width) * 0.04).rounded(.down)))
+        let maxPad = Int((Double(width) * 0.18).rounded(.up))
+        guard left >= minPad, right >= minPad, top >= minPad, bottom >= minPad,
+              left <= maxPad, right <= maxPad, top <= maxPad, bottom <= maxPad else {
+            return image
+        }
+
+        let boxW = maxX - minX + 1
+        let boxH = maxY - minY + 1
+        guard abs(boxW - boxH) <= max(4, width / 12) else { return image }
+
+        // Shave 1px inward to eliminate any dark drop-shadow antialiasing rim along the squircle edge.
+        let side = min(boxW, boxH) - 2
+        guard side >= 24 else { return image }
+        let originX = minX + (boxW - side) / 2
+        let originY = minY + (boxH - side) / 2
+        let cropRect = CGRect(x: originX, y: originY, width: side, height: side)
+        guard let cropped = cg.cropping(to: cropRect) else { return image }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
+    }
 }
 
 /// Centralized memory-pressure & background eviction coordinator across all image caches.
@@ -86,9 +160,10 @@ struct AppIcon: View {
         // An icon already in memory shows in the very first frame.
         let image = loaded.flatMap { $0.url == source ? $0.image : nil } ?? source.flatMap { IconCache.cached($0, size: size) }
         ZStack {
-            placeholder
             if let image {
-                Image(uiImage: image).resizable().interpolation(.medium).scaledToFit().transition(.opacity)
+                Image(uiImage: image).resizable().interpolation(.medium).scaledToFill().transition(.opacity)
+            } else {
+                placeholder
             }
         }
         .frame(width: size, height: size)
@@ -203,7 +278,8 @@ enum IconCache {
                 if url.isFileURL { data = try? Data(contentsOf: url) }
                 else { data = try? await URLSession.shared.data(from: url).0 }
                 guard let data, let image = UIImage(data: data) else { return nil }
-                return await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+                let thumb = await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
+                return ImageDownsampler.trimTransparentIconPadding(thumb)
             }
             pending[key] = task
             let image = await task.value
@@ -219,11 +295,11 @@ enum IconCache {
         let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 80 * 1024 * 1024; return cache
     }()
     static func remove(_ url: URL) {
-        cache.removeObject(forKey: "192|\(url.absoluteString)" as NSString)
-        cache.removeObject(forKey: "384|\(url.absoluteString)" as NSString)
+        cache.removeObject(forKey: "224|\(url.absoluteString)" as NSString)
+        cache.removeObject(forKey: "448|\(url.absoluteString)" as NSString)
     }
     /// List rows and the large detail icon keep separate, right-sized copies.
-    private static func pixels(for size: CGFloat) -> CGFloat { size <= 64 ? 192 : 384 }
+    private static func pixels(for size: CGFloat) -> CGFloat { size <= 64 ? 224 : 448 }
     private static func key(_ url: URL, _ size: CGFloat) -> NSString { "\(Int(pixels(for: size)))|\(url.absoluteString)" as NSString }
     static func cost(of image: UIImage) -> Int {
         Int(image.size.width * image.scale * image.size.height * image.scale * 4)

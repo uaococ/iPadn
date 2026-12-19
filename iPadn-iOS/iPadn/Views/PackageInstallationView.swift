@@ -42,6 +42,7 @@ struct PackageInstallationView: View {
     @State private var followUpTask: Task<Void, Never>?
     /// Native installation only: keep the App Store from offering updates.
     @State private var blockUpdates = false
+    @ObservedObject private var loopbackMonitor = LiveLoopbackMonitor.shared
     /// The downloaded package was auto-deleted after native install (2.4.6).
     @State private var packageDeletedAfterInstall = false
     private var native: Bool { store.settings.usesNativeInstallation }
@@ -50,6 +51,14 @@ struct PackageInstallationView: View {
     private var isNativeCancellable: Bool { nativePhase?.isCancellable == true }
     private var isLockedInSystemInstall: Bool { nativePhase?.isCancellable == false }
     private var canCancel: Bool { busy || isNativeCancellable }
+    /// 2.5.0 item 7: native install of a known proxy/VPN app while an
+    /// external loopback is connected — overwriting it may kill the
+    /// extension providing 10.7.0.1 mid-install.
+    private var isLoopbackSelfUpdateRisk: Bool {
+        guard native, NativeInstaller.isSystemVersionSupported else { return false }
+        guard case .connectedExternal = loopbackMonitor.liveState else { return false }
+        return NativeInstaller.isKnownLoopbackVPNApp(bundleID: job.app.bundleID, name: job.app.name)
+    }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }
     /// Item 123: only the account the IPA file itself is bound to,
     /// never the currently signed-in account or the download record.
@@ -84,6 +93,7 @@ struct PackageInstallationView: View {
         // (blank for non-native methods), so the sheet height never
         // changes when switching methods. No expand animation.
         var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
+        if isLoopbackSelfUpdateRisk { height += 112 }
         if showsProgress { height += 76 }
         if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
         return height
@@ -92,6 +102,30 @@ struct PackageInstallationView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 rowCard
+                if isLoopbackSelfUpdateRisk {
+                    // Item 7 (2.5.0): proxy/VPN self-update warning, between
+                    // the app card and the update-blocking toggle card.
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.body)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("代理软件自更新提醒")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
+                            Text("若当前正用 \(AppShortName.of(job.app.name)) 提供本机回环，覆盖更新会中断回环并导致安装失败。请先改用 LocalDevVPN 或其他回环工具，再安装。")
+                                .font(.footnote)
+                                .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(Color.orange.opacity(0.14),
+                                in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .accessibilityIdentifier("installation.loopback-self-update-warning")
+                }
                 if supportsUpdateBlocking {
                     // Item 130: always reserve this row's space; the
                     // toggle is only visible for native installation,
@@ -163,7 +197,8 @@ struct PackageInstallationView: View {
             }.disabled(isLockedInSystemInstall || cancelling) } }
             .interactiveDismissDisabled(isLockedInSystemInstall || cancelling)
             .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
-            .onDisappear { cancelInstallation(silent: true) }
+            .onAppear { loopbackMonitor.startLiveMonitoring() }
+            .onDisappear { loopbackMonitor.stopLiveMonitoring(); cancelInstallation(silent: true) }
             .alert(attempted && native ? "安装失败" : "安装未开始", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
                 Button("知道了", role: .cancel) { issue = nil }
             } message: { Text(issue ?? "") }
@@ -248,6 +283,11 @@ struct PackageInstallationView: View {
     /// Hands the package to the system installer and waits for it to finish.
     private func requestNativeInstallation() {
         guard !busy, !cancelling, nativePhase == nil else { return }
+        if manager.isAutoInstalling(bundleID: job.app.bundleID) {
+            UX.warning()
+            issue = AppText.text("后台自动安装正在安装此应用，请等待其完成后再试。")
+            return
+        }
         UX.feedback()
         followUpTask?.cancel(); followUpTask = nil
         installTask?.cancel()

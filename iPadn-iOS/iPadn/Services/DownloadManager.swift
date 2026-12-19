@@ -1994,6 +1994,20 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
+    func isAutoInstalling(bundleID: String) -> Bool {
+        let normalized = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty, let active = autoInstalling else { return false }
+        if let ext = externalSilentTargets[active.id],
+           ext.job.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized {
+            return true
+        }
+        if let job = jobs.first(where: { $0.id == active.id }),
+           job.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized {
+            return true
+        }
+        return false
+    }
+
     func notifyDownloadCompleted(name: String, version: String) {
         let detail = version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : "\(name) \(version)"
         notify(title: AppText.text("安装包已准备好"), body: detail)

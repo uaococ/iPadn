@@ -626,6 +626,54 @@ enum NativeInstaller {
 
     // MARK: Messages
 
+    /// Recognizes proxy / VPN / loopback apps whose Network Extension gets killed by iOS
+    /// mid-upgrade when overwriting the app over its own external `10.7.0.1` loopback.
+    nonisolated static func isKnownLoopbackVPNApp(bundleID: String?, name: String? = nil) -> Bool {
+        let bid = (bundleID ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let title = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let knownBundlePrefixes = [
+            "com.nssurge.",
+            "com.liguangming.shadowrocket",
+            "ws.stash.",
+            "com.ruikq.loon",
+            "com.crossutility.quantumult",
+            "com.egernapp.",
+            "com.nebula.clashmi",
+            "com.nebula.karing",
+            "io.nekohasekai.sfa",
+            "com.jkcoxson.localdevvpn",
+            "com.sidestore.localdevvpn",
+            "com.stossy11.stosvpn",
+            "com.wireguard.ios",
+            "com.metacubex.",
+            "com.follow.clash",
+            "com.west2online."
+        ]
+        if !bid.isEmpty {
+            if knownBundlePrefixes.contains(where: { bid.hasPrefix($0) }) { return true }
+            let bundleKeywords = [
+                "shadowrocket", "quantumult", "localdevvpn", "stosvpn",
+                "clashmi", "clashbox", "clashverge", "clash.meta", "mihomo",
+                "sing-box", "singbox", "egern", "karing"
+            ]
+            if bundleKeywords.contains(where: { bid.contains($0) }) { return true }
+        }
+
+        if !title.isEmpty {
+            // Avoid game false positives such as "Clash of Clans" / "Clash Royale".
+            if title.contains("of clans") || title.contains("royale") { return false }
+            let exactOrStrongKeywords = [
+                "shadowrocket", "quantumult", "localdevvpn", "stosvpn",
+                "clash mi", "clash -", "sing-box", "网络代理工具", "代理工具"
+            ]
+            if exactOrStrongKeywords.contains(where: { title.contains($0) }) { return true }
+            let exactNames: Set<String> = ["surge", "surge 5", "surge 6", "stash", "loon", "egern", "karing", "clash", "wireguard"]
+            if exactNames.contains(title) { return true }
+        }
+        return false
+    }
+
     private static func isPairingTransportFailure(_ detail: String) -> Bool {
         let lowered = detail.lowercased()
         let transportMarkers = [
@@ -667,11 +715,17 @@ enum NativeInstaller {
         case "package":
             return AppText.text("无法读取安装包文件，请重新下载。")
         case "upload":
+            if isKnownLoopbackVPNApp(bundleID: bundleID) && isPairingTransportFailure(detail) {
+                return AppText.text("安装过程中 10.7.0.1 回环连接断开。若当前正通过此代理/VPN 应用提供回环，覆盖安装它自身时系统会先停止其网络扩展导致中断。请改用 LocalDevVPN 或其他回环工具后重试。")
+            }
             return lowered.contains("nospace") || lowered.contains("no space") ? AppText.text("设备存储空间不足，无法安装。") : AppText.text("安装包传输中断，请保持 LocalDevVPN 连接后重试。")
         case "install":
             if lowered.contains("coordinated app install already exists")
                 || (lowered.contains("ixerrordomain") && lowered.contains("code=46")) {
-                return AppText.text("系统正在安装或排队更新此应用，暂时无法同时安装。请先打开系统 App Store 等待或取消该应用的更新队列，然后重试。")
+                return AppText.text("系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 检查主屏幕是否有灰掉/带云朵的图标，或 App Store 正在后台自动更新（建议暂时关闭「系统设置 › App › App Store › App 更新」）；\n2. 若 App Store 并无更新队列，通常是上一次安装中断导致系统服务卡住，请重启手机清空安装队列后再试；\n3. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。")
+            }
+            if isKnownLoopbackVPNApp(bundleID: bundleID) && isPairingTransportFailure(detail) {
+                return AppText.text("安装过程中 10.7.0.1 回环连接断开。若当前正通过此代理/VPN 应用提供回环，覆盖安装它自身时系统会先停止其网络扩展导致中断。请改用 LocalDevVPN 或其他回环工具后重试。")
             }
             if lowered.contains("0xe8008015")
                 || lowered.contains("0xe800801f")
