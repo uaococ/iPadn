@@ -1,51 +1,13 @@
-## iPadn 2.4.4（Build 50）
+## iPadn 2.5.1（Build 57）
 
-### 修复与改进
+### 本版改动
 
-- **修复 Apple Arcade 游戏下载返回 HTTP 403 的问题，并补齐历史版本与自动领证支持。**
-  - 为下载票据与历史版本查询新增多端点回退链（`ent/download` → `volumeStoreDownloadProduct` → `redownload` → `updateProduct` → `backgroundUpdateProduct`），并按账号与应用缓存可用端点以减少重复 403。
-  - 规范化各端点错误码（如未领证提示统一映射至 `9610`），未领取的 Apple Arcade 游戏支持一键获取与仅添加到已购。
-- **修复 Google 等部分免费应用下载后因非个性化 UUID 通用授权导致无法解密的问题。**
-  - 对齐下载票据参数（派生序列号、`kbsync` 与桌面端请求头），使 Apple 返回传统账号绑定 `sinf`；先前版本下载的旧包删除后用本版本重新下载即可正常解密。
-  - 更新 UUID 通用授权解密失败提示（同步 11 语种），直接引导删除旧包后重新下载。
-- **双重验证改为先后台静默验证，并修复 iPad 键盘恢复与关闭回弹问题。**
-  - 下载、领证与拉取完整版本列表触发验证时，先在后台尝试静默通过，仅在 Apple 确实要求 6 位验证码时才弹出验证页，并避免重复推送验证码。
-  - 修复自动验证或手动验证通过后关闭页面瞬间再次弹出键盘的问题。
-  - 修复 iPadOS 系统双重验证码弹窗顶掉软键盘后点击输入框无法重新唤起键盘的问题。
-- **修复下架后重新上架的应用（如 sing-box MT 等）在已购账号下丢失旧版本历史的问题。**
-  - 开启「从 Apple 获取完整版本列表」时，将 Apple 官方版本 ID 与第三方历史版本源去重并集合并，保留下架前的全部旧版本记录。
-- **取消 `.zip` 文件默认关联，保留 `.ipa` 文件关联。**
-  - 从 `CFBundleDocumentTypes` 移除 `public.zip-archive`，避免在「文件」或第三方应用中误接管普通压缩包。
+- **删除桌面与锁屏小组件。** 旧的快捷入口小组件（搜索、下载、已购、检查更新）已移除，添加小组件列表中不再出现 iPadn；桌面上已添加的旧小组件更新后失效，可手动移除。下载进度与配对两个灵动岛（实时活动）保留不变，锁屏下载进度横幅照常显示。
+- **灵动岛扩展补齐 App Group 权限。** 打包时主 App 与 Live Activity 扩展都写入同一 App Group（仅 application-groups 一项），成品 IPA 打包验证会同时断言两者。
+- **修复单操作左滑图标。** 列表行左滑只露出一个操作时，图标、颜色与类型改用该操作自身的定义，不再写死为红色垃圾桶；现有删除左滑显示不变。
+- **iPad 下载页弹窗尺寸。** 下载页分享、浏览安装包内容、安装包信息、裁剪与定制 IPA 四个弹窗在 iPad 上使用表单尺寸，不再撑成超大页面；iPhone 显示不变。
+- 版本号升至 2.5.1（Build 57）。
 
-### 分发方式与开源说明
+### 分发方式
 
-官方编译版未签名 IPA 及同版本主仓库源码归档统一通过赞助群和 [@ipadn_bot](https://t.me/ipadn_bot) 获取。请自行签名后安装。
-
-- 官方完整版 `iPadn-2.4.4-unsigned.ipa` 包含实时活动、小组件和内置回环扩展（完整签名需 3 个 App ID；免费个人自签在签名工具中移除不需要的扩展即可，本版本起不再单独发布 Lite 精简版）。
-- 源码归档 `source-v2.4.4.tar.gz` 对应同版本主仓库，遵循 GPL-2.0-or-later。
-
-[爱发电](https://afdian.com/a/mengangs) 仅为赞助入口。一次性赞助，非强制按月缴费，仅因爱发电平台限制显示为「月」；也欢迎多选月份多多支持，后续如有新项目会优先向高赞助用户开放。公开仓库保留在 v2.3.5，[官方频道](https://t.me/ipadn_official) 仅发布文字公告。
-
-### English
-
-#### Fixes & Improvements
-
-- **Fixed Apple Arcade HTTP 403 download failures, including historical versions and automatic license claims.**
-  - Added a multi-endpoint fallback chain (`ent/download` → `volumeStoreDownloadProduct` → `redownload` → `updateProduct` → `backgroundUpdateProduct`) with per-session endpoint caching and normalized error codes so unclaimed Arcade titles can be claimed automatically.
-- **Fixed FairPlay decryption failures on free apps such as Google caused by universal UUID SINFs.**
-  - Aligned download ticket parameters (derived serial number, `kbsync`, and updated desktop headers) so Apple issues a classic account-bound `sinf` that decrypts normally; delete older IPAs downloaded on earlier versions and re-download in 2.4.4 to decrypt.
-  - Updated the universal UUID SINF failure guidance across all 11 languages to direct users to re-download in the current version.
-- **Background silent two-factor verification first, plus iPad keyboard recovery and dismiss bounce fixes.**
-  - Verification triggered by downloads, license claims, or version lookups now attempts silent sign-in in the background first and only opens the 6-digit code sheet when Apple actually requires a code (without sending duplicate prompts).
-  - Prevented the numeric keyboard from bouncing open while the verification sheet is dismissing.
-  - Fixed an iPadOS issue where tapping the 6-digit code boxes could not restore the software keyboard after Apple's system 2FA popup dismissed it.
-- **Preserved pre-delisting version history for re-listed apps on owned accounts.**
-  - Official Apple version lists now merge deduplicated third-party historical version IDs in descending order so re-listed apps (such as sing-box MT) no longer hide older versions after re-listing.
-- **Removed `.zip` document association while keeping `.ipa`.**
-  - Dropped `public.zip-archive` from `CFBundleDocumentTypes` so iPadn no longer claims ordinary `.zip` archives.
-
-#### Distribution Notice
-
-The sponsor group and [@ipadn_bot](https://t.me/ipadn_bot) provide the official unsigned IPA (`iPadn-2.4.4-unsigned.ipa`) and matching main-repository source archive (`source-v2.4.4.tar.gz`) under GPL-2.0-or-later. Sign the IPA before installing. Starting with v2.4.4, only the full unsigned IPA is shipped (free personal-team signers can strip extensions in their signing tool).
-
-[Afdian](https://afdian.com/a/mengangs) accepts one-time sponsorships. Its monthly display is a platform limitation. No recurring payment is required. Extra months of support are welcome, with priority access to future projects for higher contributors. The public repository stays archived at v2.3.5. The [official channel](https://t.me/ipadn_official) posts text announcements only.
+未签名 IPA，请自行签名后安装。包内含主 App 与 Live Activity 扩展两个二进制，签名时请保留扩展。

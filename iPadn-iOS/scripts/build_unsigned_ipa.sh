@@ -60,5 +60,13 @@ if ! command -v ldid >/dev/null 2>&1; then
   exit 1
 fi
 ldid -S"$project_root/iPadn/iPadn.entitlements" "$app_bundle/iPadn"
+# The Live Activity extension carries the same App Group as the main app
+# (application-groups only, no other entitlement), so re-signing can grant
+# both binaries the same shared container.
+for appex in "$app_bundle"/PlugIns/*.appex; do
+  [ -d "$appex" ] || continue
+  appex_name="$(basename "$appex" .appex)"
+  ldid -S"$project_root/iPadn/iPadn.entitlements" "$appex/$appex_name"
+done
 ditto -c -k --keepParent "$package_root/Payload" "$project_root/build/iPadn-unsigned.ipa"
 echo "Created $project_root/build/iPadn-unsigned.ipa (requires your signing tool before installation)."

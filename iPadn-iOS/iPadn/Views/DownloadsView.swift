@@ -109,6 +109,7 @@ struct DownloadsView: View {
             }
         }) { file in
             ShareSheet(items: [file.url])
+                .compatibleFormSheetSizing()
                 .onAppear { presentedShareURL = file.url }
         }
         .sheet(item: $browsingContents) { target in
@@ -121,6 +122,7 @@ struct DownloadsView: View {
                     }
             }
             .presentationDetents([.medium, .large])
+            .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $inspectingPackage) { target in
@@ -133,6 +135,7 @@ struct DownloadsView: View {
                     }
             }
             .presentationDetents([.fraction(0.75), .large])
+            .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $repackaging) { target in
@@ -145,6 +148,7 @@ struct DownloadsView: View {
                     }
             }
             .presentationDetents([.large])
+            .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }

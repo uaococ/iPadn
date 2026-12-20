@@ -11,7 +11,6 @@ struct iPadnLiveActivityBundle: WidgetBundle {
         if #available(iOS 16.2, *) {
             DownloadLiveActivity()
         }
-        ShortcutsWidget()
     }
 }
 

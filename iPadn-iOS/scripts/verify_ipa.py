@@ -213,6 +213,24 @@ with zipfile.ZipFile(ipa) as archive:
         'NetworkExtension entitlement must not be embedded (built-in loopback removed)'
     assert not any('iPadnLoopback.appex' in entry for entry in namelist), \
         'Built-in loopback extension must not be bundled'
+    # Exactly one extension (Live Activity), carrying the same App Group as
+    # the main app and no NetworkExtension entitlement.
+    appex_infos = sorted(
+        entry for entry in namelist
+        if entry.startswith(prefix + 'PlugIns/') and entry.endswith('.appex/Info.plist'))
+    assert appex_infos == [prefix + 'PlugIns/iPadnLiveActivity.appex/Info.plist'], \
+        f'Expected only the Live Activity extension, got {appex_infos}'
+    live_info = plistlib.loads(archive.read(appex_infos[0]))
+    live_executable = archive.read(
+        appex_infos[0][:-len('Info.plist')] + live_info['CFBundleExecutable'])
+    live_entitlements = extract_entitlements(live_executable)
+    assert 'group.b049540b2af108ef.1' in live_entitlements.get(
+        'com.apple.security.application-groups', []), \
+        'App Group entitlement missing from Live Activity extension'
+    assert 'com.apple.developer.networking.networkextension' not in live_entitlements, \
+        'NetworkExtension entitlement must not be embedded in Live Activity extension'
+    assert b'app.local.iPadn.shortcuts' not in live_executable, \
+        'Removed shortcuts widget must not be bundled'
 
     executable_paths = [prefix + info['CFBundleExecutable']]
     for entry in sorted(archive.namelist()):
@@ -253,7 +271,7 @@ report = {
                'vendored runtime SHA-256 (bijective)', 'secret and binary scan clean',
                'third-party license notices (ZIPFoundation, RevealAnimations, SAPRuntime BSD/LGPL)',
                'FairPlayCore C core linked',
-               'no provisioning profile; App Group entitlement embedded, no NE entitlement or loopback extension',
+               'no provisioning profile; App Group entitlement embedded in main app and Live Activity extension, no NE entitlement or loopback extension',
                'standard mode',
                'Mach-O LC_BUILD_VERSION sdk >= ' + args.min_sdk if args.min_sdk else 'Mach-O LC_BUILD_VERSION present',
                'CADisableMinimumFrameDurationOnPhone=true' if args.require_high_refresh else 'high refresh opt-in checked',

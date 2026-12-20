@@ -900,18 +900,18 @@ private struct RevealDeleteModifier: ViewModifier {
                     .frame(width: max(0, abs(driver.offset)))
                     .clipped() // Only the revealed controls have a stationary viewport.
                 } else if abs(driver.offset) > 1 {
-                    Button(role: .destructive, action: commit) {
+                    Button(role: primary.role, action: commit) {
                         Group {
                             if style == .compact {
                                 Text(title).font(.subheadline).foregroundStyle(.white)
                                     .frame(width: max(actionSize, driver.actionWidth), height: compactHeight)
-                                    .background(Color.red, in: Capsule())
+                                    .background(primary.tint, in: Capsule())
                             } else {
                                 VStack(spacing: 6 * actionSize / 52) {
-                                    RevealActionIcon(symbol: "trash.fill", visibility: RevealActionIcon.quantizedVisibility(min(Double(driver.actionScale), driver.actionOpacity)))
+                                    RevealActionIcon(symbol: primary.systemImage, visibility: RevealActionIcon.quantizedVisibility(min(Double(driver.actionScale), driver.actionOpacity)))
                                         .frame(width: actionSize, height: actionSize)
                                         .frame(width: driver.actionWidth, height: actionSize)
-                                        .background(Color.red, in: Capsule())
+                                        .background(primary.tint, in: Capsule())
                                     Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
