@@ -15615,16 +15615,6 @@
         }
       }
     },
-    "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 检查主屏幕是否有灰掉/带云朵的图标，或 App Store 正在后台自动更新（建议暂时关闭「系统设置 › App › App Store › App 更新」）；\n2. 若 App Store 并无更新队列，通常是上一次安装中断导致系统服务卡住，请重启手机清空安装队列后再试；\n3. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 检查主屏幕是否有灰掉/带云朵的图标，或 App Store 正在后台自动更新（建议暂时关闭「系统设置 › App › App Store › App 更新」）；\n2. 若 App Store 并无更新队列，通常是上一次安装中断导致系统服务卡住，请重启手机清空安装队列后再试；\n3. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。"
-          }
-        }
-      }
-    },
     "后台自动安装正在安装此应用，请等待其完成后再试。": {
       "localizations": {
         "zh-Hans": {
@@ -15661,6 +15651,256 @@
           "stringUnit": {
             "state": "translated",
             "value": "验证码只会发到登录了这个 Apple 账户的 iPhone、iPad 或 Mac，不会发短信。\n1. 请先确认账号邮箱与密码无误（Apple 防枚举机制不会在验证前提示密码错误）。\n2. 在受信任设备上出现「Apple 账户登录请求」时点按「允许」。\n3. 没有出现时，可以在那台设备的「设置 › [你的姓名] › 登录与安全 › 获取验证码」中获取，同样可以用来验证。\n4. 仍然没有收到，点按「重新发送验证码」。频繁请求时 Apple 可能会暂时不发送，请稍候再试。\n\n获取免费应用时也需要验证，是因为 Apple 账户要求免费下载输入密码。可以在登录了该账户的设备上打开「设置 › 媒体与购买项目 › 密码设置」，关闭「免费下载」的「需要密码」（使用面容 ID 购买时没有这个选项）。"
+          }
+        }
+      }
+    },
+    "禁用 iOS 26 液态玻璃（兼容外观）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用 iOS 26 液态玻璃（兼容外观）"
+          }
+        }
+      }
+    },
+    "此包已声明 UIDesignRequiresCompatibility": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此包已声明 UIDesignRequiresCompatibility"
+          }
+        }
+      }
+    },
+    "写入 UIDesignRequiresCompatibility，修复旧版界面在 iOS 26/27 的毛玻璃错位": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入 UIDesignRequiresCompatibility，修复旧版界面在 iOS 26/27 的毛玻璃错位"
+          }
+        }
+      }
+    },
+    "移除机型限制（UISupportedDevices）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除机型限制（UISupportedDevices）"
+          }
+        }
+      }
+    },
+    "移除设备白名单限制，便于在更多机型或 iPad 上安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除设备白名单限制，便于在更多机型或 iPad 上安装"
+          }
+        }
+      }
+    },
+    "当前安装包未设置机型限制": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前安装包未设置机型限制"
+          }
+        }
+      }
+    },
+    "支持 iPad 分屏与多任务": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持 iPad 分屏与多任务"
+          }
+        }
+      }
+    },
+    "将 UIRequiresFullScreen 改为 false，解锁 iPad 分屏与台前调度": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 UIRequiresFullScreen 改为 false，解锁 iPad 分屏与台前调度"
+          }
+        }
+      }
+    },
+    "写入 UIRequiresFullScreen = false，确保允许 iPad 分屏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入 UIRequiresFullScreen = false，确保允许 iPad 分屏"
+          }
+        }
+      }
+    },
+    "开启 120Hz 高刷新率支持": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启 120Hz 高刷新率支持"
+          }
+        }
+      }
+    },
+    "此包已声明 ProMotion 高刷新率": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此包已声明 ProMotion 高刷新率"
+          }
+        }
+      }
+    },
+    "写入 CADisableMinimumFrameDurationOnPhone，在支持 ProMotion 的设备上启用高刷": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入 CADisableMinimumFrameDurationOnPhone，在支持 ProMotion 的设备上启用高刷"
+          }
+        }
+      }
+    },
+    "兼容与显示": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兼容与显示"
+          }
+        }
+      }
+    },
+    "替换应用图标": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换应用图标"
+          }
+        }
+      }
+    },
+    "更换已选图标": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换已选图标"
+          }
+        }
+      }
+    },
+    "版本号": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本号"
+          }
+        }
+      }
+    },
+    "所选图标图片无效或已损坏，请重新选择图片。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选图标图片无效或已损坏，请重新选择图片。"
+          }
+        }
+      }
+    },
+    "发送到 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到 %@"
+          }
+        }
+      }
+    },
+    "正在发送到 %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送到 %@…"
+          }
+        }
+      }
+    },
+    "发送到签名工具": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到签名工具"
+          }
+        }
+      }
+    },
+    "找不到安装包文件，请刷新后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到安装包文件，请刷新后重试。"
+          }
+        }
+      }
+    },
+    "仅支持发送 IPA 安装包。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持发送 IPA 安装包。"
+          }
+        }
+      }
+    },
+    "无法生成工具跳转链接。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成工具跳转链接。"
+          }
+        }
+      }
+    },
+    "无法打开 %@，请确认该应用已安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 %@，请确认该应用已安装。"
+          }
+        }
+      }
+    },
+    "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。"
           }
         }
       }

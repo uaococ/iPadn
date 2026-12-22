@@ -275,6 +275,7 @@ struct PackagesView: View {
                                             }
                                             Button("保存到文件", systemImage: "folder") { exportFile(url, suggestedName: suggestedName, kind: .save) }
                                             Button("分享 IPA", systemImage: "square.and.arrow.up") { exportFile(url, suggestedName: suggestedName, kind: .share) }
+                                            SideloadHandoffContextMenu(fileURL: url)
                                         }
                                         // 删除文件 (item 97): file and its decrypt record
                                         // go together, immediately, no confirmation.

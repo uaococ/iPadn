@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Lightweight IPA trimming and Info.plist customization tool for unencrypted / decrypted packages.
 struct PackageRepackagerView: View {
@@ -12,6 +13,8 @@ struct PackageRepackagerView: View {
     @State private var summary: PackageRepackagerService.Summary?
     @State private var loadError: String?
     @State private var options = PackageRepackagerService.Options()
+    @State private var pickedIconItem: PhotosPickerItem?
+    @State private var customIconPreview: UIImage?
     @State private var running = false
     @State private var progressValue: Double = 0
     @State private var progressText = ""
@@ -25,7 +28,16 @@ struct PackageRepackagerView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    AppIcon(url: iconURL, size: 54)
+                    if let customIconPreview {
+                        Image(uiImage: customIconPreview)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 54, height: 54)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(.separator), lineWidth: 0.5))
+                    } else {
+                        AppIcon(url: iconURL, size: 54)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: summary?.displayName ?? displayName)
                             .font(.headline)
@@ -99,6 +111,81 @@ struct PackageRepackagerView: View {
                 }
 
                 Section {
+                    Toggle(isOn: $options.disableLiquidGlass) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("禁用 iOS 26 液态玻璃（兼容外观）")
+                            Text(summary.liquidGlassDisabled
+                                 ? AppText.text("此包已声明 UIDesignRequiresCompatibility")
+                                 : AppText.text("写入 UIDesignRequiresCompatibility，修复旧版界面在 iOS 26/27 的毛玻璃错位"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running)
+                    .accessibilityIdentifier("repack.disable-liquid-glass")
+
+                    Toggle(isOn: $options.removeSupportedDevices) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("移除机型限制（UISupportedDevices）")
+                            Text(summary.hasSupportedDevices
+                                 ? AppText.text("移除设备白名单限制，便于在更多机型或 iPad 上安装")
+                                 : AppText.text("当前安装包未设置机型限制"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running || !summary.hasSupportedDevices)
+                    .accessibilityIdentifier("repack.remove-supported-devices")
+
+                    Toggle(isOn: $options.enableIPadMultitasking) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("支持 iPad 分屏与多任务")
+                            Text(summary.requiresFullScreen
+                                 ? AppText.text("将 UIRequiresFullScreen 改为 false，解锁 iPad 分屏与台前调度")
+                                 : AppText.text("写入 UIRequiresFullScreen = false，确保允许 iPad 分屏"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running)
+                    .accessibilityIdentifier("repack.ipad-multitasking")
+
+                    Toggle(isOn: $options.enableHighRefreshRate) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("开启 120Hz 高刷新率支持")
+                            Text(summary.highRefreshEnabled
+                                 ? AppText.text("此包已声明 ProMotion 高刷新率")
+                                 : AppText.text("写入 CADisableMinimumFrameDurationOnPhone，在支持 ProMotion 的设备上启用高刷"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(running)
+                    .accessibilityIdentifier("repack.high-refresh")
+                } header: {
+                    Text("兼容与显示")
+                }
+
+                Section {
+                    HStack(spacing: 12) {
+                        PhotosPicker(selection: $pickedIconItem, matching: .images) {
+                            Label(customIconPreview == nil ? "替换应用图标" : "更换已选图标", systemImage: "app.badge")
+                        }
+                        .disabled(running)
+                        .accessibilityIdentifier("repack.pick-icon")
+                        Spacer(minLength: 4)
+                        if customIconPreview != nil {
+                            Button("清除", role: .destructive) {
+                                UX.tapLight()
+                                pickedIconItem = nil
+                                customIconPreview = nil
+                                options.customIconData = nil
+                            }
+                            .font(.subheadline)
+                            .buttonStyle(.borderless)
+                            .disabled(running)
+                        }
+                    }
                     LabeledContent("显示名称") {
                         TextField(summary.displayName, text: $options.customDisplayName)
                             .multilineTextAlignment(.trailing)
@@ -107,6 +194,22 @@ struct PackageRepackagerView: View {
                     LabeledContent("Bundle ID") {
                         TextField(summary.bundleID, text: $options.customBundleID)
                             .font(.footnote.monospaced())
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(running)
+                    }
+                    LabeledContent("版本号") {
+                        TextField(summary.version.isEmpty ? "1.0" : summary.version, text: $options.customVersion)
+                            .font(.body.monospacedDigit())
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .disabled(running)
+                    }
+                    LabeledContent("构建号") {
+                        TextField(summary.buildVersion.isEmpty ? "1" : summary.buildVersion, text: $options.customBuildVersion)
+                            .font(.body.monospacedDigit())
                             .multilineTextAlignment(.trailing)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -203,6 +306,7 @@ struct PackageRepackagerView: View {
                         Button("分享定制 IPA", systemImage: "square.and.arrow.up") {
                             export(result, kind: .share)
                         }
+                        SideloadHandoffMenu(fileURL: result.outputURL, style: .formRow)
                     } header: {
                         Text("生成结果")
                     }
@@ -221,6 +325,19 @@ struct PackageRepackagerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .dismissKeyboardOnOutsideTap()
         .packageFilePresenter($presentation)
+        .compatibleOnChange(of: pickedIconItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    await MainActor.run {
+                        customIconPreview = image
+                        options.customIconData = data
+                        UX.feedback()
+                    }
+                }
+            }
+        }
         .task(id: sourceURL) {
             let url = sourceURL
             do {

@@ -38,6 +38,7 @@ enum NativeInstaller {
     struct Outcome: Equatable {
         let upgraded: Bool
         let after: InstalledApp?
+        var fallback: String? = nil
     }
     enum Phase: Equatable {
         case connecting
@@ -315,6 +316,7 @@ enum NativeInstaller {
         let stage: String?
         let message: String?
         let upgraded: Bool?
+        let fallback: String?
         let app: InstalledApp?
         let after: InstalledApp?
         let apps: [InstalledApp]?
@@ -519,7 +521,7 @@ enum NativeInstaller {
                             }
                         }
                         let reply = try decode(body.withCString { installFunction($0, callback, box.toOpaque()) })
-                        return Outcome(upgraded: reply.upgraded ?? false, after: reply.after)
+                        return Outcome(upgraded: reply.upgraded ?? false, after: reply.after, fallback: reply.fallback)
                     }
                 } onCancel: {
                     cancelIfActive(token)
@@ -722,7 +724,7 @@ enum NativeInstaller {
         case "install":
             if lowered.contains("coordinated app install already exists")
                 || (lowered.contains("ixerrordomain") && lowered.contains("code=46")) {
-                return AppText.text("系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 检查主屏幕是否有灰掉/带云朵的图标，或 App Store 正在后台自动更新（建议暂时关闭「系统设置 › App › App Store › App 更新」）；\n2. 若 App Store 并无更新队列，通常是上一次安装中断导致系统服务卡住，请重启手机清空安装队列后再试；\n3. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。")
+                return AppText.text("系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。")
             }
             if isKnownLoopbackVPNApp(bundleID: bundleID) && isPairingTransportFailure(detail) {
                 return AppText.text("安装过程中 10.7.0.1 回环连接断开。若当前正通过此代理/VPN 应用提供回环，覆盖安装它自身时系统会先停止其网络扩展导致中断。请改用 LocalDevVPN 或其他回环工具后重试。")

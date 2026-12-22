@@ -59,6 +59,16 @@ final class InstallationService: ObservableObject {
         return url
     }
 
+    /// Serves a local IPA on `127.0.0.1` (protected by a random capability token)
+    /// for direct handoff to an installed sideloading tool such as Feather or SideStore.
+    func handoffPackageURL(file: URL) async throws -> URL {
+        let server = LoopbackServer()
+        try await server.start()
+        let packageURL = try server.register(file)
+        keepHosting(server)
+        return packageURL
+    }
+
     func localInstallURL(job: DownloadJob, file: URL, host: String, icon: URL? = nil) async throws -> URL {
         let host = try ManifestBuilder.localHost(host)
         // Fetch and resize icons off the main actor alongside certificate,

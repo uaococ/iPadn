@@ -395,6 +395,9 @@ struct DownloadsView: View {
                                                PackageService.boundAccount(of: file) != nil {
                                                 Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
                                             }
+                                            if job.status == .completed && job.rawFormat == nil {
+                                                SideloadHandoffContextMenu(fileURL: file)
+                                            }
                                         }
                                         if job.status != .processing && job.status != .pausing {
                                             // Immediate, no confirmation (item 96);

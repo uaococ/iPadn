@@ -1,4 +1,7 @@
 import Foundation
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
 import ZIPFoundation
 
 /// Lightweight lossless IPA repackager for unencrypted / decrypted packages.
@@ -6,18 +9,26 @@ import ZIPFoundation
 /// - Removing PlugIns / Extensions (saves free signing 3 App ID quota)
 /// - Removing Watch / AppClips bundles
 /// - Enabling Files app document sharing (`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`)
-/// - Overriding display name, Bundle ID, and MinimumOSVersion
+/// - Disabling iOS 26+ Liquid Glass (`UIDesignRequiresCompatibility`), removing `UISupportedDevices`,
+///   enabling iPad multitasking (`UIRequiresFullScreen = false`) and ProMotion (`CADisableMinimumFrameDurationOnPhone`)
+/// - Replacing the primary App Icon with a custom square image
+/// - Overriding display name, Bundle ID, marketing/build version, and MinimumOSVersion
 enum PackageRepackagerService {
     struct Summary: Equatable, Sendable {
         var displayName: String
         var bundleID: String
         var version: String
+        var buildVersion: String
         var minimumOS: String
         var extensionCount: Int
         var extensionBytes: Int64
         var hasWatchOrClip: Bool
         var watchOrClipBytes: Int64
         var fileSharingEnabled: Bool
+        var hasSupportedDevices: Bool
+        var liquidGlassDisabled: Bool
+        var requiresFullScreen: Bool
+        var highRefreshEnabled: Bool
         var sourceBytes: Int64
     }
 
@@ -25,16 +36,30 @@ enum PackageRepackagerService {
         var removeExtensions: Bool = false
         var removeWatchOrClip: Bool = false
         var enableFileSharing: Bool = false
+        var disableLiquidGlass: Bool = false
+        var removeSupportedDevices: Bool = false
+        var enableIPadMultitasking: Bool = false
+        var enableHighRefreshRate: Bool = false
         var customDisplayName: String = ""
         var customBundleID: String = ""
+        var customVersion: String = ""
+        var customBuildVersion: String = ""
         var customMinimumOS: String = ""
+        var customIconData: Data? = nil
 
         var hasAnyModification: Bool {
             removeExtensions
                 || removeWatchOrClip
                 || enableFileSharing
+                || disableLiquidGlass
+                || removeSupportedDevices
+                || enableIPadMultitasking
+                || enableHighRefreshRate
+                || customIconData != nil
                 || !customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || !customBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !customVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !customBuildVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || !customMinimumOS.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
@@ -53,6 +78,7 @@ enum PackageRepackagerService {
         case invalidIPA
         case invalidBundleID
         case invalidMinimumOS
+        case invalidIcon
         case unsafeArchive(String)
         case writeFailed(String)
 
@@ -66,6 +92,8 @@ enum PackageRepackagerService {
                 return AppText.text("Bundle ID 格式无效，仅支持英文字母、数字、连字符与点号（例如 com.example.app）。")
             case .invalidMinimumOS:
                 return AppText.text("最低系统版本格式无效，请输入如 16.0 或 17.4。")
+            case .invalidIcon:
+                return AppText.text("所选图标图片无效或已损坏，请重新选择图片。")
             case .unsafeArchive(let detail):
                 return AppText.text("安装包结构异常，已中止处理（\(detail)）。")
             case .writeFailed(let detail):
@@ -104,8 +132,13 @@ enum PackageRepackagerService {
         let displayName = localizedName.isEmpty ? fallbackName : localizedName
         let bundleID = (plist["CFBundleIdentifier"] as? String) ?? ""
         let version = (plist["CFBundleShortVersionString"] as? String) ?? ""
+        let buildVersion = (plist["CFBundleVersion"] as? String) ?? ""
         let minimumOS = (plist["MinimumOSVersion"] as? String) ?? ""
         let fileSharingEnabled = (plist["UIFileSharingEnabled"] as? Bool) == true
+        let hasSupportedDevices = (plist["UISupportedDevices"] as? [Any]).map { !$0.isEmpty } ?? false
+        let liquidGlassDisabled = (plist["UIDesignRequiresCompatibility"] as? Bool) == true
+        let requiresFullScreen = (plist["UIRequiresFullScreen"] as? Bool) == true
+        let highRefreshEnabled = (plist["CADisableMinimumFrameDurationOnPhone"] as? Bool) == true
 
         var extensionBundles = Set<String>()
         var extensionBytes: Int64 = 0
@@ -133,12 +166,17 @@ enum PackageRepackagerService {
             displayName: displayName,
             bundleID: bundleID,
             version: version,
+            buildVersion: buildVersion,
             minimumOS: minimumOS,
             extensionCount: extensionBundles.count,
             extensionBytes: extensionBytes,
             hasWatchOrClip: hasWatchOrClip,
             watchOrClipBytes: watchOrClipBytes,
             fileSharingEnabled: fileSharingEnabled,
+            hasSupportedDevices: hasSupportedDevices,
+            liquidGlassDisabled: liquidGlassDisabled,
+            requiresFullScreen: requiresFullScreen,
+            highRefreshEnabled: highRefreshEnabled,
             sourceBytes: sourceBytes
         )
     }
@@ -174,7 +212,16 @@ enum PackageRepackagerService {
 
         let customName = options.customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let customBundleID = options.customBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customVersion = options.customVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customBuildVersion = options.customBuildVersion.trimmingCharacters(in: .whitespacesAndNewlines)
         let customMinOS = options.customMinimumOS.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let generatedIcons: [(filename: String, data: Data)]
+        if let rawIcon = options.customIconData {
+            generatedIcons = try buildCustomIconPNGs(from: rawIcon)
+        } else {
+            generatedIcons = []
+        }
 
         let sourceArchive = try Archive(url: sourceURL, accessMode: .read)
         guard let mainInfoEntry = sourceArchive.first(where: { isMainInfoPlist($0.path) }) else {
@@ -202,6 +249,22 @@ enum PackageRepackagerService {
             mainPlist["LSSupportsOpeningDocumentsInPlace"] = true
             plistModified = true
         }
+        if options.disableLiquidGlass {
+            mainPlist["UIDesignRequiresCompatibility"] = true
+            plistModified = true
+        }
+        if options.removeSupportedDevices {
+            mainPlist.removeValue(forKey: "UISupportedDevices")
+            plistModified = true
+        }
+        if options.enableIPadMultitasking {
+            mainPlist["UIRequiresFullScreen"] = false
+            plistModified = true
+        }
+        if options.enableHighRefreshRate {
+            mainPlist["CADisableMinimumFrameDurationOnPhone"] = true
+            plistModified = true
+        }
         if !customName.isEmpty {
             mainPlist["CFBundleDisplayName"] = customName
             plistModified = true
@@ -210,8 +273,34 @@ enum PackageRepackagerService {
             mainPlist["CFBundleIdentifier"] = customBundleID
             plistModified = true
         }
+        if !customVersion.isEmpty {
+            mainPlist["CFBundleShortVersionString"] = customVersion
+            plistModified = true
+        }
+        if !customBuildVersion.isEmpty {
+            mainPlist["CFBundleVersion"] = customBuildVersion
+            plistModified = true
+        }
         if !customMinOS.isEmpty {
             mainPlist["MinimumOSVersion"] = customMinOS
+            plistModified = true
+        }
+        if !generatedIcons.isEmpty {
+            let phoneFiles = ["iPadnCustomIcon60x60"]
+            let padFiles = ["iPadnCustomIcon60x60", "iPadnCustomIcon76x76", "iPadnCustomIcon83.5x83.5"]
+            var phoneIcons = (mainPlist["CFBundleIcons"] as? [String: Any]) ?? [:]
+            phoneIcons["CFBundlePrimaryIcon"] = [
+                "CFBundleIconFiles": phoneFiles,
+                "UIPrerenderedIcon": true
+            ]
+            mainPlist["CFBundleIcons"] = phoneIcons
+            var padIcons = (mainPlist["CFBundleIcons~ipad"] as? [String: Any]) ?? [:]
+            padIcons["CFBundlePrimaryIcon"] = [
+                "CFBundleIconFiles": padFiles,
+                "UIPrerenderedIcon": true
+            ]
+            mainPlist["CFBundleIcons~ipad"] = padIcons
+            mainPlist.removeValue(forKey: "CFBundleIconName")
             plistModified = true
         }
 
@@ -226,7 +315,8 @@ enum PackageRepackagerService {
         try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
 
         let baseStem = PackageService.safeName(customName.isEmpty ? originalName : customName)
-        let versionPart = version.isEmpty ? "" : "_\(PackageService.safeName(version))"
+        let effectiveVersion = customVersion.isEmpty ? version : customVersion
+        let versionPart = effectiveVersion.isEmpty ? "" : "_\(PackageService.safeName(effectiveVersion))"
         let outputFilename = "\(baseStem)\(versionPart)_custom.ipa"
         let outputURL = outDir.appendingPathComponent(outputFilename)
 
@@ -234,6 +324,8 @@ enum PackageRepackagerService {
         let totalCount = max(entries.count, 1)
         var removedCount = 0
         var cumulativeBytes: UInt64 = 0
+
+        let generatedIconPaths = Set(generatedIcons.map { appPrefix + $0.filename })
 
         do {
             let destinationArchive = try Archive(url: outputURL, accessMode: .create)
@@ -247,6 +339,9 @@ enum PackageRepackagerService {
                     throw RepackageError.unsafeArchive(entry.path)
                 }
                 if entry.type == .symlink {
+                    continue
+                }
+                if generatedIconPaths.contains(entry.path) {
                     continue
                 }
                 if shouldOmitEntry(path: entry.path, appPrefix: appPrefix, options: options) {
@@ -274,6 +369,9 @@ enum PackageRepackagerService {
                 }
                 cumulativeBytes = try copyEntry(entry, from: sourceArchive, to: destinationArchive, cumulativeBytes: cumulativeBytes)
             }
+            for icon in generatedIcons {
+                try addData(icon.data, to: destinationArchive, path: appPrefix + icon.filename)
+            }
         } catch {
             try? fm.removeItem(at: outDir)
             throw error
@@ -293,6 +391,57 @@ enum PackageRepackagerService {
     }
 
     // MARK: - Helpers
+
+    private static func buildCustomIconPNGs(from rawData: Data) throws -> [(filename: String, data: Data)] {
+        guard let source = CGImageSourceCreateWithData(rawData as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw RepackageError.invalidIcon
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0, width <= 16_384, height <= 16_384 else {
+            throw RepackageError.invalidIcon
+        }
+        let side = min(width, height)
+        let cropRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
+        let square = cgImage.cropping(to: cropRect) ?? cgImage
+
+        let specs: [(String, Int)] = [
+            ("iPadnCustomIcon60x60@2x.png", 120),
+            ("iPadnCustomIcon60x60@3x.png", 180),
+            ("iPadnCustomIcon76x76@2x~ipad.png", 152),
+            ("iPadnCustomIcon83.5x83.5@2x~ipad.png", 167),
+        ]
+        var outputs: [(String, Data)] = []
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        for (filename, pixels) in specs {
+            guard let ctx = CGContext(
+                data: nil,
+                width: pixels,
+                height: pixels,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+            ) else {
+                throw RepackageError.invalidIcon
+            }
+            ctx.interpolationQuality = .high
+            ctx.draw(square, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+            guard let scaled = ctx.makeImage(),
+                  let mutableData = CFDataCreateMutable(nil, 0),
+                  let dest = CGImageDestinationCreateWithData(mutableData, UTType.png.identifier as CFString, 1, nil) else {
+                throw RepackageError.invalidIcon
+            }
+            CGImageDestinationAddImage(dest, scaled, nil)
+            guard CGImageDestinationFinalize(dest) else {
+                throw RepackageError.invalidIcon
+            }
+            outputs.append((filename, mutableData as Data))
+        }
+        return outputs
+    }
 
     private static func isMainInfoPlist(_ path: String) -> Bool {
         let parts = path.split(separator: "/")

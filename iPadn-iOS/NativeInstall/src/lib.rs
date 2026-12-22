@@ -208,6 +208,7 @@ async fn lookup(session: &mut Session, bundle_id: &str) -> Result<Json, IdeviceE
         "CFBundleVersion",
         "SignerIdentity",
         "IsPlaceholder",
+        "IsDemotedApp",
         "iTunesMetadata",
     ];
     let mut options = plist::Dictionary::new();
@@ -261,6 +262,7 @@ fn describe(app: &plist::Dictionary) -> Json {
         "build": text("CFBundleVersion"),
         "signer": text("SignerIdentity"),
         "placeholder": app.get("IsPlaceholder").and_then(|value| value.as_boolean()).unwrap_or(false),
+        "demoted": app.get("IsDemotedApp").and_then(|value| value.as_boolean()).unwrap_or(false),
         "store_item_id": number("itemId"),
         "store_version_id": number("softwareVersionExternalIdentifier"),
         "has_purchase_record": metadata.contains_key("com.apple.iTunesStore.downloadInfo"),
@@ -400,6 +402,12 @@ async fn checked_list(session: &mut Session) -> Result<Json, Failure> {
         .map_err(fail("list"))
 }
 
+fn is_code_46_coordinator_conflict(detail: &str) -> bool {
+    let lowered = detail.to_ascii_lowercase();
+    lowered.contains("coordinated app install already exists")
+        || (lowered.contains("ixerrordomain") && lowered.contains("code=46"))
+}
+
 async fn install(request: &Request, progress: Progress) -> Result<Json, Failure> {
     let package = request.ipa.as_deref().ok_or_else(|| failure("request", "missing ipa"))?;
     progress.report(PHASE_CONNECT, 0, 1);
@@ -415,7 +423,11 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
 
     // Upgrade replaces an installed copy in place and keeps its data; the
     // system reads the purchase record and licence from the package itself.
-    let upgrade = before["installed"] == json!(true);
+    // Offloaded/demoted or placeholder bundles must use Install directly.
+    let installed = before["installed"] == json!(true);
+    let placeholder = before["placeholder"] == json!(true);
+    let demoted = before["demoted"] == json!(true);
+    let upgrade = installed && !placeholder && !demoted;
     let mut options = plist::Dictionary::new();
     options.insert("CFBundleIdentifier".into(), request.bundle_id.clone().into());
     if let Some(encoded) = request.metadata.as_deref() {
@@ -448,17 +460,62 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
         progress.report(PHASE_INSTALL, percent.min(100), 100);
     };
     let result = if upgrade {
-        client.upgrade_with_callback(STAGED_PACKAGE, options, report, progress).await
+        client
+            .upgrade_with_callback(STAGED_PACKAGE, options.clone(), report, progress)
+            .await
     } else {
-        client.install_with_callback(STAGED_PACKAGE, options, report, progress).await
+        client
+            .install_with_callback(STAGED_PACKAGE, options.clone(), report, progress)
+            .await
     };
+    let mut fallback: Option<&'static str> = None;
     if let Err(error) = result {
-        remove_staged(&mut session).await;
-        return Err(fail("install")(error));
+        let primary_detail = format!("{error:?}");
+        if upgrade
+            && is_code_46_coordinator_conflict(&primary_detail)
+            && !CANCELLED.load(Ordering::SeqCst)
+        {
+            // Keep STAGED_PACKAGE uploaded on AFC and retry once with Command="Install",
+            // which replaces an existing app in place while requesting a different
+            // InstallCoordination intent than Command="Upgrade".
+            progress.report(PHASE_INSTALL, 0, 100);
+            let retry_result = match cancellable(async {
+                InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
+                    .await
+                    .map_err(fail("install"))
+            })
+            .await
+            {
+                Ok(mut retry_client) => retry_client
+                    .install_with_callback(STAGED_PACKAGE, options, report, progress)
+                    .await
+                    .map_err(|err| format!("{err:?}")),
+                Err(err) => Err(err.message),
+            };
+            match retry_result {
+                Ok(()) => {
+                    fallback = Some("install_after_code46");
+                }
+                Err(fallback_detail) => {
+                    remove_staged(&mut session).await;
+                    let combined = format!(
+                        "{primary_detail} [before: installed={installed} placeholder={placeholder} demoted={demoted}; install-fallback: {fallback_detail}]"
+                    );
+                    return Err(failure("install", combined));
+                }
+            }
+        } else {
+            remove_staged(&mut session).await;
+            return Err(fail("install")(error));
+        }
     }
 
     let after = checked_lookup(&mut session, &request.bundle_id).await.ok();
-    Ok(json!({ "ok": true, "upgraded": upgrade, "before": before, "after": after }))
+    let mut reply = json!({ "ok": true, "upgraded": upgrade, "before": before, "after": after });
+    if let Some(tag) = fallback {
+        reply["fallback"] = json!(tag);
+    }
+    Ok(reply)
 }
 
 fn run<R, F, Fut>(request: *const c_char, work: F) -> *mut c_char
