@@ -187,7 +187,7 @@ with zipfile.ZipFile(ipa) as archive:
 
     assert b'_iPadnMacPKGDecrypt' not in executable, 'Mac PKG bridge must not be linked'
     native_symbols = [b'_iPadnNativeInstall', b'_iPadnNativeLookup', b'_iPadnNativeCancel', b'_iPadnNativeFree',
-                      b'_iPadnNativePair', b'_iPadnNativePairCancel']
+                      b'_iPadnNativePair', b'_iPadnNativePairCancel', b'_iPadnNativeUninstall']
     has_native_symbols = any(symbol in executable for symbol in native_symbols)
     native = has_native_symbols or (prefix + 'idevice-MIT.txt') in namelist
     extension = prefix + 'PlugIns/iPadnLiveActivity.appex/'

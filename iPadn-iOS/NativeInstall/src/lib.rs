@@ -36,6 +36,7 @@ const UPLOAD_CHUNK: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(30);
+const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REPLY: u32 = 64 * 1024 * 1024;
 
 pub const PHASE_CONNECT: i32 = 0;
@@ -93,6 +94,8 @@ pub(crate) struct Request {
     /// Port of `_remotepairing._tcp`, discovered by the caller.
     port: u16,
     bundle_id: String,
+    #[serde(default)]
+    bundle_ids: Option<Vec<String>>,
     #[serde(default)]
     ipa: Option<String>,
     #[serde(default)]
@@ -213,6 +216,7 @@ async fn lookup(session: &mut Session, bundle_id: &str) -> Result<Json, IdeviceE
     ];
     let mut options = plist::Dictionary::new();
     options.insert("ApplicationType".into(), "Any".into());
+    options.insert("ShowPlaceholders".into(), true.into());
     options.insert("BundleIDs".into(), plist::Value::Array(vec![bundle_id.into()]));
     options.insert(
         "ReturnAttributes".into(),
@@ -471,38 +475,44 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
     let mut fallback: Option<&'static str> = None;
     if let Err(error) = result {
         let primary_detail = format!("{error:?}");
-        if upgrade
-            && is_code_46_coordinator_conflict(&primary_detail)
-            && !CANCELLED.load(Ordering::SeqCst)
-        {
-            // Keep STAGED_PACKAGE uploaded on AFC and retry once with Command="Install",
-            // which replaces an existing app in place while requesting a different
-            // InstallCoordination intent than Command="Upgrade".
-            progress.report(PHASE_INSTALL, 0, 100);
-            let retry_result = match cancellable(async {
-                InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
-                    .await
-                    .map_err(fail("install"))
-            })
-            .await
-            {
-                Ok(mut retry_client) => retry_client
-                    .install_with_callback(STAGED_PACKAGE, options, report, progress)
-                    .await
-                    .map_err(|err| format!("{err:?}")),
-                Err(err) => Err(err.message),
-            };
-            match retry_result {
-                Ok(()) => {
-                    fallback = Some("install_after_code46");
+        let before_tag = format!("before: installed={installed} placeholder={placeholder} demoted={demoted}");
+        if is_code_46_coordinator_conflict(&primary_detail) && !CANCELLED.load(Ordering::SeqCst) {
+            if upgrade {
+                // Keep STAGED_PACKAGE uploaded on AFC and retry once with Command="Install",
+                // which replaces an existing app in place while requesting a different
+                // InstallCoordination intent than Command="Upgrade".
+                // Never auto-uninstall here: iOS can also report IsPlaceholder=true during
+                // an in-progress App Store update of an installed app with user data.
+                progress.report(PHASE_INSTALL, 0, 100);
+                let retry_result = match cancellable(async {
+                    InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
+                        .await
+                        .map_err(fail("install"))
+                })
+                .await
+                {
+                    Ok(mut retry_client) => retry_client
+                        .install_with_callback(STAGED_PACKAGE, options, report, progress)
+                        .await
+                        .map_err(|err| format!("{err:?}")),
+                    Err(err) => Err(err.message),
+                };
+                match retry_result {
+                    Ok(()) => {
+                        fallback = Some("install_after_code46");
+                    }
+                    Err(fallback_detail) => {
+                        remove_staged(&mut session).await;
+                        let combined = format!(
+                            "{primary_detail} [{before_tag}; install-fallback: {fallback_detail}]"
+                        );
+                        return Err(failure("install", combined));
+                    }
                 }
-                Err(fallback_detail) => {
-                    remove_staged(&mut session).await;
-                    let combined = format!(
-                        "{primary_detail} [before: installed={installed} placeholder={placeholder} demoted={demoted}; install-fallback: {fallback_detail}]"
-                    );
-                    return Err(failure("install", combined));
-                }
+            } else {
+                remove_staged(&mut session).await;
+                let combined = format!("{primary_detail} [{before_tag}]");
+                return Err(failure("install", combined));
             }
         } else {
             remove_staged(&mut session).await;
@@ -602,6 +612,62 @@ pub unsafe extern "C" fn iPadnNativeList(request: *const c_char) -> *mut c_char 
         let mut session = cancellable(connect(&request)).await?;
         let apps = cancellable(checked_list(&mut session)).await?;
         Ok(json!({ "ok": true, "apps": apps }))
+    })
+}
+
+/// Uninstalls one or more apps by bundle ID inside a single device session.
+///
+/// # Safety
+/// `request` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iPadnNativeUninstall(request: *const c_char) -> *mut c_char {
+    CANCELLED.store(false, Ordering::SeqCst);
+    run(request, |request: Request| async move {
+        let mut targets: Vec<String> = request
+            .bundle_ids
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && s != "*")
+            .collect();
+        if targets.is_empty() {
+            let single = request.bundle_id.trim();
+            if !single.is_empty() && single != "*" {
+                targets.push(single.to_string());
+            }
+        }
+        if targets.is_empty() {
+            return Err(failure("request", "missing bundle_id"));
+        }
+        let mut session = cancellable(connect(&request)).await?;
+        let mut removed: Vec<String> = Vec::new();
+        let mut failed: Vec<Json> = Vec::new();
+        for bid in targets {
+            if CANCELLED.load(Ordering::SeqCst) {
+                return Err(failure("cancelled", "cancelled"));
+            }
+            let mut client = match cancellable(async {
+                InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
+                    .await
+                    .map_err(fail("uninstall"))
+            })
+            .await
+            {
+                Ok(c) => c,
+                Err(err) => {
+                    failed.push(json!({ "bundle_id": bid, "message": err.message }));
+                    continue;
+                }
+            };
+            match tokio::time::timeout(UNINSTALL_TIMEOUT, client.uninstall(bid.clone(), None)).await
+            {
+                Ok(Ok(())) => removed.push(bid),
+                Ok(Err(err)) => failed.push(json!({ "bundle_id": bid, "message": format!("{err:?}") })),
+                Err(_) => failed.push(json!({ "bundle_id": bid, "message": "timed out" })),
+            }
+        }
+        Ok(json!({ "ok": true, "removed": removed, "failed": failed }))
     })
 }
 

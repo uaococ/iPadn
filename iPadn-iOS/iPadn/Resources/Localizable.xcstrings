@@ -15895,12 +15895,312 @@
         }
       }
     },
-    "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。": {
+    "App Store 正在占用此应用的安装队列（Code 46），系统不允许其他通道同时安装。\n\n请按以下顺序处理：\n1. 点按下方「前往 App Store 查看」，取消正在等待或暂停的下载/更新（或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 若 App Store 与主屏幕均看不到进度，说明是 App Store 异常中断留下的残留队列，重启手机即可清空；\n3. 若无需保留该应用当前本地数据，也可以在下方选择清除冲突任务并重新安装。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。"
+            "value": "App Store 正在占用此应用的安装队列（Code 46），系统不允许其他通道同时安装。\n\n请按以下顺序处理：\n1. 点按下方「前往 App Store 查看」，取消正在等待或暂停的下载/更新（或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 若 App Store 与主屏幕均看不到进度，说明是 App Store 异常中断留下的残留队列，重启手机即可清空；\n3. 若无需保留该应用当前本地数据，也可以在下方选择清除冲突任务并重新安装。"
+          }
+        }
+      }
+    },
+    "iCloud 云备份恢复正在占用此应用（Code 46），系统暂时锁定了该应用的安装通道。\n\n请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试，或重启手机清空残留任务。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 云备份恢复正在占用此应用（Code 46），系统暂时锁定了该应用的安装通道。\n\n请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试，或重启手机清空残留任务。"
+          }
+        }
+      }
+    },
+    "官方 TestFlight 正在占用此应用的安装队列（Code 46）。请先打开官方 TestFlight 取消或等待该应用安装完成，或重启手机后再试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官方 TestFlight 正在占用此应用的安装队列（Code 46）。请先打开官方 TestFlight 取消或等待该应用安装完成，或重启手机后再试。"
+          }
+        }
+      }
+    },
+    "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若无需保留本地数据，也可在下方清除冲突任务后重试，或检查是否正通过该代理/VPN 应用自身提供 10.7.0.1 回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若无需保留本地数据，也可在下方清除冲突任务后重试，或检查是否正通过该代理/VPN 应用自身提供 10.7.0.1 回环。"
+          }
+        }
+      }
+    },
+    "正在清除冲突任务并准备重装…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清除冲突任务并准备重装…"
+          }
+        }
+      }
+    },
+    "前往 App Store 查看": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往 App Store 查看"
+          }
+        }
+      }
+    },
+    "卸载旧应用并重新安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载旧应用并重新安装"
+          }
+        }
+      }
+    },
+    "清除冲突占位并重新安装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除冲突占位并重新安装"
+          }
+        }
+      }
+    },
+    "确认卸载并重新安装？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认卸载并重新安装？"
+          }
+        }
+      }
+    },
+    "确认清除冲突占位并重装？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认清除冲突占位并重装？"
+          }
+        }
+      }
+    },
+    "此操作会卸载设备上的现有应用并清空其本地数据，随后重新发起安装。如需保留数据，请先在 App Store 取消队列或重启手机后再试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此操作会卸载设备上的现有应用并清空其本地数据，随后重新发起安装。如需保留数据，请先在 App Store 取消队列或重启手机后再试。"
+          }
+        }
+      }
+    },
+    "将先清除系统为此应用保留的异常安装占位（不会影响正常本地数据），随后立即重新安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将先清除系统为此应用保留的异常安装占位（不会影响正常本地数据），随后立即重新安装。"
+          }
+        }
+      }
+    },
+    "卸载并重装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载并重装"
+          }
+        }
+      }
+    },
+    "清除并重装": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除并重装"
+          }
+        }
+      }
+    },
+    "App Store 正占用此应用的安装队列": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 正占用此应用的安装队列"
+          }
+        }
+      }
+    },
+    "iCloud 云备份恢复正占用此应用": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 云备份恢复正占用此应用"
+          }
+        }
+      }
+    },
+    "官方 TestFlight 正占用此应用的安装队列": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "官方 TestFlight 正占用此应用的安装队列"
+          }
+        }
+      }
+    },
+    "系统安装队列冲突（Code 46）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统安装队列冲突（Code 46）"
+          }
+        }
+      }
+    },
+    "请先前往 App Store 取消排队或等待下载完成，若无进度可重启手机；如无需保留本地数据，也可在下方卸载旧应用后重装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先前往 App Store 取消排队或等待下载完成，若无进度可重启手机；如无需保留本地数据，也可在下方卸载旧应用后重装。"
+          }
+        }
+      }
+    },
+    "检测到 App Store 存在未完成的安装占位，可先前往 App Store 取消，或直接清除占位后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到 App Store 存在未完成的安装占位，可先前往 App Store 取消，或直接清除占位后重试。"
+          }
+        }
+      }
+    },
+    "请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试。"
+          }
+        }
+      }
+    },
+    "请先打开官方 TestFlight 取消或等待安装完成，或重启手机清空队列后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开官方 TestFlight 取消或等待安装完成，或重启手机清空队列后重试。"
+          }
+        }
+      }
+    },
+    "请先在 App Store 取消排队或重启手机清空队列；如无需保留本地数据，也可在下方卸载旧应用后重装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 App Store 取消排队或重启手机清空队列；如无需保留本地数据，也可在下方卸载旧应用后重装。"
+          }
+        }
+      }
+    },
+    "可尝试清除系统残留占位并重新安装，或重启手机清空队列后再试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可尝试清除系统残留占位并重新安装，或重启手机清空队列后再试。"
+          }
+        }
+      }
+    },
+    "清除冲突任务失败：%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除冲突任务失败：%@"
+          }
+        }
+      }
+    },
+    "图片文件过大，请选择小于 25 MB 的图片。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片文件过大，请选择小于 25 MB 的图片。"
+          }
+        }
+      }
+    },
+    "无法读取所选图片，请换一张重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选图片，请换一张重试。"
+          }
+        }
+      }
+    },
+    "此证书仅用于本机 HTTPS 安装清单服务，并非企业签名或个人自签的 .p12 签名证书。首次使用直接点「创建证书」并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任即可。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此证书仅用于本机 HTTPS 安装清单服务，并非企业签名或个人自签的 .p12 签名证书。首次使用直接点「创建证书」并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任即可。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。"
+          }
+        }
+      }
+    },
+    "仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。"
+          }
+        }
+      }
+    },
+    "当前版本不包含原生卸载组件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前版本不包含原生卸载组件。"
+          }
+        }
+      }
+    },
+    "没有可卸载的应用（无法在应用内卸载 iPadn 自身）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可卸载的应用（无法在应用内卸载 iPadn 自身）。"
           }
         }
       }

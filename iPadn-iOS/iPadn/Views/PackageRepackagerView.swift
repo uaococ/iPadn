@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 
 /// Lightweight IPA trimming and Info.plist customization tool for unencrypted / decrypted packages.
 struct PackageRepackagerView: View {
@@ -13,7 +12,8 @@ struct PackageRepackagerView: View {
     @State private var summary: PackageRepackagerService.Summary?
     @State private var loadError: String?
     @State private var options = PackageRepackagerService.Options()
-    @State private var pickedIconItem: PhotosPickerItem?
+    @State private var showingIconPicker = false
+    @State private var loadingPickedIcon = false
     @State private var customIconPreview: UIImage?
     @State private var running = false
     @State private var progressValue: Double = 0
@@ -168,22 +168,29 @@ struct PackageRepackagerView: View {
 
                 Section {
                     HStack(spacing: 12) {
-                        PhotosPicker(selection: $pickedIconItem, matching: .images) {
-                            Label(customIconPreview == nil ? "替换应用图标" : "更换已选图标", systemImage: "app.badge")
+                        Button {
+                            UX.tapLight()
+                            showingIconPicker = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                if loadingPickedIcon {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Label(customIconPreview == nil ? "替换应用图标" : "更换已选图标", systemImage: "app.badge")
+                            }
                         }
-                        .disabled(running)
+                        .disabled(running || loadingPickedIcon)
                         .accessibilityIdentifier("repack.pick-icon")
                         Spacer(minLength: 4)
                         if customIconPreview != nil {
                             Button("清除", role: .destructive) {
                                 UX.tapLight()
-                                pickedIconItem = nil
                                 customIconPreview = nil
                                 options.customIconData = nil
                             }
                             .font(.subheadline)
                             .buttonStyle(.borderless)
-                            .disabled(running)
+                            .disabled(running || loadingPickedIcon)
                         }
                     }
                     LabeledContent("显示名称") {
@@ -325,18 +332,13 @@ struct PackageRepackagerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .dismissKeyboardOnOutsideTap()
         .packageFilePresenter($presentation)
-        .compatibleOnChange(of: pickedIconItem) { item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    await MainActor.run {
-                        customIconPreview = image
-                        options.customIconData = data
-                        UX.feedback()
-                    }
-                }
+        .sheet(isPresented: $showingIconPicker) {
+            PhotoLibraryImagePicker { provider in
+                showingIconPicker = false
+                guard let provider else { return }
+                loadCustomIcon(from: provider)
             }
+            .ignoresSafeArea()
         }
         .task(id: sourceURL) {
             let url = sourceURL
@@ -352,6 +354,37 @@ struct PackageRepackagerView: View {
             workTask?.cancel()
             if let old = result?.outputURL.deletingLastPathComponent() {
                 try? FileManager.default.removeItem(at: old)
+            }
+        }
+    }
+
+    private func loadCustomIcon(from provider: NSItemProvider) {
+        guard !loadingPickedIcon else { return }
+        loadingPickedIcon = true
+        runError = nil
+        Task {
+            do {
+                let data = try await PhotoLibraryImagePicker.loadImageData(
+                    from: provider,
+                    maxBytes: 25 * 1024 * 1024,
+                    tooLargeError: ToolError.message(AppText.text("图片文件过大，请选择小于 25 MB 的图片。")),
+                    unreadableError: ToolError.message(AppText.text("无法读取所选图片，请换一张重试。"))
+                )
+                guard let image = UIImage(data: data) else {
+                    throw ToolError.message(AppText.text("无法读取所选图片，请换一张重试。"))
+                }
+                await MainActor.run {
+                    loadingPickedIcon = false
+                    customIconPreview = image
+                    options.customIconData = data
+                    UX.feedback()
+                }
+            } catch {
+                await MainActor.run {
+                    loadingPickedIcon = false
+                    runError = error.localizedDescription
+                    UX.warning()
+                }
             }
         }
     }

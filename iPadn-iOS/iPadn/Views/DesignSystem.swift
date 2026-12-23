@@ -2234,6 +2234,62 @@ struct ChipFlow: Layout {
     }
 }
 
+/// App Store-style product header layout: places a square icon on the leading edge,
+/// pins the title/subtitle block to the icon's top edge, and pins the primary action row
+/// flush with the icon's bottom edge (0pt delta for 1–2 line titles), while letting large
+/// Dynamic Type text grow vertically without clipping or overlapping.
+struct DetailHeaderLayout: Layout {
+    var spacing: CGFloat = 16
+    var minVerticalGap: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let icon = subviews.first else { return .zero }
+        let iconSize = icon.sizeThatFits(.unspecified)
+        let availableWidth = proposal.width ?? (iconSize.width + spacing + 200)
+        let rightWidth = max(0, availableWidth - iconSize.width - spacing)
+        let rightProposal = ProposedViewSize(width: rightWidth, height: nil)
+        let topSize = subviews.count > 1 ? subviews[1].sizeThatFits(rightProposal) : .zero
+        let bottomSize = subviews.count > 2 ? subviews[2].sizeThatFits(rightProposal) : .zero
+        let rightMinHeight = bottomSize.height > 0
+            ? topSize.height + minVerticalGap + bottomSize.height
+            : topSize.height
+        let height = max(iconSize.height, rightMinHeight)
+        return CGSize(
+            width: proposal.width ?? (iconSize.width + spacing + max(topSize.width, bottomSize.width)),
+            height: height
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let icon = subviews.first else { return }
+        let iconSize = icon.sizeThatFits(.unspecified)
+        icon.place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(iconSize)
+        )
+        let rightX = bounds.minX + iconSize.width + spacing
+        let rightWidth = max(0, bounds.width - iconSize.width - spacing)
+        let rightProposal = ProposedViewSize(width: rightWidth, height: nil)
+        if subviews.count > 1 {
+            let topSize = subviews[1].sizeThatFits(rightProposal)
+            subviews[1].place(
+                at: CGPoint(x: rightX, y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: rightWidth, height: topSize.height)
+            )
+        }
+        if subviews.count > 2 {
+            let bottomSize = subviews[2].sizeThatFits(rightProposal)
+            subviews[2].place(
+                at: CGPoint(x: rightX, y: bounds.maxY),
+                anchor: .bottomLeading,
+                proposal: ProposedViewSize(width: rightWidth, height: bottomSize.height)
+            )
+        }
+    }
+}
+
 /// A capsule chip whose long-press menu lifts only the chip, keeping its round
 /// ends. SwiftUI's own context menu inside a List lifts the whole row as a
 /// square-cornered rectangle, so the menu comes from UIKit here.

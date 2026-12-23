@@ -269,9 +269,10 @@ struct AppDetailView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 CardSection {
                     header.onScrolledUnderBar { headerObserver.scrolledAway = $0 }
-                        .cardRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
-                    if let otherOwner = otherAccountOwner {
-                        otherOwnerBanner(otherOwner)
+                        .cardRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))
+                    if showsHeaderAccountRow {
+                        headerAccountRow
+                            .cardRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
                     }
                     infoStrip.cardRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
                 }
@@ -528,139 +529,210 @@ struct AppDetailView: View {
         }
     }
 
-    /// App Store product header: big icon, name, subtitle and the primary capsule.
+    /// App Store product header: 118pt icon on the left, 2-line tail-truncated title +
+    /// single deduplicated metadata line at top, and primary action row strictly flush
+    /// with the icon's bottom edge.
     private var header: some View {
-        let iconSize: CGFloat = narrowHeader ? 84 : 112
-        return HStack(alignment: .top, spacing: narrowHeader ? 12 : 16) {
+        let iconSize: CGFloat = narrowHeader ? 88 : 118
+        return DetailHeaderLayout(spacing: narrowHeader ? 12 : 16, minVerticalGap: 8) {
             AppIcon(url: iconURL, size: iconSize)
+
             VStack(alignment: .leading, spacing: 4) {
-                Text(app.name.isEmpty ? app.bundleID : app.name).font(.title3.weight(.bold))
-                    .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                Text(app.name.isEmpty ? app.bundleID : app.name)
+                    .font(.title3.weight(.bold))
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 if app.isDelisted {
-                    TagBadge(text: "已下架", tint: .orange)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(app.version.isEmpty ? "版本待查询" : AppVersionLabel.of(app.version))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                        .layoutPriority(1)
-                        .accessibilityIdentifier("app.version")
-                    Spacer(minLength: 4)
-                    Button { copyAppID() } label: {
-                        HStack(spacing: 4) {
-                            Text("ID \(app.id)").monospacedDigit().lineLimit(1)
-                            CopyFeedbackIcon(copied: copiedAppID, font: .caption, idleColor: .secondary)
-                        }.font(.caption).foregroundStyle(.secondary).contentShape(Rectangle())
+                    HStack(alignment: .center, spacing: 6) {
+                        TagBadge(text: "已下架", tint: .orange)
+                        copyAppIDButton
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("App ID \(app.id)，点按复制")
-                    .accessibilityIdentifier("app.copy-id")
-                }
-                Spacer(minLength: 10)
-                HStack(alignment: .center, spacing: 8) {
-                    primaryButton
-                    Spacer(minLength: 0)
-                    if canClaimLicenseOnly || claimingLicense {
-                        Button(action: claimFreeLicenseOnly) {
-                            Group {
-                                if claimingLicense {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Image(systemName: "bag.badge.plus")
-                                        .font(.title3)
-                                }
-                            }
-                            .frame(width: 30, height: 30, alignment: .center)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(claimingLicense)
-                        .accessibilityLabel("仅添加到已购")
-                        .accessibilityIdentifier("detail.claim-license")
-                    }
-                    if let storeURL {
-                        ShareLink(item: storeURL) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.title3)
-                                .offset(y: -3.5)
-                                .frame(width: 30, height: 30, alignment: .center)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("分享商店链接")
-                    }
-                    Button {
-                        let following = !store.isFavorite(app)
-                        store.toggleFavorite(app); UX.feedback()
-                        if following { store.infoMessage = AppText.text("已关注，有新版本、降价或下架时会提醒你") }
-                    } label: {
-                        Image(systemName: store.isFavorite(app) ? "bell.fill" : "bell")
-                            .font(.title3)
-                            .compatibleSymbolReplacement()
-                            .compatibleSymbolBounce(value: store.isFavorite(app))
-                            .frame(width: 30, height: 30, alignment: .center)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(store.isFavorite(app) ? AppText.text("取消关注") : AppText.text("关注应用"))
-                }
-                if let account = apple.active {
-                    if apple.accounts.count > 1 {
-                        Menu {
-                            ForEach(apple.accounts) { item in
-                                Button {
-                                    UX.feedback()
-                                    if item.needsReauthentication {
-                                        reauthenticationID = item.id
-                                        showLogin = true
-                                    } else {
-                                        apple.select(item.id)
-                                    }
-                                } label: {
-                                    let entry = item.switcherMenuDisplay(nameOrder: store.settings.accountNameOrder)
-                                    let isCurrent = !item.needsReauthentication && item.id == apple.activeID
-                                    let useRegionBadge = store.settings.accountAvatarStyle == .regionCode
-                                    Label {
-                                        Text(verbatim: entry.title)
-                                    } icon: {
-                                        if item.needsReauthentication {
-                                            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                                        } else if useRegionBadge, let code = entry.regionCode, !code.isEmpty {
-                                            Image(uiImage: MenuRegionBadge.image(for: code, filled: isCurrent))
-                                        } else {
-                                            Image(systemName: isCurrent ? "checkmark" : "person.crop.circle")
-                                        }
-                                    }
-                                    if let subtitle = entry.subtitle {
-                                        Text(verbatim: subtitle)
-                                    }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("使用 \(account.id)")
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9, weight: .semibold))
-                            }
-                            .font(.caption2)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(app.version.isEmpty ? "版本待查询" : AppVersionLabel.of(app.version))
+                            .font(.footnote.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(AppText.text("当前账号 \(account.id)，点按切换账号"))
-                        .accessibilityIdentifier("detail.switch-account")
-                        .onAppear {
-                            if store.settings.accountAvatarStyle == .regionCode {
-                                MenuRegionBadge.prewarm(codes: apple.accounts.compactMap { StoreService.country(forStorefront: $0.storeFront) })
-                            }
-                        }
-                    } else {
-                        Text("使用 \(account.id)").font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(1)
+                            .accessibilityIdentifier("app.version")
+                        Text("·")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                        copyAppIDButton
+                        Spacer(minLength: 0)
                     }
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: iconSize, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+
+            HStack(alignment: .center, spacing: narrowHeader ? 6 : 8) {
+                primaryButton
+                Spacer(minLength: 0)
+                if canClaimLicenseOnly || claimingLicense {
+                    Button(action: claimFreeLicenseOnly) {
+                        Group {
+                            if claimingLicense {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "bag.badge.plus")
+                                    .font(.title3)
+                            }
+                        }
+                        .frame(width: 30, height: 30, alignment: .center)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(claimingLicense)
+                    .accessibilityLabel("仅添加到已购")
+                    .accessibilityIdentifier("detail.claim-license")
+                }
+                if let storeURL {
+                    ShareLink(item: storeURL) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.title3)
+                            .offset(y: -3.5)
+                            .frame(width: 30, height: 30, alignment: .center)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("分享商店链接")
+                }
+                Button {
+                    let following = !store.isFavorite(app)
+                    store.toggleFavorite(app); UX.feedback()
+                    if following { store.infoMessage = AppText.text("已关注，有新版本、降价或下架时会提醒你") }
+                } label: {
+                    Image(systemName: store.isFavorite(app) ? "bell.fill" : "bell")
+                        .font(.title3)
+                        .compatibleSymbolReplacement()
+                        .compatibleSymbolBounce(value: store.isFavorite(app))
+                        .frame(width: 30, height: 30, alignment: .center)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(store.isFavorite(app) ? AppText.text("取消关注") : AppText.text("关注应用"))
+            }
         }
         .compatibleOnGeometryChange(for: Bool.self) { $0.size.width > 1 && $0.size.width < 320 } action: { isNarrow in
             if narrowHeader != isNarrow { narrowHeader = isNarrow }
+        }
+    }
+
+    private var copyAppIDButton: some View {
+        Button { copyAppID() } label: {
+            HStack(spacing: 3) {
+                Text("ID \(app.id)")
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .truncationMode(.tail)
+                CopyFeedbackIcon(copied: copiedAppID, font: .caption, idleColor: .secondary)
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("App ID \(app.id)，点按复制")
+        .accessibilityIdentifier("app.copy-id")
+    }
+
+    private var activeAccountForHeader: AppleAccount? {
+        apple.active
+    }
+
+    private var showsHeaderAccountRow: Bool {
+        activeAccountForHeader != nil || otherAccountOwner != nil
+    }
+
+    @ViewBuilder
+    private var accountSwitcherMenuItems: some View {
+        ForEach(apple.accounts) { item in
+            Button {
+                UX.feedback()
+                if item.needsReauthentication {
+                    reauthenticationID = item.id
+                    showLogin = true
+                } else {
+                    apple.select(item.id)
+                }
+            } label: {
+                let entry = item.switcherMenuDisplay(nameOrder: store.settings.accountNameOrder)
+                let isCurrent = !item.needsReauthentication && item.id == apple.activeID
+                let useRegionBadge = store.settings.accountAvatarStyle == .regionCode
+                Label {
+                    Text(verbatim: entry.title)
+                } icon: {
+                    if item.needsReauthentication {
+                        Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    } else if useRegionBadge, let code = entry.regionCode, !code.isEmpty {
+                        Image(uiImage: MenuRegionBadge.image(for: code, filled: isCurrent))
+                    } else {
+                        Image(systemName: isCurrent ? "checkmark" : "person.crop.circle")
+                    }
+                }
+                if let subtitle = entry.subtitle {
+                    Text(verbatim: subtitle)
+                }
+            }
+        }
+    }
+
+    private func prewarmAccountMenuBadges() {
+        if store.settings.accountAvatarStyle == .regionCode {
+            MenuRegionBadge.prewarm(codes: apple.accounts.compactMap { StoreService.country(forStorefront: $0.storeFront) })
+        }
+    }
+
+    /// Unified full-width account & other-account ownership row between header and info strip.
+    @ViewBuilder
+    private var headerAccountRow: some View {
+        if let otherOwner = otherAccountOwner {
+            mergedOtherOwnerRow(otherOwner, activeAccount: activeAccountForHeader)
+        } else if let account = activeAccountForHeader {
+            if apple.accounts.count > 1 {
+                Menu {
+                    accountSwitcherMenuItems
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text("使用 \(account.id)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(AppText.text("当前账号 \(account.id)，点按切换账号"))
+                .accessibilityIdentifier("detail.switch-account")
+                .onAppear { prewarmAccountMenuBadges() }
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("使用 \(account.id)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -683,7 +755,7 @@ struct AppDetailView: View {
     }
 
     @ViewBuilder
-    private func otherOwnerBanner(_ owner: AppleAccount) -> some View {
+    private func mergedOtherOwnerRow(_ owner: AppleAccount, activeAccount: AppleAccount?) -> some View {
         let countryCode = StoreService.country(forStorefront: owner.storeFront)
         let regionText = countryCode.map { "\(StoreRegions.flag($0)) \(StoreRegions.name($0))" }
         let ownerName = owner.displayName(order: store.settings.accountNameOrder)
@@ -693,11 +765,40 @@ struct AppDetailView: View {
             Image(systemName: "person.crop.circle.badge.checkmark")
                 .font(.subheadline)
                 .foregroundStyle(UX.tint)
-            Text(verbatim: label)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: label)
+                    .font(.footnote)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let activeAccount {
+                    if apple.accounts.count > 1 {
+                        Menu {
+                            accountSwitcherMenuItems
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("使用 \(activeAccount.id)")
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(AppText.text("当前账号 \(activeAccount.id)，点按切换账号"))
+                        .accessibilityIdentifier("detail.switch-account")
+                        .onAppear { prewarmAccountMenuBadges() }
+                    } else {
+                        Text("使用 \(activeAccount.id)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
             Spacer(minLength: 8)
             Button("切换账号") {
                 UX.feedback()

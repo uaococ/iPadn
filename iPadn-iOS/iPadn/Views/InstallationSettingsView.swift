@@ -241,7 +241,7 @@ struct InstallationSettingsView: View {
                         if let advice = certificateAdvice {
                             Text(verbatim: advice)
                         }
-                        Text("首次使用需创建证书并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。")
+                        Text("此证书仅用于本机 HTTPS 安装清单服务，并非企业签名或个人自签的 .p12 签名证书。首次使用直接点「创建证书」并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任即可。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。")
                     }
                 }
             } else {
@@ -365,7 +365,7 @@ struct InstallationSettingsView: View {
                     NavigationStack {
                         Form {
                             Section { SecureField("证书密码（可留空）", text: $password) } footer: {
-                                Text("证书仅保存在这台设备上。")
+                                Text("仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。")
                             }
                             if let issue { Section { Text(issue).foregroundStyle(.secondary) } }
                         }.navigationTitle("导入证书").navigationBarTitleDisplayMode(.inline)

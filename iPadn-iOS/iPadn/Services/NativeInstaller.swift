@@ -19,13 +19,14 @@ enum NativeInstaller {
         var build: String?
         var signer: String?
         var placeholder: Bool?
+        var demoted: Bool?
         var storeItemID: String?
         var storeVersionID: String?
         var hasPurchaseRecord: Bool?
         /// Installed from an install link, which the App Store does not recognise.
         var manifestInstall: Bool?
         private enum CodingKeys: String, CodingKey {
-            case installed, version, build, signer, placeholder, name
+            case installed, version, build, signer, placeholder, demoted, name
             case bundleID = "bundle_id"
             case storeItemID = "store_item_id", storeVersionID = "store_version_id"
             case hasPurchaseRecord = "has_purchase_record", manifestInstall = "manifest_install"
@@ -40,6 +41,17 @@ enum NativeInstaller {
         let after: InstalledApp?
         var fallback: String? = nil
     }
+    struct UninstallFailure: Codable, Equatable, Sendable {
+        let bundleID: String
+        let message: String
+        private enum CodingKeys: String, CodingKey {
+            case bundleID = "bundle_id", message
+        }
+    }
+    struct UninstallOutcome: Equatable, Sendable {
+        let removed: [String]
+        let failed: [UninstallFailure]
+    }
     enum Phase: Equatable {
         case connecting
         case uploading(Double)
@@ -52,11 +64,84 @@ enum NativeInstaller {
             }
         }
     }
+    /// Structured details extracted from an `IXErrorDomain Code=46` coordinator conflict.
+    struct Code46Conflict: Equatable, Sendable {
+        enum Creator: Equatable, Sendable {
+            case appStore
+            case mobileBackup
+            case testFlight
+            case other(String)
+            case unknown
+        }
+        let creator: Creator
+        let installed: Bool?
+        let placeholder: Bool?
+        let demoted: Bool?
+
+        /// True whenever uninstalling to clear the conflict could remove preserved user data.
+        /// Note: iOS can also temporarily report `IsPlaceholder=true, IsDemotedApp=false`
+        /// during an in-progress App Store update of an already-installed app, so any
+        /// non-fresh-install state is conservatively treated as potentially destructive.
+        var mayEraseUserData: Bool {
+            if installed == false { return false }
+            return true
+        }
+    }
+
+    /// Parses `IXErrorDomain Code=46` details (creator + pre-install state) so the UI
+    /// can show targeted recovery actions instead of generic guidance.
+    static func parseCode46Conflict(stage: String, detail: String) -> Code46Conflict? {
+        guard stage == "install" else { return nil }
+        let lowered = detail.lowercased()
+        guard lowered.contains("coordinated app install already exists")
+                || (lowered.contains("ixerrordomain") && lowered.contains("code=46")) else {
+            return nil
+        }
+        let creator: Code46Conflict.Creator = {
+            if let range = detail.range(of: #"\(creator\s+([^)\]]+)\)"#, options: [.regularExpression, .caseInsensitive]) {
+                let matched = String(detail[range])
+                let inner = matched
+                    .replacingOccurrences(of: #"(?i)^\(creator\s+"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"\)$"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let norm = inner.lowercased()
+                if norm.contains("app store") || norm.contains("appstored") {
+                    return .appStore
+                }
+                if norm.contains("mobilebackup") || norm.contains("backup") {
+                    return .mobileBackup
+                }
+                if norm.contains("testflight") {
+                    return .testFlight
+                }
+                if !inner.isEmpty {
+                    return .other(inner)
+                }
+            }
+            return .unknown
+        }()
+
+        var installed: Bool?
+        var placeholder: Bool?
+        var demoted: Bool?
+        if let range = detail.range(
+            of: #"before:\s*installed=(true|false)\s+placeholder=(true|false)\s+demoted=(true|false)"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) {
+            let chunk = String(detail[range]).lowercased()
+            installed = chunk.contains("installed=true")
+            placeholder = chunk.contains("placeholder=true")
+            demoted = chunk.contains("demoted=true")
+        }
+        return Code46Conflict(creator: creator, installed: installed, placeholder: placeholder, demoted: demoted)
+    }
+
     /// A failure with the step it happened in, so the message can say what to fix.
     struct Failure: LocalizedError, Equatable {
         let stage: String
         let detail: String
         var bundleID: String? = nil
+        var code46Conflict: Code46Conflict? { NativeInstaller.parseCode46Conflict(stage: stage, detail: detail) }
         var errorDescription: String? { NativeInstaller.message(stage: stage, detail: detail, bundleID: bundleID) }
     }
 
@@ -102,9 +187,11 @@ enum NativeInstaller {
     private static let pairFunction = symbol("iPadnNativePair", as: PairFunction.self)
     private static let pairCancelFunction = symbol("iPadnNativePairCancel", as: CancelFunction.self)
     private static let listFunction = symbol("iPadnNativeList", as: LookupFunction.self)
+    private static let uninstallFunction = symbol("iPadnNativeUninstall", as: LookupFunction.self)
 
     /// This build can list the apps installed on the device.
     static var listingIsAvailable: Bool { isAvailable && listFunction != nil }
+    static var uninstallIsAvailable: Bool { isAvailable && uninstallFunction != nil }
 
     /// This build can create a pairing file on the device.
     static var pairingIsAvailable: Bool { isAvailable && pairFunction != nil && pairCancelFunction != nil }
@@ -320,6 +407,8 @@ enum NativeInstaller {
         let app: InstalledApp?
         let after: InstalledApp?
         let apps: [InstalledApp]?
+        let removed: [String]?
+        let failed: [UninstallFailure]?
     }
     private static func decode(_ pointer: UnsafeMutablePointer<CChar>?) throws -> Reply {
         guard let pointer else { throw Failure(stage: "reply", detail: "no reply") }
@@ -420,6 +509,51 @@ enum NativeInstaller {
     static func listResult(from data: Data) throws -> [InstalledApp] {
         guard let apps = try parse(data).apps else { throw Failure(stage: "reply", detail: "missing apps") }
         return apps
+    }
+
+    static func uninstallResult(from data: Data) throws -> UninstallOutcome {
+        let reply = try parse(data)
+        return UninstallOutcome(removed: reply.removed ?? [], failed: reply.failed ?? [])
+    }
+
+    /// Uninstalls one or more apps on this device through `installation_proxy`.
+    /// Never permits uninstalling iPadn itself.
+    static func uninstallApps(bundleIDs: [String]) async throws -> UninstallOutcome {
+        guard uninstallIsAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生卸载组件。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        let selfID = Bundle.main.bundleIdentifier?.lowercased()
+        let filtered = Array(Set(bundleIDs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.lowercased() != selfID && $0.lowercased() != "app.local.ipadn" }))
+            .sorted()
+        guard !filtered.isEmpty else {
+            throw ToolError.message(AppText.text("没有可卸载的应用（无法在应用内卸载 iPadn 自身）。"))
+        }
+        let token = try await acquireGate(waitForCancelled: true)
+        defer { end(token: token) }
+        return try await runWithPortRetry { port in
+            try Task.checkCancellation()
+            let payload: [String: Any] = [
+                "pairing_file": pairingFileURL.path,
+                "host": deviceAddress,
+                "port": Int(port),
+                "bundle_id": filtered.first ?? "*",
+                "bundle_ids": filtered,
+                "hostname": "iPadn",
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            guard let body = String(data: data, encoding: .utf8) else {
+                throw Failure(stage: "request", detail: "invalid json")
+            }
+            return try await withTaskCancellationHandler {
+                try await runBlocking {
+                    guard let uninstallFunction else { throw ToolError.message(AppText.text("当前版本不包含原生卸载组件。")) }
+                    let reply = try decode(body.withCString { uninstallFunction($0) })
+                    return UninstallOutcome(removed: reply.removed ?? [], failed: reply.failed ?? [])
+                }
+            } onCancel: {
+                cancelIfActive(token)
+            }
+        }
     }
 
     private final class ProgressBox: @unchecked Sendable {
@@ -676,7 +810,7 @@ enum NativeInstaller {
         return false
     }
 
-    private static func isPairingTransportFailure(_ detail: String) -> Bool {
+    static func isPairingTransportFailure(_ detail: String) -> Bool {
         let lowered = detail.lowercased()
         let transportMarkers = [
             "timed out", "timeout", "eof", "broken pipe",
@@ -722,9 +856,17 @@ enum NativeInstaller {
             }
             return lowered.contains("nospace") || lowered.contains("no space") ? AppText.text("设备存储空间不足，无法安装。") : AppText.text("安装包传输中断，请保持 LocalDevVPN 连接后重试。")
         case "install":
-            if lowered.contains("coordinated app install already exists")
-                || (lowered.contains("ixerrordomain") && lowered.contains("code=46")) {
-                return AppText.text("系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若重启后仍持续报 Code 46，说明系统在磁盘上持久化锁定了该应用的安装任务，可在 App Store 中取消/完成一次更新，或先备份数据并卸载原应用后再重装；\n4. 若正通过该代理/VPN 应用自身提供 10.7.0.1 回环，请改用 LocalDevVPN 或其他回环工具再安装。")
+            if let conflict = parseCode46Conflict(stage: stage, detail: detail) {
+                switch conflict.creator {
+                case .appStore:
+                    return AppText.text("App Store 正在占用此应用的安装队列（Code 46），系统不允许其他通道同时安装。\n\n请按以下顺序处理：\n1. 点按下方「前往 App Store 查看」，取消正在等待或暂停的下载/更新（或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 若 App Store 与主屏幕均看不到进度，说明是 App Store 异常中断留下的残留队列，重启手机即可清空；\n3. 若无需保留该应用当前本地数据，也可以在下方选择清除冲突任务并重新安装。")
+                case .mobileBackup:
+                    return AppText.text("iCloud 云备份恢复正在占用此应用（Code 46），系统暂时锁定了该应用的安装通道。\n\n请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试，或重启手机清空残留任务。")
+                case .testFlight:
+                    return AppText.text("官方 TestFlight 正在占用此应用的安装队列（Code 46）。请先打开官方 TestFlight 取消或等待该应用安装完成，或重启手机后再试。")
+                case .other, .unknown:
+                    return AppText.text("系统安装服务仍有此应用的未完成任务（Code 46），暂时无法重复发起。\n\n请按以下顺序排查：\n1. 打开 App Store 点右上角头像，检查此应用是否正处于等待/暂停更新队列（先取消或等其完成），并检查「系统设置 › App › App Store › App 更新」是否已关闭；\n2. 检查主屏幕或资源库是否有灰掉/带云朵的图标，并尝试重启手机清空系统安装队列；\n3. 若无需保留本地数据，也可在下方清除冲突任务后重试，或检查是否正通过该代理/VPN 应用自身提供 10.7.0.1 回环。")
+                }
             }
             if isKnownLoopbackVPNApp(bundleID: bundleID) && isPairingTransportFailure(detail) {
                 return AppText.text("安装过程中 10.7.0.1 回环连接断开。若当前正通过此代理/VPN 应用提供回环，覆盖安装它自身时系统会先停止其网络扩展导致中断。请改用 LocalDevVPN 或其他回环工具后重试。")

@@ -45,12 +45,32 @@ struct PackageInstallationView: View {
     @ObservedObject private var loopbackMonitor = LiveLoopbackMonitor.shared
     /// The downloaded package was auto-deleted after native install (2.4.6).
     @State private var packageDeletedAfterInstall = false
+    /// Structured Code 46 conflict surfaced by the last native install attempt.
+    @State private var code46Conflict: NativeInstaller.Code46Conflict?
+    @State private var confirmingCode46Reset = false
+    @State private var resettingCode46 = false
     private var native: Bool { store.settings.usesNativeInstallation }
     private var resolvedFileURL: URL? { packageFileURL ?? manager.fileURL(job) }
     private var resolvedIconURL: URL? { packageIconURL ?? job.displayApp(packageIcon: manager.packageIconURL(job)).iconURL }
     private var isNativeCancellable: Bool { nativePhase?.isCancellable == true }
     private var isLockedInSystemInstall: Bool { nativePhase?.isCancellable == false }
     private var canCancel: Bool { busy || isNativeCancellable }
+    private var canResetConflictingApp: Bool {
+        guard NativeInstaller.uninstallIsAvailable else { return false }
+        let target = job.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let selfID = Bundle.main.bundleIdentifier?.lowercased()
+        return !target.isEmpty && target != "app.local.ipadn" && target != selfID
+    }
+    private var appStoreDirectURL: URL? {
+        let digits = job.app.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !digits.isEmpty && digits.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            return URL(string: "itms-apps://itunes.apple.com/app/id\(digits)")
+        }
+        return URL(string: "itms-apps://")
+    }
+    private var showsCode46Recovery: Bool {
+        code46Conflict != nil && native && nativePhase == nil && !busy && !resettingCode46
+    }
     /// 2.5.0 item 7: native install of a known proxy/VPN app while an
     /// external loopback is connected — overwriting it may kill the
     /// extension providing 10.7.0.1 mid-install.
@@ -86,8 +106,8 @@ struct PackageInstallationView: View {
         options.append((.proxy, "代理服务"))
         return options
     }
-    private var showsProgress: Bool { nativePhase != nil || started || message != nil }
-    private var isInstallWorking: Bool { busy || openingSystem || cancelling || nativePhase != nil }
+    private var showsProgress: Bool { nativePhase != nil || started || message != nil || resettingCode46 }
+    private var isInstallWorking: Bool { busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil }
     private var sheetHeight: CGFloat {
         // Item 130: the update-blocking row space is always reserved
         // (blank for non-native methods), so the sheet height never
@@ -95,6 +115,7 @@ struct PackageInstallationView: View {
         var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
         if isLoopbackSelfUpdateRisk { height += 112 }
         if showsProgress { height += 76 }
+        if showsCode46Recovery { height += 176 }
         if canCancel || isLockedInSystemInstall || (!native && (attempted || InstallLog.insideLiveContainer)) { height += 44 }
         return height
     }
@@ -162,10 +183,65 @@ struct PackageInstallationView: View {
                         InstallProgressRow(progress: InstallLog.shared.currentProgress, note: message)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                } else if resettingCode46 {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在清除冲突任务并准备重装…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else if let message {
                     Label(message, systemImage: "checkmark.circle.fill")
                         .font(.subheadline).foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let conflict = code46Conflict, showsCode46Recovery {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.body)
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(code46Headline(for: conflict))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(code46Summary(for: conflict))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let storeURL = appStoreDirectURL, conflict.creator != .mobileBackup {
+                            Button {
+                                UX.tapLight()
+                                openURL(storeURL)
+                            } label: {
+                                Label("前往 App Store 查看", systemImage: "arrow.up.forward.app")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("installation.code46-open-appstore")
+                        }
+                        if canResetConflictingApp {
+                            Button(role: conflict.mayEraseUserData ? .destructive : nil) {
+                                UX.tapLight()
+                                confirmingCode46Reset = true
+                            } label: {
+                                Label(
+                                    conflict.mayEraseUserData ? "卸载旧应用并重新安装" : "清除冲突占位并重新安装",
+                                    systemImage: conflict.mayEraseUserData ? "trash" : "arrow.clockwise"
+                                )
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("installation.code46-reset-reinstall")
+                        }
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(Color(.secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .accessibilityIdentifier("installation.code46-recovery")
                 }
                 if canCancel || isLockedInSystemInstall {
                     Button {
@@ -194,11 +270,23 @@ struct PackageInstallationView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") {
                 cancelInstallation(silent: true)
                 dismiss()
-            }.disabled(isLockedInSystemInstall || cancelling) } }
-            .interactiveDismissDisabled(isLockedInSystemInstall || cancelling)
+            }.disabled(isLockedInSystemInstall || cancelling || resettingCode46) } }
+            .interactiveDismissDisabled(isLockedInSystemInstall || cancelling || resettingCode46)
             .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
             .onAppear { loopbackMonitor.startLiveMonitoring() }
             .onDisappear { loopbackMonitor.stopLiveMonitoring(); cancelInstallation(silent: true) }
+            .actionConfirmation(
+                isPresented: $confirmingCode46Reset,
+                title: code46Conflict?.mayEraseUserData == true ? "确认卸载并重新安装？" : "确认清除冲突占位并重装？",
+                message: code46Conflict?.mayEraseUserData == true
+                    ? "此操作会卸载设备上的现有应用并清空其本地数据，随后重新发起安装。如需保留数据，请先在 App Store 取消队列或重启手机后再试。"
+                    : "将先清除系统为此应用保留的异常安装占位（不会影响正常本地数据），随后立即重新安装。",
+                detail: job.userFacingTitle,
+                confirmTitle: code46Conflict?.mayEraseUserData == true ? "卸载并重装" : "清除并重装",
+                destructive: code46Conflict?.mayEraseUserData == true
+            ) {
+                resetCode46AndReinstall()
+            }
             .alert(attempted && native ? "安装失败" : "安装未开始", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
                 Button("知道了", role: .cancel) { issue = nil }
             } message: { Text(issue ?? "") }
@@ -243,7 +331,7 @@ struct PackageInstallationView: View {
                 .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
             }
             .buttonStyle(CapsuleButtonStyle())
-            .disabled(packageDeletedAfterInstall || boundAccount.isEmpty || busy || openingSystem || cancelling || nativePhase != nil)
+            .disabled(packageDeletedAfterInstall || boundAccount.isEmpty || busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil)
             .accessibilityIdentifier("installation.request")
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
@@ -293,7 +381,7 @@ struct PackageInstallationView: View {
         installTask?.cancel()
         attempt += 1
         let current = attempt
-        busy = true; cancelling = false; message = nil; issue = nil; started = false; attempted = true; nativePhase = .connecting
+        busy = true; cancelling = false; message = nil; issue = nil; code46Conflict = nil; started = false; attempted = true; nativePhase = .connecting
         installTask = Task { @MainActor in
             defer {
                 if attempt == current {
@@ -343,6 +431,72 @@ struct PackageInstallationView: View {
                 message = AppText.text("已取消安装。")
             } catch {
                 guard attempt == current else { return }
+                UX.warning()
+                if let failure = error as? NativeInstaller.Failure {
+                    code46Conflict = failure.code46Conflict
+                } else {
+                    code46Conflict = nil
+                }
+                issue = error.localizedDescription
+            }
+        }
+    }
+
+    private func code46Headline(for conflict: NativeInstaller.Code46Conflict) -> LocalizedStringKey {
+        switch conflict.creator {
+        case .appStore:
+            return "App Store 正占用此应用的安装队列"
+        case .mobileBackup:
+            return "iCloud 云备份恢复正占用此应用"
+        case .testFlight:
+            return "官方 TestFlight 正占用此应用的安装队列"
+        case .other, .unknown:
+            return "系统安装队列冲突（Code 46）"
+        }
+    }
+
+    private func code46Summary(for conflict: NativeInstaller.Code46Conflict) -> LocalizedStringKey {
+        switch conflict.creator {
+        case .appStore:
+            if conflict.mayEraseUserData {
+                return "请先前往 App Store 取消排队或等待下载完成，若无进度可重启手机；如无需保留本地数据，也可在下方卸载旧应用后重装。"
+            }
+            return "检测到 App Store 存在未完成的安装占位，可先前往 App Store 取消，或直接清除占位后重试。"
+        case .mobileBackup:
+            return "请前往「系统设置 › Apple 账户 › iCloud › iCloud 云备份」等待恢复完成或停止恢复后再试。"
+        case .testFlight:
+            return "请先打开官方 TestFlight 取消或等待安装完成，或重启手机清空队列后重试。"
+        case .other, .unknown:
+            if conflict.mayEraseUserData {
+                return "请先在 App Store 取消排队或重启手机清空队列；如无需保留本地数据，也可在下方卸载旧应用后重装。"
+            }
+            return "可尝试清除系统残留占位并重新安装，或重启手机清空队列后再试。"
+        }
+    }
+
+    private func resetCode46AndReinstall() {
+        guard !busy, !cancelling, !resettingCode46, nativePhase == nil, canResetConflictingApp else { return }
+        UX.tapLight()
+        resettingCode46 = true
+        issue = nil
+        message = nil
+        let targetBundleID = job.app.bundleID
+        Task { @MainActor in
+            do {
+                let result = try await NativeInstaller.uninstallApps(bundleIDs: [targetBundleID])
+                if let failed = result.failed.first {
+                    resettingCode46 = false
+                    UX.warning()
+                    issue = AppText.text("清除冲突任务失败：\(failed.message)")
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(450))
+                resettingCode46 = false
+                code46Conflict = nil
+                requestNativeInstallation()
+            } catch {
+                resettingCode46 = false
+                UX.warning()
                 issue = error.localizedDescription
             }
         }
