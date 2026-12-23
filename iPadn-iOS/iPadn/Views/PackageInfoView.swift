@@ -11,6 +11,8 @@ struct PackageInfoView: View {
     /// Set when opened from the decrypted list: the card above 概览 is
     /// then the decrypted-list card instead of the download card.
     var decryptRecord: DecryptRecord? = nil
+    /// Set from the downloads list: jump to the store detail page.
+    var onViewStoreApp: (() -> Void)? = nil
     @State private var info: PackageInfo?
     @State private var issue: String?
     @State private var extractingIcon = false
@@ -21,7 +23,18 @@ struct PackageInfoView: View {
     var body: some View {
         Form {
             if let job {
-                Section { DownloadJobCard(jobID: job.id, fallback: job) }
+                Section {
+                    DownloadJobCard(jobID: job.id, fallback: job)
+                    if let onViewStoreApp {
+                        Button {
+                            UX.tapLight()
+                            onViewStoreApp()
+                        } label: {
+                            Label("查看应用详情", systemImage: "arrow.up.right.square")
+                        }
+                        .accessibilityIdentifier("download.detail.open-app")
+                    }
+                }
             } else if let decryptRecord {
                 Section { DecryptProductRow(record: decryptRecord) }
             }

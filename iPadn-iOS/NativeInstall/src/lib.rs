@@ -16,12 +16,16 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use idevice::Idevice;
 use idevice::afc::{AfcClient, opcode::AfcFopenMode};
 use idevice::installation_proxy::InstallationProxyClient;
+use idevice::pairing_file::PairingFile;
 use idevice::remote_pairing::{
     RemotePairingClient, RpPairingFile, RpPairingSocket, connect_tls_psk_tunnel_native,
 };
 use idevice::rsd::RsdHandshake;
+use idevice::services::heartbeat::HeartbeatClient;
+use idevice::services::lockdown::LockdownClient;
 use idevice::tcp::{adapter::Adapter, handle::AdapterHandle};
 use idevice::{IdeviceError, RsdService};
 use serde::Deserialize;
@@ -87,13 +91,17 @@ impl Progress {
 
 #[derive(Deserialize)]
 pub(crate) struct Request {
-    /// Path of the remote pairing (RPPairing) file.
+    /// Path of the pairing file (RPPairing for `"rsd"`, classic lockdown for `"lockdown"`).
     pairing_file: String,
-    /// Address of this device through the loopback VPN, normally 10.7.0.1.
+    /// Target address (`10.7.0.1` for loopback `"rsd"`, `::ffff:<en0_ipv4>` for Wi-Fi/hotspot direct `"lockdown"`).
     host: String,
-    /// Port of `_remotepairing._tcp`, discovered by the caller.
+    /// Port of `_remotepairing._tcp` (`"rsd"`) or `62078` (`"lockdown"`).
     port: u16,
     bundle_id: String,
+    /// `"rsd"` (iOS 17.4+ external loopback, default) or `"lockdown"`
+    /// (classic pairing over `::ffff:<en0|bridge100_ipv4>:62078`, no loopback).
+    #[serde(default)]
+    transport: Option<String>,
     #[serde(default)]
     bundle_ids: Option<Vec<String>>,
     #[serde(default)]
@@ -121,12 +129,160 @@ pub(crate) fn failure(stage: &'static str, message: impl Into<String>) -> Failur
     Failure { stage, message: message.into() }
 }
 
-struct Session {
-    adapter: AdapterHandle,
-    handshake: RsdHandshake,
+enum Session {
+    Rsd {
+        adapter: AdapterHandle,
+        handshake: RsdHandshake,
+    },
+    Lockdown {
+        ip: IpAddr,
+        hostname: String,
+        lockdown: LockdownClient,
+        pairing: PairingFile,
+        legacy: bool,
+        heartbeat: Option<tokio::task::JoinHandle<()>>,
+    },
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Session::Lockdown { heartbeat: Some(handle), .. } = self {
+            handle.abort();
+        }
+    }
+}
+
+impl Session {
+    async fn open_installation_proxy(&mut self) -> Result<InstallationProxyClient, IdeviceError> {
+        match self {
+            Session::Rsd { adapter, handshake } => {
+                InstallationProxyClient::connect_rsd(adapter, handshake).await
+            }
+            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
+                let idev = open_lockdown_service(
+                    lockdown,
+                    pairing,
+                    *legacy,
+                    *ip,
+                    hostname,
+                    "com.apple.mobile.installation_proxy",
+                )
+                .await?;
+                Ok(InstallationProxyClient::new(idev))
+            }
+        }
+    }
+
+    async fn open_afc(&mut self) -> Result<AfcClient, IdeviceError> {
+        match self {
+            Session::Rsd { adapter, handshake } => AfcClient::connect_rsd(adapter, handshake).await,
+            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
+                let idev = open_lockdown_service(
+                    lockdown,
+                    pairing,
+                    *legacy,
+                    *ip,
+                    hostname,
+                    "com.apple.afc",
+                )
+                .await?;
+                Ok(AfcClient::new(idev))
+            }
+        }
+    }
+}
+
+async fn open_lockdown_service(
+    lockdown: &mut LockdownClient,
+    pairing: &PairingFile,
+    legacy: bool,
+    ip: IpAddr,
+    hostname: &str,
+    service_name: &str,
+) -> Result<Idevice, IdeviceError> {
+    let (port, enable_ssl) = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        lockdown.start_service(service_name),
+    )
+    .await
+    .map_err(|_| IdeviceError::InternalError(format!("{service_name}: StartService timed out")))??;
+
+    let address = SocketAddr::new(ip, port);
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address))
+        .await
+        .map_err(|_| IdeviceError::InternalError(format!("{service_name}: connect timed out")))??;
+
+    let mut idev = Idevice::new(Box::new(stream), hostname.to_string());
+    if enable_ssl {
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, idev.start_session(pairing, legacy))
+            .await
+            .map_err(|_| IdeviceError::InternalError(format!("{service_name}: TLS timed out")))??;
+    }
+    Ok(idev)
 }
 
 async fn connect(request: &Request) -> Result<Session, Failure> {
+    if request.transport.as_deref() == Some("lockdown") {
+        Box::pin(connect_lockdown(request)).await
+    } else {
+        Box::pin(connect_rsd(request)).await
+    }
+}
+
+/// Classic lockdown direct: TCP to `::ffff:<en0|bridge100_ipv4>:62078`
+/// (lockdownd), classic pair record `start_session`, heartbeat keepalive.
+/// No RSD, no remote pairing, no loopback VPN. One attempt, no retries;
+/// the Swift router decides whether a failure falls back to the loopback.
+async fn connect_lockdown(request: &Request) -> Result<Session, Failure> {
+    let ip: IpAddr = request.host.parse().map_err(fail("request"))?;
+    let port = if request.port == 0 { 62078 } else { request.port };
+    let address = SocketAddr::new(ip, port);
+    let pairing = PairingFile::read_from_file(&request.pairing_file)
+        .map_err(fail("pairing_file"))?;
+    let hostname = request.hostname.as_deref().unwrap_or("iPadn").to_string();
+
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address))
+        .await
+        .map_err(|_| failure("connect", "timed out"))?
+        .map_err(fail("connect"))?;
+    let mut lockdown = LockdownClient::new(Idevice::new(Box::new(stream), hostname.clone()));
+    let legacy = tokio::time::timeout(HANDSHAKE_TIMEOUT, lockdown.start_session(&pairing))
+        .await
+        .map_err(|_| failure("pairing", "timed out"))?
+        .map_err(fail("pairing"))?;
+
+    // Network-origin lockdown clients must keep a live heartbeat service
+    // answering Marco with Polo so subsequent services stay open during AFC/install.
+    let heartbeat = match tokio::time::timeout(
+        Duration::from_secs(6),
+        open_lockdown_service(&mut lockdown, &pairing, legacy, ip, &hostname, "com.apple.mobile.heartbeat"),
+    )
+    .await
+    {
+        Ok(Ok(idev)) => {
+            let mut hb = HeartbeatClient::new(idev);
+            Some(tokio::spawn(async move {
+                let mut interval = 15u64;
+                loop {
+                    match hb.get_marco(interval + 5).await {
+                        Ok(next) => {
+                            interval = next.clamp(5, 60);
+                            if hb.send_polo().await.is_err() {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }))
+        }
+        _ => None,
+    };
+
+    Ok(Session::Lockdown { ip, hostname, lockdown, pairing, legacy, heartbeat })
+}
+
+async fn connect_rsd(request: &Request) -> Result<Session, Failure> {
     let ip: IpAddr = request.host.parse().map_err(fail("request"))?;
     let address = SocketAddr::new(ip, request.port);
     let mut pairing = RpPairingFile::read_from_file(&request.pairing_file)
@@ -177,7 +333,7 @@ async fn open_tunnel(
     let mut adapter = adapter.to_async_handle();
     let stream = Box::pin(adapter.connect(rsd_port)).await?;
     let handshake = Box::pin(RsdHandshake::new(stream)).await?;
-    Ok(Session { adapter, handshake })
+    Ok(Session::Rsd { adapter, handshake })
 }
 
 /// installation_proxy frames each plist with a big-endian length. The crate
@@ -203,8 +359,7 @@ async fn exchange(
 }
 
 async fn lookup(session: &mut Session, bundle_id: &str) -> Result<Json, IdeviceError> {
-    let mut client =
-        InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake).await?;
+    let mut client = session.open_installation_proxy().await?;
     let attributes = [
         "CFBundleIdentifier",
         "CFBundleShortVersionString",
@@ -276,8 +431,7 @@ fn describe(app: &plist::Dictionary) -> Json {
 
 /// Every app the user installed, with the same details as `lookup`.
 async fn list(session: &mut Session) -> Result<Json, IdeviceError> {
-    let mut client =
-        InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake).await?;
+    let mut client = session.open_installation_proxy().await?;
     let attributes = [
         "CFBundleIdentifier",
         "CFBundleDisplayName",
@@ -323,9 +477,7 @@ async fn upload(session: &mut Session, path: &str, progress: Progress) -> Result
     let mut file = tokio::fs::File::open(path).await.map_err(fail("package"))?;
     let total = file.metadata().await.map_err(fail("package"))?.len();
     let mut afc = cancellable(async {
-        AfcClient::connect_rsd(&mut session.adapter, &mut session.handshake)
-            .await
-            .map_err(fail("upload"))
+        session.open_afc().await.map_err(fail("upload"))
     })
     .await?;
     cancellable(async {
@@ -386,8 +538,7 @@ async fn upload(session: &mut Session, path: &str, progress: Progress) -> Result
 }
 
 async fn remove_staged(session: &mut Session) {
-    if let Ok(mut afc) = AfcClient::connect_rsd(&mut session.adapter, &mut session.handshake).await
-    {
+    if let Ok(mut afc) = session.open_afc().await {
         let _ = afc.remove(STAGED_PACKAGE).await;
     }
 }
@@ -443,9 +594,7 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
     }
     let options = Some(plist::Value::Dictionary(options));
     let mut client = match cancellable(async {
-        InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
-            .await
-            .map_err(fail("install"))
+        session.open_installation_proxy().await.map_err(fail("install"))
     })
     .await
     {
@@ -485,9 +634,7 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
                 // an in-progress App Store update of an installed app with user data.
                 progress.report(PHASE_INSTALL, 0, 100);
                 let retry_result = match cancellable(async {
-                    InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
-                        .await
-                        .map_err(fail("install"))
+                    session.open_installation_proxy().await.map_err(fail("install"))
                 })
                 .await
                 {
@@ -648,9 +795,7 @@ pub unsafe extern "C" fn iPadnNativeUninstall(request: *const c_char) -> *mut c_
                 return Err(failure("cancelled", "cancelled"));
             }
             let mut client = match cancellable(async {
-                InstallationProxyClient::connect_rsd(&mut session.adapter, &mut session.handshake)
-                    .await
-                    .map_err(fail("uninstall"))
+                session.open_installation_proxy().await.map_err(fail("uninstall"))
             })
             .await
             {

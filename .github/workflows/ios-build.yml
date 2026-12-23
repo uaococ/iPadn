@@ -67,11 +67,11 @@ jobs:
       - name: Compute build version
         id: version
         run: |
-          # SideStore-style build version: 2.5.4-YYYYMMDD.<run_number> (no +<short commit>).
-          # The 2.5.4 prefix tracks the upstream base; the UTC date and run number
+          # SideStore-style build version: 2.5.5-YYYYMMDD.<run_number> (no +<short commit>).
+          # The 2.5.5 prefix tracks the upstream base; the UTC date and run number
           # make each build unique.
           BUILD_DATE=$(date -u +%Y%m%d)
-          BUILD_VERSION="2.5.4-${BUILD_DATE}.${{ github.run_number }}"
+          BUILD_VERSION="2.5.5-${BUILD_DATE}.${{ github.run_number }}"
           echo "version=${BUILD_VERSION}" >> "$GITHUB_OUTPUT"
           echo "Build version: ${BUILD_VERSION}"
 

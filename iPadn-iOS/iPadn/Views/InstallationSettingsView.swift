@@ -41,7 +41,13 @@ struct InstallationSettingsView: View {
         }
     }
     @State private var activeSheet: ActiveSheet?
-    @State private var hasPairingFile = NativeInstaller.hasPairingFile
+    @State private var hasRemotePairingFile = NativeInstaller.hasRemotePairingFile
+    @State private var hasClassicPairingFile = NativeInstaller.hasClassicPairingFile
+    private var hasPairingFile: Bool { hasRemotePairingFile || hasClassicPairingFile }
+    private func refreshPairingState() {
+        hasRemotePairingFile = NativeInstaller.hasRemotePairingFile
+        hasClassicPairingFile = NativeInstaller.hasClassicPairingFile
+    }
     @StateObject private var pairing = OnDevicePairing()
     @State private var connectionDiagnostic: NativeInstaller.ConnectionDiagnostic?
     @State private var certificateStatus: CertificateStatus = .checking
@@ -144,19 +150,14 @@ struct InstallationSettingsView: View {
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
-                            actionLabel(hasPairingFile ? "重新配对" : "在本机配对", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
+                            actionLabel(hasRemotePairingFile ? "重新配对" : "在本机配对", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
                         }
                         .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
                     }
-                    Button("导入配对文件", systemImage: "square.and.arrow.down") { importPairingFile() }
-                        .disabled(busy || !NativeInstaller.isSystemVersionSupported)
-                        .accessibilityIdentifier("installation.pairing-file")
-                    if hasPairingFile {
-                        Button("移除配对文件", systemImage: "trash", role: .destructive) {
-                            do { try NativeInstaller.removePairingFile(); hasPairingFile = NativeInstaller.hasPairingFile; store.pairingFileRevision &+= 1 }
-                            catch { issue = error.localizedDescription }
-                        }
-                    }
+                    pairingRow(kind: .classic, title: "经典配对（Wi-Fi 直连）", systemImage: "wifi",
+                               has: hasClassicPairingFile, identifier: "installation.pairing-classic")
+                    pairingRow(kind: .remote, title: "远程配对（10.7.0.1 回环）", systemImage: "link",
+                               has: hasRemotePairingFile, identifier: "installation.pairing-remote")
                 } header: { Text("原生安装") }
                 Section {
                     LabeledContent {
@@ -165,15 +166,24 @@ struct InstallationSettingsView: View {
                         Label("配对凭证", systemImage: "key")
                     }
                     .accessibilityIdentifier("installation.pairing-credential-status")
-                    // The status capsule probes 10.7.0.1 itself and
-                    // reports an external loopback tool (LocalDevVPN or
-                    // a proxy tool); iPadn has no built-in VPN loopback.
+                    // The status capsule probes the channel itself: with a
+                    // classic pairing it verifies lockdownd answers over
+                    // Wi-Fi / hotspot direct; otherwise it reports an
+                    // external loopback tool (LocalDevVPN or a proxy tool).
+                    // iPadn has no built-in VPN loopback.
                     LabeledContent {
                         liveLoopbackBadge
                     } label: {
-                        Label("本机回环", systemImage: "arrow.triangle.2.circlepath")
+                        Label(hasClassicPairingFile ? "本机通道" : "本机回环", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .accessibilityIdentifier("installation.loopback-live-status")
+                    Button { checkConnection(manual: true) } label: {
+                        actionLabel(hasPairingFile ? "检查通道与连接" : "前置检查回环",
+                                    systemImage: "checkmark.shield", action: .connection)
+                    }
+                    .foregroundStyle(.primary)
+                    .disabled(busy || !NativeInstaller.isSystemVersionSupported)
+                    .accessibilityIdentifier("installation.native-check")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let advice = diagnosticAdvice {
@@ -290,8 +300,8 @@ struct InstallationSettingsView: View {
                 }.value
                 await certLoad
                 if case .success(true) = await pairingImported {
-                    hasPairingFile = NativeInstaller.hasPairingFile
-                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。请在 LocalDevVPN 中连接。")
+                    refreshPairingState()
+                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
                 }
             }
             .onDisappear {
@@ -301,7 +311,8 @@ struct InstallationSettingsView: View {
             .compatibleOnChange(of: loopback.liveState) { state in
                 guard let result = connectionDiagnostic else { return }
                 switch (state, result.status) {
-                case (.disconnected, .loopbackUnreachable), (.disconnected, .systemUnsupported): break
+                case (.disconnected, .loopbackUnreachable), (.disconnected, .systemUnsupported),
+                     (.disconnected, .directNeedsWiFi), (.connectedDirect, .directPairingInvalid): break
                 case (.checking, _), (.disconnected, _), (_, .loopbackUnreachable): connectionDiagnostic = nil
                 default: break
                 }
@@ -309,16 +320,16 @@ struct InstallationSettingsView: View {
             .compatibleOnChange(of: scenePhase) { phase in
                 if phase != .active, working == .profile { working = nil }
                 if phase == .active {
-                    hasPairingFile = NativeInstaller.hasPairingFile
+                    refreshPairingState()
                     if store.settings.usesNativeInstallation && NativeInstaller.isSystemVersionSupported && !hasPairingFile {
                         Task {
                             let imported = (try? await Task.detached(priority: .userInitiated) {
                                 try NativeInstaller.importPairingFileFromDocuments()
                             }.value) ?? false
                             if imported {
-                                hasPairingFile = NativeInstaller.hasPairingFile
+                                refreshPairingState()
                                 store.pairingFileRevision &+= 1
-                                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。请在 LocalDevVPN 中连接。")
+                                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
                             }
                         }
                     }
@@ -327,11 +338,11 @@ struct InstallationSettingsView: View {
             .compatibleOnChange(of: store.pairingFileRevision) { _ in
                 connectionDiagnostic = nil
                 if working == .connection { checkTask?.cancel() }
-                hasPairingFile = NativeInstaller.hasPairingFile
+                refreshPairingState()
             }
             .compatibleOnChange(of: pairing.phase) { phase in
                 if phase == .finished {
-                    hasPairingFile = NativeInstaller.hasPairingFile
+                    refreshPairingState()
                     store.pairingFileRevision &+= 1
                     store.infoMessage = AppText.text("配对完成。安装前请在 LocalDevVPN 中连接。")
                 }
@@ -394,10 +405,12 @@ struct InstallationSettingsView: View {
                             tooLargeError: ToolError.message(AppText.text("这不是有效的配对文件。"))
                         )
                     }.value
-                    try NativeInstaller.importPairingFile(data)
-                    hasPairingFile = NativeInstaller.hasPairingFile
+                    let kind = try NativeInstaller.importPairingFile(data)
+                    refreshPairingState()
                     store.pairingFileRevision &+= 1
-                    store.infoMessage = AppText.text("配对文件已导入。请在 LocalDevVPN 中连接。")
+                    store.infoMessage = kind == .classic
+                        ? AppText.text("已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），可点按「检查通道与连接」。")
+                        : AppText.text("已导入远程配对文件。请先连接本机回环，再点按「检查通道与连接」。")
                     return
                 }
                 let data = try await Task.detached(priority: .userInitiated) {
@@ -469,11 +482,45 @@ struct InstallationSettingsView: View {
         switch loopback.liveState {
         case .checking:
             StatusBadge(kind: .checking, text: "检测中…")
+        case .connectedDirect(let viaHotspot):
+            StatusBadge(kind: .ok, text: viaHotspot ? "已连通（热点直连）" : "已连通（Wi-Fi 直连）")
         case .connectedExternal:
             StatusBadge(kind: .ok, text: "已连通（外部工具）")
         case .disconnected:
             StatusBadge(kind: .warning, text: "未连通")
         }
+    }
+
+    /// One pairing kind's row: its name, whether it is imported, and its
+    /// own import / remove action. The two kinds coexist; importing one
+    /// never replaces the other, and the file picker auto-recognises the
+    /// kind by content.
+    private func pairingRow(kind: NativeInstaller.PairingKind, title: LocalizedStringKey,
+                            systemImage: String, has: Bool, identifier: String) -> some View {
+        HStack(spacing: 8) {
+            Label(title, systemImage: systemImage)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if has {
+                StatusBadge(kind: .ok, text: "已导入")
+                Button("移除", role: .destructive) {
+                    do {
+                        try NativeInstaller.removePairingFile(kind)
+                        refreshPairingState()
+                        store.pairingFileRevision &+= 1
+                    } catch { issue = error.localizedDescription }
+                }
+                .buttonStyle(.borderless)
+                .disabled(busy)
+                .accessibilityIdentifier("\(identifier)-remove")
+            } else {
+                StatusBadge(kind: .neutral, text: "未导入")
+                Button("导入") { importPairingFile(kind: kind) }
+                    .buttonStyle(.borderless)
+                    .disabled(busy || !NativeInstaller.isSystemVersionSupported)
+                    .accessibilityIdentifier("\(identifier)-import")
+            }
+        }
+        .accessibilityIdentifier(identifier)
     }
 
     /// The pairing credential's own verdict, in order: no pairing
@@ -487,6 +534,11 @@ struct InstallationSettingsView: View {
         } else if let diag = connectionDiagnostic {
             if diag.isHealthy {
                 StatusBadge(kind: .ok, text: "已配对（检验成功）")
+            } else if case .loopbackUnreachable = diag.status {
+                // The channel never answered, so the pairing was not tested.
+                StatusBadge(kind: .neutral, text: "已导入（未检验）")
+            } else if case .directNeedsWiFi = diag.status {
+                StatusBadge(kind: .neutral, text: "已导入（未检验）")
             } else {
                 StatusBadge(kind: .warning, text: "未通过检验")
             }
@@ -621,7 +673,7 @@ struct InstallationSettingsView: View {
     }
     /// Takes a pairing file from iPadn's own folder first; the system file
     /// picker is the fallback for files kept elsewhere.
-    private func importPairingFile() {
+    private func importPairingFile(kind: NativeInstaller.PairingKind? = nil) {
         guard !busy else { return }
         busy = true
         Task {
@@ -631,10 +683,14 @@ struct InstallationSettingsView: View {
                     try NativeInstaller.importPairingFileFromDocuments()
                 }.value
                 if imported {
-                    hasPairingFile = NativeInstaller.hasPairingFile
+                    refreshPairingState()
                     store.pairingFileRevision &+= 1
-                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。请在 LocalDevVPN 中连接。")
-                    return
+                    // The folder may have held only the other kind; then
+                    // fall through to the picker for the row that was tapped.
+                    if kind == nil || NativeInstaller.hasPairingFile(of: kind!) {
+                        store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
+                        return
+                    }
                 }
             } catch {
                 issue = error.localizedDescription
@@ -839,6 +895,10 @@ private struct NativeInstallHelpSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("免回环直连") {
+                    helpTopic("经典配对文件", detail: "在电脑通过 USB 信任本机后导出经典配对文件（.plist），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。")
+                    helpTopic("自动回退", detail: "可同时保留经典配对与远程配对：连接 Wi-Fi 或开启个人热点时优先走免回环直连；纯蜂窝且未开热点或直连不可用时自动切换至 10.7.0.1 本机回环（需远程配对与回环工具）。")
+                }
                 Section("10.7.0.1 本机回环") {
                     helpTopic("网络条件", detail: "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。")
                     helpTopic("外部代理", detail: "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。")
@@ -847,7 +907,7 @@ private struct NativeInstallHelpSheet: View {
                     if OnDevicePairing.isSupported {
                         helpTopic("在本机配对", detail: "点按「在本机配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
                     }
-                    helpTopic("导入配对文件", detail: "在电脑上使用 idevice_pair 为这台设备生成远程配对（RPPairing）文件，放进「文件 › 我的 iPhone › iPadn」后点按「导入配对文件」即可。系统更新、修改锁屏密码或还原后可能需要重新生成。")
+                    helpTopic("导入配对文件", detail: "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。")
                 }
                 Section("原生安装说明") {
                     Text("通过系统自带的安装服务直接安装，效果与用电脑安装相同：App Store 可识别并正常更新，可直接覆盖同应用且保留数据，安装包不会离开这台设备。")

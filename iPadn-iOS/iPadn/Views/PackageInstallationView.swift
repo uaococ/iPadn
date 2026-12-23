@@ -79,6 +79,14 @@ struct PackageInstallationView: View {
         guard case .connectedExternal = loopbackMonitor.liveState else { return false }
         return NativeInstaller.isKnownLoopbackVPNApp(bundleID: job.app.bundleID, name: job.app.name)
     }
+    /// Loopback-free direct is verified ready (lockdownd answered over
+    /// Wi-Fi / Personal Hotspot): say so instead of implying a loopback
+    /// tool must be running. Hidden once installing starts.
+    private var directReadyHotspot: Bool? {
+        guard native, nativePhase == nil, !busy,
+              case .connectedDirect(let viaHotspot) = loopbackMonitor.liveState else { return nil }
+        return viaHotspot
+    }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }
     /// Item 123: only the account the IPA file itself is bound to,
     /// never the currently signed-in account or the download record.
@@ -113,6 +121,7 @@ struct PackageInstallationView: View {
         // (blank for non-native methods), so the sheet height never
         // changes when switching methods. No expand animation.
         var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
+        if directReadyHotspot != nil { height += 64 }
         if isLoopbackSelfUpdateRisk { height += 112 }
         if showsProgress { height += 76 }
         if showsCode46Recovery { height += 176 }
@@ -175,6 +184,23 @@ struct PackageInstallationView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("installation.method")
+                if let viaHotspot = directReadyHotspot {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        Text(viaHotspot
+                             ? "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+                             : "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("installation.direct-ready")
+                }
                 if let nativePhase {
                     NativeProgressRow(phase: nativePhase, cancelling: cancelling)
                         .frame(maxWidth: .infinity, alignment: .leading)

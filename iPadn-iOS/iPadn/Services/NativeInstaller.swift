@@ -4,9 +4,12 @@ import UIKit
 import ZIPFoundation
 
 // Swift side of NativeInstall (Rust + idevice). It reaches this device's own
-// installation service, the one desktop tools use over USB, through a loopback
-// VPN and a remote pairing file. Unlike an install link, the system keeps the
-// package's App Store purchase record and replaces an App Store copy in place.
+// installation service, the one desktop tools use over USB, either directly
+// over Wi-Fi / Personal Hotspot with a classic lockdown pairing file
+// (`::ffff:<en0|bridge100_ipv4>:62078`, no loopback) or through an external
+// loopback tool (10.7.0.1) with a remote pairing file; direct is tried first
+// and transport failures fall back to the loopback. Unlike an install link,
+// the system keeps the package's App Store purchase record and replaces an App Store copy in place.
 // Symbols are resolved at runtime: simulator builds and builds made without
 // scripts/build_native_install.sh report the feature unavailable.
 enum NativeInstaller {
@@ -141,17 +144,49 @@ enum NativeInstaller {
         let stage: String
         let detail: String
         var bundleID: String? = nil
+        /// Which channel failed, when the router knows it, so the message
+        /// does not blame the loopback for a direct failure (or vice versa).
+        var route: TransportRoute? = nil
         var code46Conflict: Code46Conflict? { NativeInstaller.parseCode46Conflict(stage: stage, detail: detail) }
-        var errorDescription: String? { NativeInstaller.message(stage: stage, detail: detail, bundleID: bundleID) }
+        var errorDescription: String? { NativeInstaller.message(stage: stage, detail: detail, bundleID: bundleID, route: route) }
     }
 
     /// This device, as seen through the loopback VPN.
     static let deviceAddress = "10.7.0.1"
     /// Where the system listens when discovery finds nothing.
     static let fallbackPort: UInt16 = 49152
-    /// Native installation uses Apple's CoreDevice / RPPairing tunnel,
-    /// introduced in iOS / iPadOS 17.4. Earlier systems (such as iOS 16)
-    /// only expose legacy lockdownd and cannot establish an RPPairing tunnel.
+    /// Classic lockdownd port reached over IPv4-mapped IPv6
+    /// (`::ffff:<en0|bridge100_ipv4>:62078`) for loopback-free direct.
+    static let lockdownPort: UInt16 = 62078
+
+    enum PairingKind: String, Equatable, Sendable {
+        /// CoreDevice RPPairing file (`public_key`/`private_key`/`identifier`),
+        /// used over the external `10.7.0.1` loopback on iOS 17.4+.
+        case remote
+        /// Classic lockdown pair record (`HostCertificate`/`HostPrivateKey`),
+        /// used over Wi-Fi / Personal Hotspot direct (`::ffff:<ipv4>:62078`).
+        case classic
+    }
+
+    struct DirectLockdownTarget: Equatable, Sendable {
+        let interfaceName: String
+        let ipv4: String
+        var isHotspot: Bool { interfaceName == "bridge100" }
+    }
+
+    enum TransportRoute: Equatable, Sendable {
+        case classicDirect(hostIPv4: String, isHotspot: Bool = false)
+        case rsdLoopback
+
+        var isDirect: Bool {
+            if case .classicDirect = self { return true }
+            return false
+        }
+    }
+    /// Native installation requires iOS / iPadOS 17.4+ in this fork, for
+    /// both channels: the loopback uses Apple's CoreDevice / RPPairing
+    /// tunnel (introduced in 17.4), and the classic lockdown direct channel
+    /// keeps the same floor instead of extending to older systems.
     static let minimumSystemVersion = OperatingSystemVersion(majorVersion: 17, minorVersion: 4, patchVersion: 0)
 
     static func isSystemVersionSupported(_ version: OperatingSystemVersion) -> Bool {
@@ -213,39 +248,147 @@ enum NativeInstaller {
             .appendingPathComponent(LocalResources.isPreview ? "NativeInstallPreview" : "NativeInstall", isDirectory: true)
     }
     static var pairingFileURL: URL { directory.appendingPathComponent("pairing.plist") }
-    static var hasPairingFile: Bool { FileManager.default.fileExists(atPath: pairingFileURL.path) }
+    static var classicPairingFileURL: URL { directory.appendingPathComponent("classic-pairing.plist") }
 
-    /// A remote pairing file holds two 32-byte keys and the host identifier.
-    /// A lockdown pairing file (older systems) has certificates instead.
-    static func validatePairingFile(_ data: Data) throws {
+    enum PairingFileFormat: Equatable {
+        case remotePairing
+        case classicLockdown
+    }
+
+    /// Format of whatever sits at the legacy `pairing.plist` slot, cached by
+    /// modification date + size: the slot normally holds the remote pairing,
+    /// but a classic record left there (older layout) is read as classic.
+    private static let pairingFormatLock = NSLock()
+    private static var pairingFormatCache: (modified: Date?, size: Int, format: PairingFileFormat?)?
+    private static var legacySlotFormat: PairingFileFormat? {
+        let url = pairingFileURL
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        let modified = attributes[.modificationDate] as? Date
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? -1
+        pairingFormatLock.lock()
+        if let cache = pairingFormatCache, cache.modified == modified, cache.size == size {
+            pairingFormatLock.unlock()
+            return cache.format
+        }
+        pairingFormatLock.unlock()
+        let format = (try? Data(contentsOf: url)).flatMap { detectPairingFileFormat($0) }
+        pairingFormatLock.lock()
+        pairingFormatCache = (modified, size, format)
+        pairingFormatLock.unlock()
+        return format
+    }
+    private static func invalidatePairingFormatCache() {
+        pairingFormatLock.lock()
+        pairingFormatCache = nil
+        pairingFormatLock.unlock()
+    }
+
+    /// Where the classic pairing is read from: its own slot, or the legacy
+    /// `pairing.plist` slot when that is where a classic record sits.
+    private static var resolvedClassicPairingFileURL: URL {
+        if FileManager.default.fileExists(atPath: classicPairingFileURL.path) {
+            return classicPairingFileURL
+        }
+        return pairingFileURL
+    }
+    static var hasRemotePairingFile: Bool {
+        FileManager.default.fileExists(atPath: pairingFileURL.path)
+            && legacySlotFormat != .classicLockdown
+    }
+    static var hasClassicPairingFile: Bool {
+        FileManager.default.fileExists(atPath: classicPairingFileURL.path)
+            || legacySlotFormat == .classicLockdown
+    }
+    static var hasPairingFile: Bool { hasRemotePairingFile || hasClassicPairingFile }
+
+    static func hasPairingFile(of kind: PairingKind) -> Bool {
+        switch kind {
+        case .remote: return hasRemotePairingFile
+        case .classic: return hasClassicPairingFile
+        }
+    }
+
+    /// Detects whether `data` is a Remote Pairing (`RPPairing`) file or a
+    /// classic Lockdown pairing file (`HostCertificate` / `HostPrivateKey`).
+    static func detectPairingFileFormat(_ data: Data) -> PairingFileFormat? {
+        guard data.count <= 64 * 1024,
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return nil
+        }
+        if (plist["public_key"] as? Data)?.count == 32,
+           (plist["private_key"] as? Data)?.count == 32,
+           let identifier = plist["identifier"] as? String, !identifier.isEmpty {
+            return .remotePairing
+        }
+        let hasHostCert = (plist["HostCertificate"] as? Data).map { !$0.isEmpty } ?? false
+        let hasHostKey = (plist["HostPrivateKey"] as? Data).map { !$0.isEmpty } ?? false
+        let hasRootCert = (plist["RootCertificate"] as? Data).map { !$0.isEmpty } ?? false
+        let hasDeviceCert = (plist["DeviceCertificate"] as? Data).map { !$0.isEmpty } ?? false
+        let hasHostID = (plist["HostID"] as? String).map { !$0.isEmpty } ?? false
+        let hasSystemBUID = (plist["SystemBUID"] as? String).map { !$0.isEmpty } ?? false
+        if hasHostCert && hasHostKey && hasRootCert && hasDeviceCert && hasHostID && hasSystemBUID {
+            return .classicLockdown
+        }
+        return nil
+    }
+
+    /// Validates either pairing kind and reports which one it is, so the
+    /// import lands in that kind's own slot; the two coexist.
+    @discardableResult
+    static func validatePairingFile(_ data: Data) throws -> PairingKind {
         guard data.count <= 64 * 1024,
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
             throw ToolError.message(AppText.text("这不是有效的配对文件。"))
         }
-        if plist["HostCertificate"] != nil || plist["DeviceCertificate"] != nil {
-            throw ToolError.message(AppText.text("这是旧格式的配对文件。请在电脑上用 idevice_pair 生成「远程配对（RPPairing）」文件。"))
+        let detected = detectPairingFileFormat(data)
+        if plist["HostCertificate"] != nil || plist["DeviceCertificate"] != nil || plist["HostPrivateKey"] != nil {
+            guard detected == .classicLockdown else {
+                throw ToolError.message(AppText.text("这不是有效的经典配对文件，请重新从电脑导出完整的配对记录。"))
+            }
+            return .classic
         }
-        guard (plist["public_key"] as? Data)?.count == 32, (plist["private_key"] as? Data)?.count == 32,
-              let identifier = plist["identifier"] as? String, !identifier.isEmpty else {
-            throw ToolError.message(AppText.text("这不是有效的远程配对文件。请在电脑上用 idevice_pair 生成「远程配对（RPPairing）」文件。"))
+        guard detected == .remotePairing else {
+            throw ToolError.message(AppText.text("这不是有效的配对文件。请导入远程配对（RPPairing）或经典配对（Lockdown）文件。"))
         }
+        return .remote
     }
 
-    static func importPairingFile(_ data: Data) throws {
-        try validatePairingFile(data)
+    @discardableResult
+    static func importPairingFile(_ data: Data) throws -> PairingKind {
+        let kind = try validatePairingFile(data)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // A classic record sitting in the legacy remote slot is moved to its
+        // own slot first, so importing a remote pairing never destroys it.
+        if kind == .remote, legacySlotFormat == .classicLockdown,
+           !FileManager.default.fileExists(atPath: classicPairingFileURL.path),
+           let legacy = try? Data(contentsOf: pairingFileURL) {
+            try writePairingFile(legacy, to: classicPairingFileURL)
+        }
+        try writePairingFile(data, to: kind == .classic ? classicPairingFileURL : pairingFileURL)
+        // Clean up a classic record left in the legacy remote slot.
+        if kind == .classic, legacySlotFormat == .classicLockdown {
+            try? FileManager.default.removeItem(at: pairingFileURL)
+        }
+        invalidatePairingFormatCache()
+        return kind
+    }
+
+    private static func writePairingFile(_ data: Data, to url: URL) throws {
         // The file is a credential for this device: keep it out of backups
         // and unreadable while the device is locked.
-        try data.write(to: pairingFileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         var values = URLResourceValues(); values.isExcludedFromBackup = true
-        var url = pairingFileURL
-        try? url.setResourceValues(values)
+        var target = url
+        try? target.setResourceValues(values)
     }
 
-    /// Imports a pairing file placed in iPadn's folder in the Files app
-    /// (copied there from a computer or another app). The first valid one
-    /// wins and is removed from that folder once imported.
-    /// Returns whether one was found.
+    /// Imports pairing file(s) placed in iPadn's folder in the Files app
+    /// (copied there from a computer or another app). Every valid one is
+    /// imported into its kind's slot and removed from that folder, so a
+    /// classic and a remote pairing dropped in together both land.
+    /// Returns whether any was found.
     @discardableResult
     static func importPairingFileFromDocuments() throws -> Bool {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -254,6 +397,7 @@ enum NativeInstaller {
             let ext = ($0 as NSString).pathExtension.lowercased()
             return ["plist", "rppairing", "mobiledevicepairing", "pairing"].contains(ext)
         }.sorted()
+        var imported = false
         var rejected: Error?
         for name in candidates {
             let url = documents.appendingPathComponent(name)
@@ -262,16 +406,34 @@ enum NativeInstaller {
             do {
                 try importPairingFile(data)
                 try? FileManager.default.removeItem(at: url)
-                return true
+                imported = true
             } catch { rejected = rejected ?? error }
         }
-        if let rejected { throw rejected }
-        return false
+        if !imported, let rejected { throw rejected }
+        return imported
     }
 
-    static func removePairingFile() throws {
-        guard hasPairingFile else { return }
-        try FileManager.default.removeItem(at: pairingFileURL)
+    /// Removes one kind's pairing file, or both when `kind` is nil.
+    static func removePairingFile(_ kind: PairingKind? = nil) throws {
+        switch kind {
+        case .remote:
+            if hasRemotePairingFile { try FileManager.default.removeItem(at: pairingFileURL) }
+        case .classic:
+            if FileManager.default.fileExists(atPath: classicPairingFileURL.path) {
+                try FileManager.default.removeItem(at: classicPairingFileURL)
+            }
+            if legacySlotFormat == .classicLockdown {
+                try FileManager.default.removeItem(at: pairingFileURL)
+            }
+        case nil:
+            if FileManager.default.fileExists(atPath: pairingFileURL.path) {
+                try FileManager.default.removeItem(at: pairingFileURL)
+            }
+            if FileManager.default.fileExists(atPath: classicPairingFileURL.path) {
+                try FileManager.default.removeItem(at: classicPairingFileURL)
+            }
+        }
+        invalidatePairingFormatCache()
     }
 
     // MARK: Requests
@@ -386,15 +548,37 @@ enum NativeInstaller {
         return try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
     }
 
-    private static func request(bundleID: String, package: URL?, port: UInt16, metadata: Data? = nil) throws -> String {
+    private static func request(bundleID: String, package: URL?, route: TransportRoute, port: UInt16,
+                                metadata: Data? = nil, extra: [String: Any] = [:]) throws -> String {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
         guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
-        guard hasPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
         guard !bundleID.isEmpty else { throw ToolError.message(AppText.text("安装包信息不完整，无法安装。")) }
-        var body: [String: Any] = ["pairing_file": pairingFileURL.path, "host": deviceAddress,
-                                   "port": Int(port), "bundle_id": bundleID, "hostname": "iPadn"]
+        var body: [String: Any]
+        switch route {
+        case .classicDirect(let hostIPv4, _):
+            guard hasClassicPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+            body = [
+                "transport": "lockdown",
+                "pairing_file": resolvedClassicPairingFileURL.path,
+                "host": "::ffff:\(hostIPv4)",
+                "port": Int(lockdownPort),
+                "bundle_id": bundleID,
+                "hostname": "iPadn"
+            ]
+        case .rsdLoopback:
+            guard hasRemotePairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+            body = [
+                "transport": "rsd",
+                "pairing_file": pairingFileURL.path,
+                "host": deviceAddress,
+                "port": Int(port),
+                "bundle_id": bundleID,
+                "hostname": "iPadn"
+            ]
+        }
         if let package { body["ipa"] = package.path }
         if let metadata { body["metadata"] = metadata.base64EncodedString() }
+        for (key, value) in extra { body[key] = value }
         return String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
     }
 
@@ -445,17 +629,99 @@ enum NativeInstaller {
         }
     }
 
+    private static func shouldFallbackFromClassicDirect(_ error: Error) -> Bool {
+        guard let failure = error as? Failure else { return false }
+        return ["connect", "pairing", "pairing_file", "tunnel"].contains(failure.stage)
+    }
+
+    /// Dual-channel router: prefers classic lockdown direct
+    /// (`::ffff:<en0|bridge100>:62078`, no loopback) when a classic pair
+    /// record and a Wi-Fi (`en0`) or Personal Hotspot (`bridge100`) IPv4 are
+    /// available, and falls back to the external `10.7.0.1` RSD loopback
+    /// when the direct attempt fails while connecting or pairing and a
+    /// remote pairing is present. Direct gets exactly one attempt; failures
+    /// past pairing (upload, install, Code 46) never fall back, so an
+    /// install is never silently repeated over the other channel. With no
+    /// direct conditions the loopback is used directly; with neither, the
+    /// error asks for Wi-Fi / Personal Hotspot or a remote pairing.
+    private static func executeRouted<T>(work: (TransportRoute, UInt16) async throws -> T) async throws -> T {
+        guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard hasPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+        let canUseLoopback = hasRemotePairingFile
+
+        if hasClassicPairingFile, let target = directLockdownInterface() {
+            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+            do {
+                return try await work(route, lockdownPort)
+            } catch {
+                if shouldFallbackFromClassicDirect(error) && canUseLoopback && !Task.isCancelled {
+                    return try await runWithPortRetry { port in
+                        try await work(.rsdLoopback, port)
+                    }
+                }
+                if var failure = error as? Failure, failure.route == nil {
+                    failure.route = route
+                    throw failure
+                }
+                throw error
+            }
+        }
+
+        if canUseLoopback {
+            return try await runWithPortRetry { port in
+                try await work(.rsdLoopback, port)
+            }
+        }
+
+        throw Failure(stage: "classic_wifi", detail: "no en0 or bridge100 ipv4")
+    }
+
+    /// One lookup over one explicit route, for the connection diagnostic:
+    /// verifies that channel alone, without routing or falling back.
+    private static func lookupOnRoute(bundleID: String, route: TransportRoute) async throws -> InstalledApp {
+        let token = try await acquireGate(waitForCancelled: true)
+        defer { end(token: token) }
+        do {
+            let run = { (port: UInt16) async throws -> InstalledApp in
+                try Task.checkCancellation()
+                let body = try request(bundleID: bundleID, package: nil, route: route, port: port)
+                return try await withTaskCancellationHandler {
+                    try await runBlocking {
+                        guard let lookupFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
+                        let reply = try decode(body.withCString { lookupFunction($0) })
+                        guard let app = reply.app else { throw Failure(stage: "reply", detail: "missing app") }
+                        return app
+                    }
+                } onCancel: {
+                    cancelIfActive(token)
+                }
+            }
+            if route.isDirect {
+                return try await run(lockdownPort)
+            }
+            return try await runWithPortRetry(run)
+        } catch {
+            if var failure = error as? Failure, failure.route == nil {
+                failure.route = route
+                throw failure
+            }
+            throw error
+        }
+    }
+
     /// Reports what the system has installed for `bundleID`. Also the
-    /// connection check: it goes through the VPN, the pairing and the tunnel.
+    /// connection check: it goes through the direct channel or the loopback,
+    /// the pairing and the tunnel.
     static func lookup(bundleID: String) async throws -> InstalledApp {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
         guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
         do {
-            return try await runWithPortRetry { port in
+            return try await executeRouted { route, port in
                 try Task.checkCancellation()
-                let body = try request(bundleID: bundleID, package: nil, port: port)
+                let body = try request(bundleID: bundleID, package: nil, route: route, port: port)
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let lookupFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -475,7 +741,7 @@ enum NativeInstaller {
     }
 
     /// Every app the user installed on this device, read through the
-    /// pairing channel (pairing file + loopback VPN). Reads only;
+    /// pairing channel (direct or loopback). Reads only;
     /// nothing changes. Restored from the original 2.4.2 listing
     /// (item 109): the 本机应用 page stays deleted, this only feeds
     /// the installed-state button labels.
@@ -485,9 +751,9 @@ enum NativeInstaller {
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
         do {
-            return try await runWithPortRetry { port in
+            return try await executeRouted { route, port in
                 try Task.checkCancellation()
-                let body = try request(bundleID: "*", package: nil, port: port)
+                let body = try request(bundleID: "*", package: nil, route: route, port: port)
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let listFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -530,20 +796,15 @@ enum NativeInstaller {
         }
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
-        return try await runWithPortRetry { port in
+        return try await executeRouted { route, port in
             try Task.checkCancellation()
-            let payload: [String: Any] = [
-                "pairing_file": pairingFileURL.path,
-                "host": deviceAddress,
-                "port": Int(port),
-                "bundle_id": filtered.first ?? "*",
-                "bundle_ids": filtered,
-                "hostname": "iPadn",
-            ]
-            let data = try JSONSerialization.data(withJSONObject: payload)
-            guard let body = String(data: data, encoding: .utf8) else {
-                throw Failure(stage: "request", detail: "invalid json")
-            }
+            let body = try request(
+                bundleID: filtered.first ?? "*",
+                package: nil,
+                route: route,
+                port: port,
+                extra: ["bundle_ids": filtered]
+            )
             return try await withTaskCancellationHandler {
                 try await runBlocking {
                     guard let uninstallFunction else { throw ToolError.message(AppText.text("当前版本不包含原生卸载组件。")) }
@@ -636,9 +897,9 @@ enum NativeInstaller {
         bgBox.assign(startedID)
         defer { bgBox.endIfNeeded() }
         do {
-            let outcome = try await runWithPortRetry { port in
+            let outcome = try await executeRouted { route, port in
                 try Task.checkCancellation()
-                let body = try request(bundleID: bundleID, package: package, port: port, metadata: metadata)
+                let body = try request(bundleID: bundleID, package: package, route: route, port: port, metadata: metadata)
                 return try await withTaskCancellationHandler {
                     try await runBlocking {
                         guard let installFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
@@ -821,9 +1082,13 @@ enum NativeInstaller {
         return transportMarkers.contains { lowered.contains($0) }
     }
 
-    static func message(stage: String, detail: String, bundleID: String? = nil) -> String {
+    static func message(stage: String, detail: String, bundleID: String? = nil, route: TransportRoute? = nil) -> String {
         let lowered = detail.lowercased()
         switch stage {
+        case "classic_wifi":
+            return AppText.text("免回环直连需要连接 Wi-Fi 或开启「个人热点」。请连接 Wi-Fi（无 Wi-Fi 时打开个人热点）后重试，或在「安装设置」中添加远程配对与本机回环。")
+        case "connect" where route?.isDirect == true:
+            return AppText.text("无法连接免回环直连通道。请确认已连接 Wi-Fi 或开启「个人热点」，并已允许 iPadn 访问「本地网络」，然后重试；也可添加远程配对改用 10.7.0.1 回环。")
         case "connect":
             if isCellularOnlyActive() {
                 return AppText.text("当前正在使用蜂窝数据，系统会拦截 10.7.0.1 本机回环。无需开启飞行模式，先保持回环开启，再下拉控制中心临时关闭「蜂窝数据」即可继续原生安装，装完再打开蜂窝数据。")
@@ -831,10 +1096,14 @@ enum NativeInstaller {
             return AppText.text("无法连接 10.7.0.1 本机回环。请先开启回环工具（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保已连接 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
         case "pairing_file":
             return AppText.text("无法读取当前配对凭证，请重新配对或重新导入。")
+        case "pairing" where route?.isDirect == true && isPairingTransportFailure(detail):
+            return AppText.text("免回环直连握手超时或连接被中断（经典配对凭证本身未必失效）。请确认已允许 iPadn 访问「本地网络」，保持 Wi-Fi 或个人热点开启后重试；也可添加远程配对改用 10.7.0.1 回环。")
         case "pairing" where isPairingTransportFailure(detail):
             return AppText.text("10.7.0.1 回环握手超时或连接被中断（配对凭证本身未失效，无需反复重新配对）。请确认已允许 iPadn 访问「本地网络」，并检查代理工具是否正确转发 10.7.0.1 回环流量，或改用 LocalDevVPN 后重试。")
         case "pairing" where lowered.contains("pair-verify") || lowered.contains("auth") || lowered.contains("srp"):
             return AppText.text("配对没有完成。请确认输入的配对码正确，然后重试。")
+        case "pairing" where route?.isDirect == true:
+            return AppText.text("系统没有接受当前经典配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新导出经典配对文件并导入。")
         case "pairing":
             if supportsOnDevicePairing {
                 return AppText.text("系统没有接受当前配对凭证（常见于系统更新、修改锁屏密码或还原后）。请点按「重新配对」在本机重新配对。")
@@ -851,6 +1120,9 @@ enum NativeInstaller {
         case "package":
             return AppText.text("无法读取安装包文件，请重新下载。")
         case "upload":
+            if route?.isDirect == true && isPairingTransportFailure(detail) {
+                return AppText.text("安装包传输中断，请保持 Wi-Fi 或个人热点开启后重试。")
+            }
             if isKnownLoopbackVPNApp(bundleID: bundleID) && isPairingTransportFailure(detail) {
                 return AppText.text("安装过程中 10.7.0.1 回环连接断开。若当前正通过此代理/VPN 应用提供回环，覆盖安装它自身时系统会先停止其网络扩展导致中断。请改用 LocalDevVPN 或其他回环工具后重试。")
             }
@@ -903,8 +1175,11 @@ enum NativeInstaller {
     struct ConnectionDiagnostic: Equatable, Sendable {
         enum Status: Equatable, Sendable {
             case ready(port: UInt16, discovered: Bool)
+            case readyDirect(viaHotspot: Bool)
             case loopbackReadyNeedsPairing(port: UInt16, discovered: Bool)
             case loopbackUnreachable(port: UInt16, sawRemotePeersOnly: Bool)
+            case directNeedsWiFi
+            case directPairingInvalid
             case pairingInvalid
             case tunnelFailed
             case systemUnsupported
@@ -916,8 +1191,10 @@ enum NativeInstaller {
         let advice: String
 
         var isHealthy: Bool {
-            if case .ready = status { return true }
-            return false
+            switch status {
+            case .ready, .readyDirect: return true
+            default: return false
+            }
         }
     }
 
@@ -973,6 +1250,175 @@ enum NativeInstaller {
         let resolved = lastKnownLocalPort
         cachedPortLock.unlock()
         return resolved
+    }
+
+    /// Returns the active local IPv4 interface eligible for loopback-free
+    /// IPv4-mapped IPv6 lockdown direct (`::ffff:<ip>:62078`), preferring
+    /// Wi-Fi (`en0`, must be up and running) and falling back to Personal
+    /// Hotspot (`bridge100`, e.g. `172.20.10.1`) when Wi-Fi has no address.
+    /// Link-local `169.254.*` addresses never qualify, and pure cellular
+    /// (`pdp_ip0`) is not a direct channel.
+    static func directLockdownInterface() -> DirectLockdownTarget? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+
+        var en0IP: String?
+        var bridgeIP: String?
+        let en0RequiredFlags = UInt32(IFF_UP | IFF_RUNNING)
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let flags = ptr.pointee.ifa_flags
+            guard (flags & UInt32(IFF_UP)) != 0,
+                  (flags & UInt32(IFF_LOOPBACK)) == 0,
+                  let sa = ptr.pointee.ifa_addr,
+                  Int32(sa.pointee.sa_family) == AF_INET else { continue }
+            let name = String(cString: ptr.pointee.ifa_name)
+            guard name == "en0" || name == "bridge100" else { continue }
+            if name == "en0", (flags & en0RequiredFlags) != en0RequiredFlags { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else {
+                continue
+            }
+            let ip = String(cString: host)
+            guard !ip.isEmpty && !ip.hasPrefix("169.254.") else { continue }
+            if name == "en0" {
+                en0IP = ip
+            } else if name == "bridge100" {
+                bridgeIP = ip
+            }
+        }
+        if let en0IP { return DirectLockdownTarget(interfaceName: "en0", ipv4: en0IP) }
+        if let bridgeIP { return DirectLockdownTarget(interfaceName: "bridge100", ipv4: bridgeIP) }
+        return nil
+    }
+
+    /// Verifies the direct channel end to end at the lockdown layer: opens
+    /// `::ffff:<en0|bridge100>:62078` on a raw `AF_INET6` socket (so the
+    /// kernel keeps the IPv4-mapped form), sends a real lockdown
+    /// `QueryType` request and checks the framed plist reply identifies as
+    /// lockdownd. A bare TCP handshake is not enough: on iOS 27.2.1 the
+    /// connection succeeds but lockdownd resets it when `QueryType` is
+    /// sent, so only a verified reply may report the channel connected.
+    /// This does not verify the classic pairing; the connection diagnostic
+    /// and real operations do that with a full lookup.
+    static func probeClassicDirectLockdown(timeout: TimeInterval = 1.5) async -> DirectLockdownTarget? {
+        guard !Task.isCancelled else { return nil }
+        return await Task.detached(priority: .utility) {
+            guard let target = directLockdownInterface() else { return nil }
+            let deadline = Date().addingTimeInterval(timeout)
+
+            var sin6 = sockaddr_in6()
+            sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            sin6.sin6_family = sa_family_t(AF_INET6)
+            sin6.sin6_port = lockdownPort.bigEndian
+            let mapped = "::ffff:\(target.ipv4)"
+            let parsed = withUnsafeMutableBytes(of: &sin6.sin6_addr) {
+                inet_pton(AF_INET6, mapped, $0.baseAddress)
+            }
+            guard parsed == 1 else { return nil }
+
+            let fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP)
+            guard fd >= 0 else { return nil }
+            defer { close(fd) }
+
+            var one: Int32 = 1
+            _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            let flags = fcntl(fd, F_GETFL, 0)
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+
+            func waitReady(_ events: Int32) -> Bool {
+                while true {
+                    let remaining = deadline.timeIntervalSinceNow
+                    guard remaining > 0 else { return false }
+                    var pfd = pollfd(fd: fd, events: Int16(events), revents: 0)
+                    let ready = poll(&pfd, 1, Int32(max(1, remaining * 1000)))
+                    if ready > 0 {
+                        return (Int32(pfd.revents) & (events | POLLERR | POLLHUP)) != 0
+                    }
+                    if ready < 0 && errno == EINTR { continue }
+                    return false
+                }
+            }
+
+            let connectResult = withUnsafePointer(to: &sin6) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                    Darwin.connect(fd, sa, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                }
+            }
+            if connectResult != 0 {
+                guard errno == EINPROGRESS, waitReady(POLLOUT) else { return nil }
+                var soError: Int32 = 0
+                var length = socklen_t(MemoryLayout<Int32>.size)
+                guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &length) == 0, soError == 0 else {
+                    return nil
+                }
+            }
+
+            // Lockdown framing: 4-byte big-endian length + XML plist.
+            guard let body = try? PropertyListSerialization.data(
+                fromPropertyList: ["Label": "iPadn", "Request": "QueryType"],
+                format: .xml, options: 0
+            ) else { return nil }
+            var frame = Data()
+            var frameLength = UInt32(body.count).bigEndian
+            withUnsafeBytes(of: &frameLength) { frame.append(contentsOf: $0) }
+            frame.append(body)
+
+            var sent = 0
+            while sent < frame.count {
+                let written = frame.withUnsafeBytes { buffer in
+                    Darwin.send(fd, buffer.baseAddress!.advanced(by: sent), frame.count - sent, 0)
+                }
+                if written > 0 {
+                    sent += written
+                } else if written < 0 && errno == EINTR {
+                    continue
+                } else if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    guard waitReady(POLLOUT) else { return nil }
+                } else {
+                    return nil
+                }
+            }
+
+            func readExactly(_ count: Int) -> Data? {
+                var data = Data()
+                data.reserveCapacity(count)
+                var chunk = [UInt8](repeating: 0, count: min(count, 4096))
+                while data.count < count {
+                    let wanted = min(chunk.count, count - data.count)
+                    let received = Darwin.recv(fd, &chunk, wanted, 0)
+                    if received > 0 {
+                        data.append(contentsOf: chunk[..<received])
+                    } else if received < 0 && errno == EINTR {
+                        continue
+                    } else if received < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                        guard waitReady(POLLIN) else { return nil }
+                    } else {
+                        return nil
+                    }
+                }
+                return data
+            }
+
+            guard let header = readExactly(4) else { return nil }
+            let replyLength = (UInt32(header[0]) << 24) | (UInt32(header[1]) << 16)
+                | (UInt32(header[2]) << 8) | UInt32(header[3])
+            guard replyLength > 0, replyLength <= 1024 * 1024,
+                  let reply = readExactly(Int(replyLength)),
+                  let plist = try? PropertyListSerialization.propertyList(from: reply, options: [], format: nil) as? [String: Any]
+            else { return nil }
+            let type = plist["Type"] as? String ?? ""
+            let request = plist["Request"] as? String ?? ""
+            guard type.contains("lockdown") || request == "QueryType" else { return nil }
+            return target
+        }.value
+    }
+
+    /// `probeClassicDirectLockdown` gated on a classic pairing being
+    /// present, for the live status capsule.
+    static func probeClassicDirectLockdownIfPaired(timeout: TimeInterval = 1.0) async -> DirectLockdownTarget? {
+        guard hasClassicPairingFile else { return nil }
+        return await probeClassicDirectLockdown(timeout: timeout)
     }
 
     private static func physicalNetworkSummary() -> (hasLAN: Bool, hasCellular: Bool) {
@@ -1117,8 +1563,12 @@ enum NativeInstaller {
         }
     }
 
-    /// Runs a staged preflight check separating:
-    /// 1) `10.7.0.1` loopback unreachable vs 2) only remote LAN peers discovered vs 3) pairing invalid/mismatched.
+    /// Runs a staged preflight check. With a classic pairing it first
+    /// verifies the direct channel for real (QueryType probe, then a full
+    /// lookup over classic lockdown, no fallback inside the check); only
+    /// when direct is unavailable and a remote pairing exists does it fall
+    /// through to the loopback stages: 1) `10.7.0.1` unreachable vs
+    /// 2) only remote LAN peers discovered vs 3) pairing invalid/mismatched.
     static func diagnoseConnection() async -> ConnectionDiagnostic {
         guard isSystemVersionSupported else {
             return ConnectionDiagnostic(
@@ -1128,6 +1578,82 @@ enum NativeInstaller {
                 advice: AppText.text("请改用「一键安装」或「本机证书」。")
             )
         }
+        let selfBundle = Bundle.main.bundleIdentifier ?? "app.local.iPadn"
+        let canFallbackToLoopback = hasRemotePairingFile
+
+        if hasClassicPairingFile {
+            if let target = directLockdownInterface() {
+                // Gate the full lookup on a verified QueryType reply, so a
+                // channel lockdownd resets is reported as unavailable
+                // instead of hanging in start_session or blaming the pairing.
+                let probed = await probeClassicDirectLockdown()
+                if Task.isCancelled {
+                    return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
+                }
+                if probed != nil {
+                    do {
+                        _ = try await lookupOnRoute(
+                            bundleID: selfBundle,
+                            route: .classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+                        )
+                        return ConnectionDiagnostic(
+                            status: .readyDirect(viaHotspot: target.isHotspot),
+                            title: target.isHotspot
+                                ? AppText.text("连接正常（热点免回环直连）")
+                                : AppText.text("连接正常（Wi-Fi 免回环直连）"),
+                            summary: target.isHotspot
+                                ? AppText.text("已通过个人热点免回环通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。")
+                                : AppText.text("已通过本机 Wi-Fi 直连通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。"),
+                            advice: ""
+                        )
+                    } catch let failure as Failure {
+                        if !canFallbackToLoopback {
+                            if failure.stage == "pairing_file"
+                                || (failure.stage == "pairing" && !isPairingTransportFailure(failure.detail)) {
+                                return ConnectionDiagnostic(
+                                    status: .directPairingInvalid,
+                                    title: AppText.text("经典配对凭证已失效或不匹配"),
+                                    summary: AppText.text("免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。"),
+                                    advice: supportsOnDevicePairing
+                                        ? AppText.text("请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。")
+                                        : AppText.text("请在电脑上重新导出这台设备的经典配对文件并导入。")
+                                )
+                            }
+                            return ConnectionDiagnostic(
+                                status: .tunnelFailed,
+                                title: AppText.text("无法建立免回环直连通道"),
+                                summary: failure.localizedDescription,
+                                advice: AppText.text("请确认设备已解锁，并保持 Wi-Fi 或个人热点开启后重试。")
+                            )
+                        }
+                    } catch {
+                        if !canFallbackToLoopback {
+                            return ConnectionDiagnostic(
+                                status: .tunnelFailed,
+                                title: AppText.text("连接检查未完成"),
+                                summary: error.localizedDescription,
+                                advice: AppText.text("请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。")
+                            )
+                        }
+                    }
+                } else if !canFallbackToLoopback {
+                    return ConnectionDiagnostic(
+                        status: .tunnelFailed,
+                        title: AppText.text("免回环直连暂不可用"),
+                        summary: AppText.text("当前系统环境未响应免回环直连通道。"),
+                        advice: AppText.text("可导入远程配对文件（或本机配对）并改用 10.7.0.1 本机回环。")
+                    )
+                }
+            } else if !canFallbackToLoopback {
+                return ConnectionDiagnostic(
+                    status: .directNeedsWiFi,
+                    title: AppText.text("需要连接 Wi-Fi 或开启个人热点"),
+                    summary: AppText.text("当前已导入经典配对文件，但未检测到活跃的 Wi-Fi 或个人热点通道。"),
+                    advice: AppText.text("请连接 Wi-Fi 或在蜂窝网络下开启「个人热点」后重试；也可补充远程配对改用回环。")
+                )
+            }
+        }
+
         let report = await checkedLoopback()
         if Task.isCancelled {
             return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
@@ -1141,7 +1667,9 @@ enum NativeInstaller {
                     status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
                     title: AppText.text("蜂窝数据下回环被系统拦截"),
                     summary: AppText.text("当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
-                    advice: AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
+                    advice: hasClassicPairingFile
+                        ? AppText.text("可开启「个人热点」走免回环直连；或无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
+                        : AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
                 )
             }
             if sawRemoteOnly {
@@ -1159,7 +1687,7 @@ enum NativeInstaller {
                 advice: AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
             )
         }
-        guard hasPairingFile else {
+        guard hasRemotePairingFile else {
             return ConnectionDiagnostic(
                 status: .loopbackReadyNeedsPairing(port: effectivePort, discovered: report.fromDiscovery),
                 title: AppText.text("10.7.0.1 回环已连通，尚需完成配对"),
@@ -1172,7 +1700,7 @@ enum NativeInstaller {
             )
         }
         do {
-            _ = try await lookup(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn")
+            _ = try await lookupOnRoute(bundleID: selfBundle, route: .rsdLoopback)
             return ConnectionDiagnostic(
                 status: .ready(port: effectivePort, discovered: report.fromDiscovery),
                 title: AppText.text("连接正常，可以使用原生安装"),

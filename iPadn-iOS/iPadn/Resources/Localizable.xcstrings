@@ -16204,6 +16204,456 @@
           }
         }
       }
+    },
+    "免回环直连": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连"
+          }
+        }
+      }
+    },
+    "免回环直连握手超时或连接被中断（经典配对凭证本身未必失效）。请确认已允许 iPadn 访问「本地网络」，保持 Wi-Fi 或个人热点开启后重试；也可添加远程配对改用 10.7.0.1 回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连握手超时或连接被中断（经典配对凭证本身未必失效）。请确认已允许 iPadn 访问「本地网络」，保持 Wi-Fi 或个人热点开启后重试；也可添加远程配对改用 10.7.0.1 回环。"
+          }
+        }
+      }
+    },
+    "免回环直连暂不可用": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连暂不可用"
+          }
+        }
+      }
+    },
+    "免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。"
+          }
+        }
+      }
+    },
+    "免回环直连需要连接 Wi-Fi 或开启「个人热点」。请连接 Wi-Fi（无 Wi-Fi 时打开个人热点）后重试，或在「安装设置」中添加远程配对与本机回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连需要连接 Wi-Fi 或开启「个人热点」。请连接 Wi-Fi（无 Wi-Fi 时打开个人热点）后重试，或在「安装设置」中添加远程配对与本机回环。"
+          }
+        }
+      }
+    },
+    "可同时保留经典配对与远程配对：连接 Wi-Fi 或开启个人热点时优先走免回环直连；纯蜂窝且未开热点或直连不可用时自动切换至 10.7.0.1 本机回环（需远程配对与回环工具）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可同时保留经典配对与远程配对：连接 Wi-Fi 或开启个人热点时优先走免回环直连；纯蜂窝且未开热点或直连不可用时自动切换至 10.7.0.1 本机回环（需远程配对与回环工具）。"
+          }
+        }
+      }
+    },
+    "可导入远程配对文件（或本机配对）并改用 10.7.0.1 本机回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可导入远程配对文件（或本机配对）并改用 10.7.0.1 本机回环。"
+          }
+        }
+      }
+    },
+    "可开启「个人热点」走免回环直连；或无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可开启「个人热点」走免回环直连；或无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。"
+          }
+        }
+      }
+    },
+    "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。"
+          }
+        }
+      }
+    },
+    "在电脑通过 USB 信任本机后导出经典配对文件（.plist），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑通过 USB 信任本机后导出经典配对文件（.plist），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。"
+          }
+        }
+      }
+    },
+    "安装包传输中断，请保持 Wi-Fi 或个人热点开启后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装包传输中断，请保持 Wi-Fi 或个人热点开启后重试。"
+          }
+        }
+      }
+    },
+    "已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。"
+          }
+        }
+      }
+    },
+    "已导入": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入"
+          }
+        }
+      }
+    },
+    "已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），可点按「检查通道与连接」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），可点按「检查通道与连接」。"
+          }
+        }
+      }
+    },
+    "已导入远程配对文件。请先连接本机回环，再点按「检查通道与连接」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入远程配对文件。请先连接本机回环，再点按「检查通道与连接」。"
+          }
+        }
+      }
+    },
+    "已导入（未检验）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入（未检验）"
+          }
+        }
+      }
+    },
+    "已连通（Wi-Fi 直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连通（Wi-Fi 直连）"
+          }
+        }
+      }
+    },
+    "已连通（热点直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连通（热点直连）"
+          }
+        }
+      }
+    },
+    "已通过个人热点免回环通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通过个人热点免回环通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。"
+          }
+        }
+      }
+    },
+    "已通过本机 Wi-Fi 直连通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通过本机 Wi-Fi 直连通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。"
+          }
+        }
+      }
+    },
+    "当前已导入经典配对文件，但未检测到活跃的 Wi-Fi 或个人热点通道。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已导入经典配对文件，但未检测到活跃的 Wi-Fi 或个人热点通道。"
+          }
+        }
+      }
+    },
+    "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+          }
+        }
+      }
+    },
+    "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+          }
+        }
+      }
+    },
+    "当前系统环境未响应免回环直连通道。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前系统环境未响应免回环直连通道。"
+          }
+        }
+      }
+    },
+    "无法建立免回环直连通道": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法建立免回环直连通道"
+          }
+        }
+      }
+    },
+    "无法连接免回环直连通道。请确认已连接 Wi-Fi 或开启「个人热点」，并已允许 iPadn 访问「本地网络」，然后重试；也可添加远程配对改用 10.7.0.1 回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接免回环直连通道。请确认已连接 Wi-Fi 或开启「个人热点」，并已允许 iPadn 访问「本地网络」，然后重试；也可添加远程配对改用 10.7.0.1 回环。"
+          }
+        }
+      }
+    },
+    "本机通道": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机通道"
+          }
+        }
+      }
+    },
+    "查看应用详情": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看应用详情"
+          }
+        }
+      }
+    },
+    "检查通道与连接": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查通道与连接"
+          }
+        }
+      }
+    },
+    "系统没有接受当前经典配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新导出经典配对文件并导入。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统没有接受当前经典配对凭证（常见于系统更新、修改锁屏密码或还原后）。请在电脑上重新导出经典配对文件并导入。"
+          }
+        }
+      }
+    },
+    "经典配对凭证已失效或不匹配": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对凭证已失效或不匹配"
+          }
+        }
+      }
+    },
+    "经典配对文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件"
+          }
+        }
+      }
+    },
+    "经典配对（Wi-Fi 直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对（Wi-Fi 直连）"
+          }
+        }
+      }
+    },
+    "自动回退": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动回退"
+          }
+        }
+      }
+    },
+    "请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。"
+          }
+        }
+      }
+    },
+    "请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。"
+          }
+        }
+      }
+    },
+    "请在电脑上重新导出这台设备的经典配对文件并导入。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上重新导出这台设备的经典配对文件并导入。"
+          }
+        }
+      }
+    },
+    "请确认设备已解锁，并保持 Wi-Fi 或个人热点开启后重试。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认设备已解锁，并保持 Wi-Fi 或个人热点开启后重试。"
+          }
+        }
+      }
+    },
+    "请连接 Wi-Fi 或在蜂窝网络下开启「个人热点」后重试；也可补充远程配对改用回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请连接 Wi-Fi 或在蜂窝网络下开启「个人热点」后重试；也可补充远程配对改用回环。"
+          }
+        }
+      }
+    },
+    "这不是有效的经典配对文件，请重新从电脑导出完整的配对记录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是有效的经典配对文件，请重新从电脑导出完整的配对记录。"
+          }
+        }
+      }
+    },
+    "这不是有效的配对文件。请导入远程配对（RPPairing）或经典配对（Lockdown）文件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是有效的配对文件。请导入远程配对（RPPairing）或经典配对（Lockdown）文件。"
+          }
+        }
+      }
+    },
+    "远程配对（10.7.0.1 回环）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对（10.7.0.1 回环）"
+          }
+        }
+      }
+    },
+    "连接正常（Wi-Fi 免回环直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接正常（Wi-Fi 免回环直连）"
+          }
+        }
+      }
+    },
+    "连接正常（热点免回环直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接正常（热点免回环直连）"
+          }
+        }
+      }
+    },
+    "需要连接 Wi-Fi 或开启个人热点": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要连接 Wi-Fi 或开启个人热点"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

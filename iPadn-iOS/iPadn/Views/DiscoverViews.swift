@@ -183,6 +183,16 @@ struct GrossingChartSection: View {
                 .task(id: "\(country)-\(platform.rawValue)") {
                     chart.loadIfNeeded(country: country, platform: platform)
                 }
+                // Register & prefetch chart icons into the shared index as
+                // soon as a chart (cached or freshly loaded) is on screen,
+                // so detail/purchased rows reuse them without a lookup.
+                .task(id: "chart-artwork-\(chart.apps.prefix(14).map(\.id).joined(separator: ","))") {
+                    let apps = chart.apps
+                    guard !apps.isEmpty else { return }
+                    let chartIcons = Dictionary(apps.compactMap { item in item.iconURL.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+                    store.registerSharedArtwork(chartIcons)
+                    IconCache.prefetch(apps.prefix(14).compactMap(\.iconURL), size: 64, scope: "chart")
+                }
                 .compatibleNavigationDestination(item: $viewingApp) { app in AppDetailView(app: app) }
             }
         }

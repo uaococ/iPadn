@@ -460,7 +460,8 @@ enum VersionIconCache {
 
     static func prepareThumbnail(from data: Data) async -> UIImage? {
         guard let decoded = ImageDownsampler.decode(data: data, maxPixelSize: 168) else { return nil }
-        return ImageDownsampler.trimTransparentIconPadding(decoded)
+        let trimmed = ImageDownsampler.trimTransparentIconPadding(decoded)
+        return ImageDownsampler.prepareForDisplay(trimmed)
     }
 }
 

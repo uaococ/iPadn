@@ -434,34 +434,226 @@ enum StoreService {
         return countries
     }
 
-    static func artwork(_ ids: [String], store: StoreContext, accountCountry: String? = nil) async throws -> [String: URL] {
-        var missing = Array(Set(ids.filter { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } })).sorted()
-        guard !missing.isEmpty else { return [:] }
-        var icons: [String: URL] = [:]
-        var firstError: Error?
-        for country in artworkCountries(selected: store.country, accountCountry: accountCountry) {
-            guard !missing.isEmpty else { break }
-            do {
-                let url = try endpoint("https://itunes.apple.com/lookup", items: [
-                    URLQueryItem(name: "id", value: missing.joined(separator: ",")),
-                    URLQueryItem(name: "country", value: country)
-                ])
-                let response = try await HTTPClient.shared.json(url) as? [String: Any]
-                for raw in response?["results"] as? [[String: Any]] ?? [] {
-                    let app = mapLookup(raw)
-                    if missing.contains(app.id), let icon = app.iconURL { icons[app.id] = icon }
+    /// Persists App IDs confirmed missing across all public App Store storefronts
+    /// for 24 hours so repeated searches or purchase refreshes do not re-scan all
+    /// 14 countries and stall healthy icons behind a delisted app.
+    actor ArtworkNegativeCache {
+        static let shared = ArtworkNegativeCache()
+        private static let ttl: TimeInterval = 24 * 3600
+        private static let maxEntries = 2000
+        private var entries: [String: TimeInterval] = [:]
+        private var loaded = false
+        private var saveTask: Task<Void, Never>?
+
+        private nonisolated static var fileURL: URL {
+            let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            return base.appendingPathComponent("artwork-negative-cache.json")
+        }
+
+        private func ensureLoaded() {
+            guard !loaded else { return }
+            loaded = true
+            guard let data = try? Data(contentsOf: Self.fileURL),
+                  let decoded = try? JSONDecoder().decode([String: TimeInterval].self, from: data) else { return }
+            let now = Date().timeIntervalSinceReferenceDate
+            entries = decoded.filter { now - $0.value < Self.ttl }
+        }
+
+        func activeMissing(in ids: [String]) -> Set<String> {
+            ensureLoaded()
+            let now = Date().timeIntervalSinceReferenceDate
+            var hit = Set<String>()
+            for id in ids {
+                if let ts = entries[id], now - ts < Self.ttl {
+                    hit.insert(id)
                 }
-                missing.removeAll { icons[$0] != nil }
-            } catch {
-                if firstError == nil { firstError = error }
+            }
+            return hit
+        }
+
+        func recordMissing(_ ids: [String]) {
+            guard !ids.isEmpty else { return }
+            ensureLoaded()
+            let now = Date().timeIntervalSinceReferenceDate
+            for id in ids { entries[id] = now }
+            if entries.count > Self.maxEntries {
+                let sorted = entries.sorted { $0.value > $1.value }
+                entries = Dictionary(uniqueKeysWithValues: sorted.prefix(Self.maxEntries).map { ($0.key, $0.value) })
+            }
+            scheduleSave()
+        }
+
+        func clearFound(_ ids: [String]) {
+            guard !ids.isEmpty else { return }
+            ensureLoaded()
+            var changed = false
+            for id in ids where entries.removeValue(forKey: id) != nil {
+                changed = true
+            }
+            if changed { scheduleSave() }
+        }
+
+        private func scheduleSave() {
+            saveTask?.cancel()
+            saveTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard !Task.isCancelled else { return }
+                await self?.flush()
             }
         }
-        guard !icons.isEmpty || firstError == nil else {
-            if let firstError { throw firstError }
-            return [:]
+
+        private func flush() {
+            let snapshot = entries
+            let url = Self.fileURL
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
-        if icons.isEmpty, let firstError { throw firstError }
-        return icons
+    }
+
+    struct ArtworkStreamingResult: Sendable {
+        var found: [String: URL]
+        var exhaustedMissing: Set<String>
+        var rateLimited: Bool
+    }
+
+    static func artwork(_ ids: [String], store: StoreContext, accountCountry: String? = nil) async throws -> [String: URL] {
+        let outcome = try await artworkStreaming(ids, store: store, accountCountry: accountCountry)
+        return outcome.found
+    }
+
+    /// Tiered-concurrency, incremental artwork lookup across public storefronts:
+    /// - Skips App IDs already confirmed missing globally within the last 24 hours.
+    /// - Tier 1 (top 4 storefronts) queries up to 3 regions in parallel, streaming hits
+    ///   to `onBatch` immediately so 1 delisted app never stalls 49 healthy icons.
+    /// - Tier 2 queries remaining storefronts only for still-missing IDs (2-way parallel),
+    ///   backing off immediately on HTTP 429 without poisoning the negative cache.
+    static func artworkStreaming(
+        _ ids: [String],
+        store: StoreContext,
+        accountCountry: String? = nil,
+        fastCountriesOnly: Bool = false,
+        onBatch: (@Sendable ([String: URL]) async -> Void)? = nil,
+        onFastTierExhausted: (@Sendable (Set<String>) async -> Void)? = nil
+    ) async throws -> ArtworkStreamingResult {
+        let validIDs = Array(Set(ids.filter { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } })).sorted()
+        guard !validIDs.isEmpty else {
+            return ArtworkStreamingResult(found: [:], exhaustedMissing: [], rateLimited: false)
+        }
+        let cachedNegative = await ArtworkNegativeCache.shared.activeMissing(in: validIDs)
+        var remaining = Set(validIDs.filter { !cachedNegative.contains($0) })
+        if remaining.isEmpty {
+            if !cachedNegative.isEmpty { await onFastTierExhausted?(cachedNegative) }
+            return ArtworkStreamingResult(found: [:], exhaustedMissing: cachedNegative, rateLimited: false)
+        }
+
+        let countries = artworkCountries(selected: store.country, accountCountry: accountCountry)
+        let tier1 = Array(countries.prefix(4))
+        let tier2 = fastCountriesOnly ? [] : Array(countries.dropFirst(4))
+
+        var icons: [String: URL] = [:]
+        var firstError: Error?
+        var hadIncompleteError = false
+        var rateLimited = false
+
+        func runTier(_ tierCountries: [String], maxConcurrency: Int) async throws {
+            guard !tierCountries.isEmpty, !remaining.isEmpty else { return }
+            let queryIDs = Array(remaining).sorted()
+            let limit = max(1, min(maxConcurrency, tierCountries.count))
+            var iterator = tierCountries.makeIterator()
+
+            enum CountryOutcome: Sendable {
+                case success([String: URL])
+                case rateLimited(Error)
+                case failed(Error)
+            }
+
+            func fetchCountry(_ country: String, ids snapshot: [String]) async -> CountryOutcome {
+                do {
+                    let url = try endpoint("https://itunes.apple.com/lookup", items: [
+                        URLQueryItem(name: "id", value: snapshot.joined(separator: ",")),
+                        URLQueryItem(name: "country", value: country)
+                    ])
+                    let response = try await HTTPClient.shared.json(url) as? [String: Any]
+                    let idSet = Set(snapshot)
+                    var hits: [String: URL] = [:]
+                    for raw in response?["results"] as? [[String: Any]] ?? [] {
+                        let app = mapLookup(raw)
+                        if idSet.contains(app.id), let icon = app.iconURL {
+                            hits[app.id] = icon
+                        }
+                    }
+                    return .success(hits)
+                } catch let status as HTTPStatusError where status.code == 429 {
+                    return .rateLimited(status)
+                } catch {
+                    return .failed(error)
+                }
+            }
+
+            try await withThrowingTaskGroup(of: CountryOutcome.self) { group in
+                for _ in 0..<limit {
+                    if let country = iterator.next() {
+                        group.addTask { await fetchCountry(country, ids: queryIDs) }
+                    }
+                }
+                while let outcome = try await group.next() {
+                    try Task.checkCancellation()
+                    switch outcome {
+                    case .success(let hits):
+                        var delta: [String: URL] = [:]
+                        for (appID, url) in hits where icons[appID] == nil {
+                            icons[appID] = url
+                            delta[appID] = url
+                            remaining.remove(appID)
+                        }
+                        if !delta.isEmpty {
+                            await onBatch?(delta)
+                        }
+                    case .rateLimited(let error):
+                        rateLimited = true
+                        hadIncompleteError = true
+                        if firstError == nil { firstError = error }
+                        group.cancelAll()
+                        return
+                    case .failed(let error):
+                        hadIncompleteError = true
+                        if firstError == nil { firstError = error }
+                    }
+                    if remaining.isEmpty {
+                        group.cancelAll()
+                        return
+                    }
+                    if let country = iterator.next() {
+                        let nextIDs = Array(remaining).sorted()
+                        group.addTask { await fetchCountry(country, ids: nextIDs) }
+                    }
+                }
+            }
+        }
+
+        try await runTier(tier1, maxConcurrency: 3)
+        let afterFastMissing = cachedNegative.union(remaining)
+        if !afterFastMissing.isEmpty, !rateLimited {
+            await onFastTierExhausted?(afterFastMissing)
+        }
+        if !remaining.isEmpty, !rateLimited, !tier2.isEmpty {
+            try await runTier(tier2, maxConcurrency: 2)
+        }
+
+        if !icons.isEmpty {
+            await ArtworkNegativeCache.shared.clearFound(Array(icons.keys))
+        }
+        var exhausted = cachedNegative
+        if !fastCountriesOnly, !hadIncompleteError, !rateLimited, !remaining.isEmpty {
+            await ArtworkNegativeCache.shared.recordMissing(Array(remaining))
+            exhausted.formUnion(remaining)
+        }
+        if icons.isEmpty, cachedNegative.isEmpty, let firstError {
+            throw firstError
+        }
+        return ArtworkStreamingResult(found: icons, exhaustedMissing: exhausted, rateLimited: rateLimited)
     }
 
     /// Current listings for many App IDs at once: the lookup API takes a list.
@@ -768,6 +960,7 @@ enum StoreService {
         var screenshots: [Screenshot] = []
         var developerID: String?
         var developer = ""
+        var iconURL: URL? = nil
     }
 
     static func listingExtras(id: String, country: String, platform: AppPlatform) async throws -> ListingExtras? {
@@ -792,9 +985,11 @@ enum StoreService {
         let developerID = plistString(row["artistId"])
         var seenShotURLs = Set<URL>()
         let uniqueShots = preferred.compactMap(screenshot).filter { seenShotURLs.insert($0.url).inserted }
+        let artwork = icon(plistString(row["artworkUrl512"] ?? row["artworkUrl100"]))
         return ListingExtras(screenshots: Array(uniqueShots.prefix(10)),
                              developerID: developerID.isEmpty ? nil : developerID,
-                             developer: plistString(row["artistName"] ?? row["sellerName"]))
+                             developer: plistString(row["artistName"] ?? row["sellerName"]),
+                             iconURL: artwork)
     }
 
     /// Other apps from the same developer for the chosen platform.
@@ -902,32 +1097,52 @@ enum StoreService {
     /// Apple's CDN serves any size from the same path; some responses (the
     /// download dispatch, older lookups) link a 100 px rendition. Ask for 512 px.
     static func sharpArtwork(_ url: URL) -> URL {
-        guard let host = url.host?.lowercased(), host.hasSuffix(".mzstatic.com"),
-              url.path.contains("/image/thumb/") else { return url }
+        guard isResizableMzstaticArtwork(url) else { return url }
         let last = url.lastPathComponent
         guard let dot = last.lastIndex(of: ".") else { return url }
-        let ext = last[last.index(after: dot)...].lowercased()
-        guard ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp" else { return url }
         let stem = last[..<dot]
         guard let xIndex = stem.firstIndex(where: { $0 == "x" || $0 == "X" }),
               xIndex > stem.startIndex,
               let width = Int(stem[..<xIndex]), width < 512 else { return url }
+        return url.deletingLastPathComponent().appendingPathComponent("512x512bb.png")
+    }
+
+    /// Negotiates a right-sized compact WebP (or PNG) rendition directly from Apple's
+    /// `mzstatic.com` CDN (~13x-23x smaller than 512 PNG while preserving Alpha for macOS icons).
+    static func optimizedArtwork(_ url: URL, targetPixels: Int, preferWebP: Bool = true) -> URL {
+        guard isResizableMzstaticArtwork(url) else { return url }
+        let side = max(128, min(targetPixels, 512))
+        let ext = preferWebP ? "webp" : "png"
+        return url.deletingLastPathComponent().appendingPathComponent("\(side)x\(side)bb.\(ext)")
+    }
+
+    private static func isResizableMzstaticArtwork(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), host.hasSuffix(".mzstatic.com"),
+              url.path.contains("/image/thumb/") else { return false }
+        let last = url.lastPathComponent
+        guard let dot = last.lastIndex(of: ".") else { return false }
+        let ext = last[last.index(after: dot)...].lowercased()
+        guard ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp" else { return false }
+        let stem = last[..<dot]
+        guard let xIndex = stem.firstIndex(where: { $0 == "x" || $0 == "X" }),
+              xIndex > stem.startIndex,
+              Int(stem[..<xIndex]) != nil else { return false }
         let afterX = stem[stem.index(after: xIndex)...]
-        guard let firstAfterX = afterX.first, firstAfterX.isASCII, firstAfterX.isNumber else { return url }
+        guard let firstAfterX = afterX.first, firstAfterX.isASCII, firstAfterX.isNumber else { return false }
         // Confirm stem matches ^\d+x\d+[a-z]*(-\d+)?$ without NSRegularExpression overhead.
         var idx = afterX.startIndex
         while idx < afterX.endIndex && afterX[idx].isASCII && afterX[idx].isNumber { idx = afterX.index(after: idx) }
         while idx < afterX.endIndex && afterX[idx].isASCII && afterX[idx].isLetter { idx = afterX.index(after: idx) }
         if idx < afterX.endIndex {
-            guard afterX[idx] == "-" else { return url }
+            guard afterX[idx] == "-" else { return false }
             idx = afterX.index(after: idx)
-            guard idx < afterX.endIndex else { return url }
+            guard idx < afterX.endIndex else { return false }
             while idx < afterX.endIndex {
-                guard afterX[idx].isASCII && afterX[idx].isNumber else { return url }
+                guard afterX[idx].isASCII && afterX[idx].isNumber else { return false }
                 idx = afterX.index(after: idx)
             }
         }
-        return url.deletingLastPathComponent().appendingPathComponent("512x512bb.png")
+        return true
     }
 }
 

@@ -605,6 +605,11 @@ final class ToolStore: ObservableObject {
     private var promotingArtworkIDs = Set<String>()
     private var failedArtworkVersionKeys = Set<String>()
     private var ownedArtworkToken = UUID()
+    /// Shared cross-screen remote `https://` artwork index persisted to `Caches/app-artwork-index.json`.
+    /// Kept non-`@Published` so background index fills never trigger whole-tree SwiftUI redraws.
+    private var sharedRemoteArtwork: [String: URL] = [:]
+    private var sharedArtworkPersistTask: Task<Void, Never>?
+    private var detailDelistedArtworkInFlight = Set<String>()
     private func setOwnedArtworkOnly(_ updated: [OwnedApp]) {
         ownedState.applyingArtworkOnly = true
         defer { ownedState.applyingArtworkOnly = false }
@@ -843,13 +848,16 @@ final class ToolStore: ObservableObject {
     private var lastAccountID: String?
     private var accountSyncTask: Task<Void, Never>?
     private var ownedArtworkAttempted = Set<String>()
+    private var ownedFastTierExhausted = Set<String>()
+    private var visiblePublicLookupBuffer = Set<String>()
+    private var visiblePublicLookupTask: Task<Void, Never>?
     private var delistedArtworkAttempted = Set<String>()
     private var visibleMissingOwnedArtwork = Set<String>()
     private var delistedArtworkQueue: [String] = []
     private var delistedArtworkQueued = Set<String>()
     private var delistedArtworkTask: Task<Void, Never>?
     private var delistedArtworkBudgetUsed = 0
-    private static let delistedArtworkSessionBudget = 30
+    private static let delistedArtworkSessionBudget = 40
 
     init(downloadManager: DownloadManager? = nil) {
         let resolvedDownloads = downloadManager ?? DownloadManager()
@@ -1248,6 +1256,7 @@ final class ToolStore: ObservableObject {
             var owned: [String: [OwnedApp]] = [:]
             var ownedHistoryState: [String: OwnedHistorySyncState] = [:]
             var fallbackArtwork: [String: URL] = [:]
+            var sharedRemoteArtwork: [String: URL] = [:]
             var catalog: [String: [StoreApp]] = [:]
             var names: [AppNameEntry] = []
             var favoritesError: String?
@@ -1261,8 +1270,29 @@ final class ToolStore: ObservableObject {
             catch { snapshot.ownedError = AppText.text("已购缓存读取失败；已保留原文件，不能覆盖其他账号记录。") }
             snapshot.ownedHistoryState = LocalResources.load([String: OwnedHistorySyncState].self, filename: LocalResources.ownedHistoryStateFilename) ?? [:]
             snapshot.fallbackArtwork = Self.loadFallbackArtworkMap()
+            snapshot.sharedRemoteArtwork = Self.loadSharedRemoteArtworkIndex()
             snapshot.watch = LocalResources.load([String: WatchRecord].self, filename: "watch.json") ?? [:]
             snapshot.catalog = LocalResources.load([String: [StoreApp]].self, filename: "app-catalog.json") ?? [:]
+            // Seed shared artwork index from all cached catalogs, favorites, and cross-account purchases.
+            for apps in snapshot.catalog.values {
+                for app in apps where !app.id.isEmpty {
+                    if let url = app.iconURL, Self.isSafeRemoteArtworkURL(url), snapshot.sharedRemoteArtwork[app.id] == nil {
+                        snapshot.sharedRemoteArtwork[app.id] = url
+                    }
+                }
+            }
+            for fav in snapshot.favorites where !fav.id.isEmpty {
+                if let url = fav.iconURL, Self.isSafeRemoteArtworkURL(url), snapshot.sharedRemoteArtwork[fav.id] == nil {
+                    snapshot.sharedRemoteArtwork[fav.id] = url
+                }
+            }
+            for list in snapshot.owned.values {
+                for item in list where !item.id.isEmpty {
+                    if let url = item.iconURL, Self.isSafeRemoteArtworkURL(url), snapshot.sharedRemoteArtwork[item.id] == nil {
+                        snapshot.sharedRemoteArtwork[item.id] = url
+                    }
+                }
+            }
             snapshot.names = Self.mergeNameEntries((LocalResources.load([AppNameEntry].self, filename: AppNameCatalog.cacheFile) ?? []) + AppNameCatalog.bundled())
             return snapshot
         }.value
@@ -1275,12 +1305,20 @@ final class ToolStore: ObservableObject {
         favorites = snapshot.favorites; watch = snapshot.watch; ownedByAccount = snapshot.owned
         ownedHistoryState = snapshot.ownedHistoryState
         fallbackArtwork = snapshot.fallbackArtwork.merging(fallbackArtwork) { _, live in live }
+        sharedRemoteArtwork = snapshot.sharedRemoteArtwork.merging(sharedRemoteArtwork) { _, live in live }
         appCatalog = snapshot.catalog; nameCatalog = snapshot.names
         favoritesStorageError = snapshot.favoritesError; ownedStorageError = snapshot.ownedError
         if let issue = snapshot.favoritesError ?? snapshot.ownedError { errorMessage = issue }
         owned = apple.activeID.flatMap { ownedByAccount[$0] } ?? []
         cacheLoading = false
         updateLocalResults()
+        // Pre-warm favorites + first-screen owned icons in the background so switching tabs is instant.
+        let warmURLs = favorites.compactMap(\.iconURL) + owned.prefix(14).compactMap {
+            $0.iconURL ?? localArtwork($0.id)
+        }
+        if !warmURLs.isEmpty {
+            IconCache.prefetch(warmURLs, size: 64, scope: "launch-warm")
+        }
     }
 
     func search(_ text: String? = nil, showHeaderSpinner: Bool = true) {
@@ -1378,8 +1416,17 @@ final class ToolStore: ObservableObject {
                     lastLocalAliases = [:]
                     publishSearchResults(primary: uniqueApps, secondary: localResults)
                 }
-                // The results are in: missing artwork fills in quietly.
+                // The results are in: register & prefetch visible icons right away, then stream missing artwork.
                 searching = false
+                let immediateMap = Dictionary(
+                    (results + localResults).compactMap { app in app.iconURL.map { (app.id, $0) } },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                registerSharedArtwork(immediateMap)
+                let immediatePrefetch = (results.prefix(14) + localResults.prefix(4)).compactMap(\.iconURL)
+                if !immediatePrefetch.isEmpty {
+                    IconCache.prefetch(immediatePrefetch, size: 64, scope: "search")
+                }
                 await fillMissingArtwork(searchID: id, store: context, accountCountry: accountCountry)
             } catch is CancellationError { }
             catch {
@@ -1397,21 +1444,24 @@ final class ToolStore: ObservableObject {
         return app
     }
 
-    /// Artwork we already hold for an App ID from a download or promoted from
-    /// version history / authenticated Apple tickets. Delisted apps have no
-    /// public listing, so this lets headers and purchased rows show real icons
-    /// without downloading the full IPA first.
+    /// Artwork we already hold for an App ID from a download, the shared
+    /// cross-screen index, or promoted from version history / authenticated
+    /// tickets. Delisted apps have no public listing, so this lets headers
+    /// and purchased rows show real icons without downloading the full IPA.
     func localArtwork(_ id: String) -> URL? {
         for job in downloads.jobs where job.app.id == id {
             if let icon = job.displayApp(packageIcon: downloads.packageIconURL(job)).iconURL { return icon }
         }
-        return fallbackArtwork[id]
+        if let local = fallbackArtwork[id] { return local }
+        if let shared = sharedRemoteArtwork[id] { return shared }
+        return nil
     }
 
     /// Single-pass lookup table for large lists so rendering does not scan
     /// `downloads.jobs` per row.
     func localArtworkMap() -> [String: URL] {
-        var map = fallbackArtwork
+        var map = sharedRemoteArtwork
+        for (id, url) in fallbackArtwork { map[id] = url }
         var seenFromJobs = Set<String>()
         for job in downloads.jobs where !seenFromJobs.contains(job.app.id) {
             if let icon = job.displayApp(packageIcon: downloads.packageIconURL(job)).iconURL {
@@ -1420,6 +1470,71 @@ final class ToolStore: ObservableObject {
             }
         }
         return map
+    }
+
+    private nonisolated static var sharedArtworkIndexFileURL: URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("app-artwork-index.json")
+    }
+
+    private nonisolated static func isSafeRemoteArtworkURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty,
+              !DownloadManager.isLoopbackHost(host),
+              url.user == nil, url.password == nil else { return false }
+        return true
+    }
+
+    private nonisolated static func loadSharedRemoteArtworkIndex() -> [String: URL] {
+        guard let data = try? Data(contentsOf: sharedArtworkIndexFileURL),
+              let raw = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        var map: [String: URL] = [:]
+        map.reserveCapacity(raw.count)
+        for (id, value) in raw {
+            guard let safeID = sanitizedArtworkID(id),
+                  let url = URL(string: value),
+                  isSafeRemoteArtworkURL(url) else { continue }
+            map[safeID] = url
+        }
+        return map
+    }
+
+    func registerSharedArtwork(_ map: [String: URL]) {
+        guard !map.isEmpty else { return }
+        var changed = false
+        for (rawID, url) in map {
+            guard let safeID = Self.sanitizedArtworkID(rawID),
+                  Self.isSafeRemoteArtworkURL(url) else { continue }
+            let normalized = StoreService.sharpArtwork(url)
+            if sharedRemoteArtwork[safeID] != normalized {
+                sharedRemoteArtwork[safeID] = normalized
+                changed = true
+            }
+        }
+        guard changed else { return }
+        if sharedRemoteArtwork.count > 5_000 {
+            let overflow = sharedRemoteArtwork.count - 4_500
+            for key in Array(sharedRemoteArtwork.keys.prefix(overflow)) {
+                sharedRemoteArtwork.removeValue(forKey: key)
+            }
+        }
+        scheduleSharedArtworkPersist()
+    }
+
+    private func scheduleSharedArtworkPersist() {
+        sharedArtworkPersistTask?.cancel()
+        sharedArtworkPersistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled, let self else { return }
+            let raw = self.sharedRemoteArtwork.mapValues(\.absoluteString)
+            let dest = Self.sharedArtworkIndexFileURL
+            self.cacheWrites.async {
+                if let data = try? JSONEncoder().encode(raw) {
+                    try? data.write(to: dest, options: .atomic)
+                }
+            }
+        }
     }
 
     private nonisolated static var fallbackArtworkDirectory: URL {
@@ -1503,19 +1618,18 @@ final class ToolStore: ObservableObject {
     /// Backfills a remote `https://` artwork URL returned by an authenticated
     /// Apple download ticket for a delisted app (never persists `file://` paths).
     func backfillRemoteArtwork(_ url: URL, for appID: String) {
-        guard url.scheme?.lowercased() == "https",
-              let host = url.host, !host.isEmpty,
-              !DownloadManager.isLoopbackHost(host),
-              url.user == nil, url.password == nil,
+        guard Self.isSafeRemoteArtworkURL(url),
               let safeID = Self.sanitizedArtworkID(appID) else { return }
+        let normalized = StoreService.sharpArtwork(url)
+        registerSharedArtwork([safeID: normalized])
         if fallbackArtwork[safeID] == nil {
-            fallbackArtwork[safeID] = url
+            fallbackArtwork[safeID] = normalized
         }
         var changedActive = false
         if owned.contains(where: { $0.id == safeID && $0.iconURL == nil }) {
             var updated = owned
             for index in updated.indices where updated[index].id == safeID && updated[index].iconURL == nil {
-                updated[index].iconURL = url
+                updated[index].iconURL = normalized
                 changedActive = true
             }
             if changedActive { setOwnedArtworkOnly(updated) }
@@ -1525,7 +1639,7 @@ final class ToolStore: ObservableObject {
             guard list.contains(where: { $0.id == safeID && $0.iconURL == nil }) else { continue }
             var copy = list
             for index in copy.indices where copy[index].id == safeID && copy[index].iconURL == nil {
-                copy[index].iconURL = url
+                copy[index].iconURL = normalized
                 changedStore = true
             }
             ownedByAccount[acct] = copy
@@ -1539,9 +1653,31 @@ final class ToolStore: ObservableObject {
         }
     }
 
+    /// High-priority direct ticket artwork lookup when the user opens a delisted,
+    /// owned app's detail page without waiting for the list queue or RemoteZip.
+    func fetchDelistedDetailArtwork(for appID: String) async {
+        #if DEBUG
+        if visualPreview { return }
+        #endif
+        guard let safeID = Self.sanitizedArtworkID(appID),
+              safeID.allSatisfy({ $0.isASCII && $0.isNumber }),
+              localArtwork(safeID) == nil,
+              let accountID = apple.activeID,
+              owned.contains(where: { $0.id == safeID }) else { return }
+        let key = "\(accountID)|\(safeID)"
+        guard !detailDelistedArtworkInFlight.contains(key) else { return }
+        detailDelistedArtworkInFlight.insert(key)
+        defer { detailDelistedArtworkInFlight.remove(key) }
+        if let iconURL = await apple.ticketArtworkURL(appID: safeID, useCache: true) {
+            guard !Task.isCancelled, apple.activeID == accountID else { return }
+            backfillRemoteArtwork(iconURL, for: safeID)
+            IconCache.prefetch([iconURL], size: 118, scope: "detail-\(safeID)")
+        }
+    }
+
     /// Results from local records or other regions can lack artwork; look it
-    /// up across storefronts (artwork is public even when the app is not
-    /// available to the signed-in account's region).
+    /// up across storefronts with tiered concurrency and incremental UI streaming
+    /// so a single delisted app never stalls healthy icons behind 14 serial lookups.
     private func fillMissingArtwork(searchID id: UUID, store context: StoreContext, accountCountry: String?) async {
         func local(_ apps: [StoreApp]) -> [StoreApp] {
             apps.map { app in
@@ -1554,19 +1690,29 @@ final class ToolStore: ObservableObject {
         let missing = Array(Set((results + localResults)
             .filter { $0.iconURL == nil && !$0.id.isEmpty && $0.id.allSatisfy({ $0.isASCII && $0.isNumber }) }
             .map(\.id))).prefix(50)
-        guard !missing.isEmpty,
-              let icons = try? await StoreService.artwork(Array(missing), store: context, accountCountry: accountCountry),
-              !icons.isEmpty, searchID == id else { return }
-        func filled(_ apps: [StoreApp]) -> [StoreApp] {
-            apps.map { app in
-                var app = app
-                if app.iconURL == nil { app.iconURL = icons[app.id] }
-                return app
+        guard !missing.isEmpty else { return }
+        _ = try? await StoreService.artworkStreaming(
+            Array(missing),
+            store: context,
+            accountCountry: accountCountry,
+            onBatch: { [weak self] delta in
+                await MainActor.run {
+                    guard let self, self.searchID == id, !delta.isEmpty else { return }
+                    self.registerSharedArtwork(delta)
+                    func filled(_ apps: [StoreApp]) -> [StoreApp] {
+                        apps.map { app in
+                            var app = app
+                            if app.iconURL == nil { app.iconURL = delta[app.id] }
+                            return app
+                        }
+                    }
+                    self.publishSearchResults(primary: filled(self.results), secondary: filled(self.localResults))
+                    self.lastRemoteResults = filled(self.lastRemoteResults)
+                    self.lastLocalCandidates = filled(self.lastLocalCandidates)
+                    IconCache.prefetch(Array(delta.values), size: 64, scope: "search-delta")
+                }
             }
-        }
-        publishSearchResults(primary: filled(results), secondary: filled(localResults))
-        lastRemoteResults = filled(lastRemoteResults)
-        lastLocalCandidates = filled(lastLocalCandidates)
+        )
     }
 
     nonisolated private static func mergeNameEntries(_ entries: [AppNameEntry]) -> [AppNameEntry] {
@@ -3417,12 +3563,47 @@ final class ToolStore: ObservableObject {
         let revision = ownedRevision
         let token = UUID()
         ownedArtworkToken = token
-        // Each App ID is looked up once per storefront per launch: delisted apps never resolve,
-        // and repeating them on every visit would exceed the lookup rate limit.
+
+        // Phase 0: Instant zero-network fill from shared cross-account / catalog artwork index,
+        // plus immediate prefetch of first-screen owned icons.
+        var instantFilled = false
+        var patchedOwned = owned
+        for index in patchedOwned.indices where patchedOwned[index].iconURL == nil {
+            if let shared = sharedRemoteArtwork[patchedOwned[index].id] {
+                patchedOwned[index].iconURL = shared
+                instantFilled = true
+            }
+        }
+        if instantFilled {
+            setOwnedArtworkOnly(patchedOwned)
+            ownedByAccount[account] = patchedOwned
+        }
+        let firstScreenURLs = owned.prefix(16).compactMap {
+            $0.iconURL ?? localArtwork($0.id)
+        }
+        if !firstScreenURLs.isEmpty {
+            IconCache.prefetch(firstScreenURLs, size: 64, scope: "purchased")
+        }
+
+        // Prioritize visible missing items + top-of-list items first so the user never waits
+        // behind off-screen batches, then sweep remaining rows in background batches.
         let attemptKey: (String) -> String = { "\(effectiveCountry)|\($0)" }
-        let ids = owned.filter { $0.iconURL == nil && !ownedArtworkAttempted.contains(attemptKey($0.id)) }.map(\.id)
+        let allMissing = owned.filter {
+            $0.iconURL == nil && localArtwork($0.id) == nil && !ownedArtworkAttempted.contains(attemptKey($0.id))
+        }.map(\.id)
+        guard !allMissing.isEmpty else {
+            if instantFilled, ownedByAccount[account] != nil {
+                let snapshot = ownedByAccount
+                try? await saveCache(snapshot, filename: LocalResources.ownedFilename)
+            }
+            return
+        }
+        let visibleFirst = allMissing.filter { visibleMissingOwnedArtwork.contains($0) }
+        let visibleSet = Set(visibleFirst)
+        let orderedIDs = visibleFirst + allMissing.filter { !visibleSet.contains($0) }
+
         var consecutiveFailures = 0
-        var unsavedBatches = 0
+        var unsavedBatches = instantFilled ? 1 : 0
         func flushArtworkCacheIfNeeded() async {
             guard unsavedBatches > 0, ownedStorageError == nil, accountRemoving == nil,
                   ownedByAccount[account] != nil else { return }
@@ -3430,40 +3611,92 @@ final class ToolStore: ObservableObject {
             let snapshot = ownedByAccount
             try? await saveCache(snapshot, filename: LocalResources.ownedFilename)
         }
-        for offset in stride(from: 0, to: ids.count, by: 50) {
+
+        // First batch is smaller (35) for snappy first-screen resolution; subsequent batches are 50.
+        var offset = 0
+        var batchIndex = 0
+        while offset < orderedIDs.count {
+            let chunkSize = batchIndex == 0 ? 35 : 50
+            let batch = Array(orderedIDs[offset..<min(offset + chunkSize, orderedIDs.count)])
+            offset += batch.count
+            batchIndex += 1
             do {
                 try Task.checkCancellation()
                 guard ownedArtworkToken == token else {
                     await flushArtworkCacheIfNeeded()
                     return
                 }
-                let batch = Array(ids[offset..<min(offset + 50, ids.count)])
-                let urls = try await StoreService.artwork(batch, store: artworkContext, accountCountry: accountCountry)
+                let outcome = try await StoreService.artworkStreaming(
+                    batch,
+                    store: artworkContext,
+                    accountCountry: accountCountry,
+                    onBatch: { [weak self] delta in
+                        await MainActor.run {
+                            guard let self,
+                                  self.ownedArtworkToken == token,
+                                  self.apple.activeID == account,
+                                  self.ownedRevision == revision,
+                                  self.accountRemoving == nil,
+                                  !delta.isEmpty else { return }
+                            self.registerSharedArtwork(delta)
+                            var updated = self.owned
+                            var changed = false
+                            for index in updated.indices {
+                                if updated[index].iconURL == nil, let url = delta[updated[index].id] {
+                                    updated[index].iconURL = url
+                                    changed = true
+                                }
+                            }
+                            if changed {
+                                self.setOwnedArtworkOnly(updated)
+                                self.ownedByAccount[account] = self.owned
+                            }
+                            IconCache.prefetch(Array(delta.values), size: 64, scope: "purchased-delta")
+                        }
+                    },
+                    onFastTierExhausted: { [weak self] stillMissing in
+                        await MainActor.run {
+                            guard let self,
+                                  self.ownedArtworkToken == token,
+                                  self.apple.activeID == account,
+                                  self.ownedRevision == revision,
+                                  self.accountRemoving == nil else { return }
+                            for missingID in stillMissing {
+                                self.ownedFastTierExhausted.insert(attemptKey(missingID))
+                                if self.visibleMissingOwnedArtwork.contains(missingID) {
+                                    self.enqueueDelistedArtworkIfEligible(missingID, accountID: account, prioritizeFront: true)
+                                }
+                            }
+                        }
+                    }
+                )
                 try Task.checkCancellation()
                 guard ownedArtworkToken == token, apple.activeID == account, ownedRevision == revision, accountRemoving == nil else {
                     await flushArtworkCacheIfNeeded()
                     return
                 }
                 consecutiveFailures = 0
-                ownedArtworkAttempted.formUnion(batch.map(attemptKey))
-                if !urls.isEmpty {
-                    // Apply the batch in one update without bumping structural filter version.
-                    var updated = owned
-                    for index in updated.indices { if let url = urls[updated[index].id] { updated[index].iconURL = url } }
-                    setOwnedArtworkOnly(updated)
-                    ownedByAccount[account] = owned
+                if !outcome.rateLimited {
+                    ownedArtworkAttempted.formUnion(batch.map(attemptKey))
+                } else {
+                    ownedArtworkAttempted.formUnion(outcome.found.keys.map(attemptKey))
+                }
+                if !outcome.found.isEmpty {
                     unsavedBatches += 1
-                    if unsavedBatches >= 4 {
+                    if unsavedBatches >= 3 {
                         let snapshot = ownedByAccount
                         try await saveCache(snapshot, filename: LocalResources.ownedFilename)
                         unsavedBatches = 0
                     }
                 }
-                for missingID in batch where urls[missingID] == nil && visibleMissingOwnedArtwork.contains(missingID) {
-                    enqueueDelistedArtworkIfEligible(missingID, accountID: account)
+                for missingID in batch where outcome.found[missingID] == nil && visibleMissingOwnedArtwork.contains(missingID) {
+                    enqueueDelistedArtworkIfEligible(missingID, accountID: account, prioritizeFront: true)
                 }
-                // Keep the public lookup service below its documented request budget.
-                if offset + 50 < ids.count { try await Task.sleep(nanoseconds: 2_500_000_000) }
+                // Keep the public lookup service well below Apple's rate budget (back off longer on 429).
+                if offset < orderedIDs.count {
+                    let sleepNs: UInt64 = outcome.rateLimited ? 2_800_000_000 : 900_000_000
+                    try await Task.sleep(nanoseconds: sleepNs)
+                }
             } catch is CancellationError {
                 await flushArtworkCacheIfNeeded()
                 return
@@ -3486,13 +3719,103 @@ final class ToolStore: ObservableObject {
         guard !appID.isEmpty, appID.allSatisfy({ $0.isASCII && $0.isNumber }),
               let accountID = apple.activeID,
               ownedStorageError == nil, accountRemoving == nil else { return }
-        if localArtwork(appID) != nil { return }
-        if owned.first(where: { $0.id == appID })?.iconURL != nil { return }
+        if let item = owned.first(where: { $0.id == appID }) {
+            if item.iconURL != nil || localArtwork(appID) != nil { return }
+        } else if localArtwork(appID) != nil {
+            return
+        }
         visibleMissingOwnedArtwork.insert(appID)
-        enqueueDelistedArtworkIfEligible(appID, accountID: accountID)
+        let country = StoreService.country(forStorefront: apple.active?.storeFront ?? "") ?? settings.store.country
+        let publicAttemptKey = "\(country)|\(appID)"
+        if ownedArtworkAttempted.contains(publicAttemptKey)
+            || ownedFastTierExhausted.contains(publicAttemptKey)
+            || ownedListed[appID] == false {
+            enqueueDelistedArtworkIfEligible(appID, accountID: accountID, prioritizeFront: true)
+            return
+        }
+        // User scrolled rapidly to an unprobed section of a large purchase list:
+        // debounce 150ms and fast-probe visible rows in Tier 1 storefronts immediately
+        // instead of waiting behind off-screen batches.
+        visiblePublicLookupBuffer.insert(appID)
+        scheduleVisiblePublicArtworkProbe(accountID: accountID, country: country)
+    }
+
+    private func scheduleVisiblePublicArtworkProbe(accountID: String, country: String) {
+        let revision = ownedRevision
+        visiblePublicLookupTask?.cancel()
+        visiblePublicLookupTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
+            guard let self, !Task.isCancelled,
+                  self.apple.activeID == accountID,
+                  self.ownedRevision == revision,
+                  self.accountRemoving == nil else { return }
+            let attemptKey: (String) -> String = { "\(country)|\($0)" }
+            let pending = Array(self.visiblePublicLookupBuffer.filter { id in
+                !self.ownedArtworkAttempted.contains(attemptKey(id))
+                && !self.ownedFastTierExhausted.contains(attemptKey(id))
+                && self.ownedListed[id] != false
+                && self.localArtwork(id) == nil
+                && self.owned.first(where: { $0.id == id })?.iconURL == nil
+            }.prefix(30))
+            self.visiblePublicLookupBuffer.removeAll()
+            guard !pending.isEmpty else { return }
+            let accountCountry = StoreService.country(forStorefront: self.apple.active?.storeFront ?? "")
+            let context = StoreContext(country: country, platform: .iOS)
+            _ = try? await StoreService.artworkStreaming(
+                pending,
+                store: context,
+                accountCountry: accountCountry,
+                fastCountriesOnly: true,
+                onBatch: { [weak self] delta in
+                    await MainActor.run {
+                        guard let self,
+                              self.apple.activeID == accountID,
+                              self.ownedRevision == revision,
+                              self.accountRemoving == nil,
+                              !delta.isEmpty else { return }
+                        self.registerSharedArtwork(delta)
+                        var updated = self.owned
+                        var changed = false
+                        for index in updated.indices {
+                            if updated[index].iconURL == nil, let url = delta[updated[index].id] {
+                                updated[index].iconURL = url
+                                changed = true
+                            }
+                        }
+                        if changed {
+                            self.setOwnedArtworkOnly(updated)
+                            self.ownedByAccount[accountID] = self.owned
+                        }
+                        IconCache.prefetch(Array(delta.values), size: 64, scope: "purchased-visible")
+                    }
+                },
+                onFastTierExhausted: { [weak self] stillMissing in
+                    await MainActor.run {
+                        guard let self,
+                              self.apple.activeID == accountID,
+                              self.ownedRevision == revision,
+                              self.accountRemoving == nil else { return }
+                        for missingID in stillMissing {
+                            self.ownedFastTierExhausted.insert(attemptKey(missingID))
+                            if self.visibleMissingOwnedArtwork.contains(missingID) {
+                                self.enqueueDelistedArtworkIfEligible(missingID, accountID: accountID, prioritizeFront: true)
+                            }
+                        }
+                    }
+                }
+            )
+            guard !Task.isCancelled, self.apple.activeID == accountID, self.ownedRevision == revision else { return }
+            if self.ownedStorageError == nil, self.accountRemoving == nil, self.ownedByAccount[accountID] != nil {
+                let snapshot = self.ownedByAccount
+                try? await self.saveCache(snapshot, filename: LocalResources.ownedFilename)
+            }
+        }
     }
 
     private func resetDelistedArtworkQueue() {
+        visiblePublicLookupTask?.cancel()
+        visiblePublicLookupTask = nil
+        visiblePublicLookupBuffer.removeAll()
         delistedArtworkTask?.cancel()
         delistedArtworkTask = nil
         delistedArtworkQueue.removeAll()
@@ -3501,55 +3824,110 @@ final class ToolStore: ObservableObject {
         delistedArtworkBudgetUsed = 0
     }
 
-    private func enqueueDelistedArtworkIfEligible(_ appID: String, accountID: String) {
+    private func enqueueDelistedArtworkIfEligible(_ appID: String, accountID: String, prioritizeFront: Bool = false) {
         let country = StoreService.country(forStorefront: apple.active?.storeFront ?? "") ?? settings.store.country
         let publicAttemptKey = "\(country)|\(appID)"
-        guard ownedArtworkAttempted.contains(publicAttemptKey) || ownedListed[appID] == false else { return }
+        guard ownedArtworkAttempted.contains(publicAttemptKey)
+            || ownedFastTierExhausted.contains(publicAttemptKey)
+            || ownedListed[appID] == false else { return }
         let ticketKey = "\(accountID)|\(appID)"
-        guard !delistedArtworkAttempted.contains(ticketKey),
-              !delistedArtworkQueued.contains(ticketKey),
-              delistedArtworkBudgetUsed + delistedArtworkQueue.count < Self.delistedArtworkSessionBudget else { return }
+        guard !delistedArtworkAttempted.contains(ticketKey) else { return }
+        if delistedArtworkQueued.contains(ticketKey) {
+            // Promote freshly scrolled-into-view items to the front of the queue (viewport-first LIFO).
+            if prioritizeFront, let idx = delistedArtworkQueue.firstIndex(of: appID), idx > 0 {
+                delistedArtworkQueue.remove(at: idx)
+                delistedArtworkQueue.insert(appID, at: 0)
+            }
+            return
+        }
+        guard delistedArtworkBudgetUsed + delistedArtworkQueue.count < Self.delistedArtworkSessionBudget else { return }
         delistedArtworkQueued.insert(ticketKey)
-        delistedArtworkQueue.append(appID)
+        if prioritizeFront {
+            delistedArtworkQueue.insert(appID, at: 0)
+        } else {
+            delistedArtworkQueue.append(appID)
+        }
         startDelistedArtworkWorkerIfNeeded()
+    }
+
+    private func popNextDelistedArtwork(accountID: String, revision: UUID) -> String? {
+        while !delistedArtworkQueue.isEmpty {
+            guard apple.activeID == accountID,
+                  ownedRevision == revision,
+                  accountRemoving == nil,
+                  delistedArtworkBudgetUsed < Self.delistedArtworkSessionBudget else { return nil }
+            let appID = delistedArtworkQueue.removeFirst()
+            let ticketKey = "\(accountID)|\(appID)"
+            delistedArtworkQueued.remove(ticketKey)
+            guard !delistedArtworkAttempted.contains(ticketKey) else { continue }
+            if let existing = owned.first(where: { $0.id == appID }),
+               existing.iconURL != nil || localArtwork(appID) != nil {
+                delistedArtworkAttempted.insert(ticketKey)
+                continue
+            } else if localArtwork(appID) != nil {
+                delistedArtworkAttempted.insert(ticketKey)
+                continue
+            }
+            delistedArtworkAttempted.insert(ticketKey)
+            delistedArtworkBudgetUsed += 1
+            return appID
+        }
+        return nil
     }
 
     private func startDelistedArtworkWorkerIfNeeded() {
         guard delistedArtworkTask == nil, !delistedArtworkQueue.isEmpty else { return }
         guard let accountID = apple.activeID else { return }
         let revision = ownedRevision
+        let useCache = true // this fork has no signer-cache setting; ticket icons always use cache
+        let appleRef = apple
         delistedArtworkTask = Task { @MainActor [weak self] in
             defer { self?.delistedArtworkTask = nil }
             var consecutiveFailures = 0
-            while let self, !Task.isCancelled, !self.delistedArtworkQueue.isEmpty {
-                guard self.apple.activeID == accountID,
-                      self.ownedRevision == revision,
-                      self.accountRemoving == nil,
-                      self.delistedArtworkBudgetUsed < Self.delistedArtworkSessionBudget else { return }
-                let appID = self.delistedArtworkQueue.removeFirst()
-                let ticketKey = "\(accountID)|\(appID)"
-                self.delistedArtworkQueued.remove(ticketKey)
-                guard !self.delistedArtworkAttempted.contains(ticketKey) else { continue }
-                if self.localArtwork(appID) != nil || self.owned.first(where: { $0.id == appID })?.iconURL != nil {
-                    self.delistedArtworkAttempted.insert(ticketKey)
-                    continue
-                }
-                self.delistedArtworkAttempted.insert(ticketKey)
-                self.delistedArtworkBudgetUsed += 1
-                if let iconURL = await self.apple.ticketArtworkURL(appID: appID, useCache: true) {
-                    guard !Task.isCancelled, self.apple.activeID == accountID, self.ownedRevision == revision else { return }
-                    consecutiveFailures = 0
-                    self.backfillRemoteArtwork(iconURL, for: appID)
-                } else {
-                    consecutiveFailures += 1
-                    if consecutiveFailures >= 3 {
-                        self.delistedArtworkQueue.removeAll()
-                        self.delistedArtworkQueued.removeAll()
-                        return
+            let maxWorkers = 2
+            await withTaskGroup(of: (String, URL?).self) { group in
+                var inFlight = 0
+                while inFlight < maxWorkers, !Task.isCancelled,
+                      let nextID = self?.popNextDelistedArtwork(accountID: accountID, revision: revision) {
+                    inFlight += 1
+                    group.addTask {
+                        let url = await appleRef.ticketArtworkURL(appID: nextID, useCache: useCache)
+                        return (nextID, url)
                     }
                 }
-                if !self.delistedArtworkQueue.isEmpty {
-                    try? await Task.sleep(nanoseconds: 800_000_000)
+                while let (appID, iconURL) = await group.next() {
+                    inFlight -= 1
+                    guard let self, !Task.isCancelled,
+                          self.apple.activeID == accountID,
+                          self.ownedRevision == revision else {
+                        group.cancelAll()
+                        return
+                    }
+                    if let iconURL {
+                        consecutiveFailures = 0
+                        self.backfillRemoteArtwork(iconURL, for: appID)
+                        IconCache.prefetch([iconURL], size: 64, scope: "delisted-warm")
+                    } else {
+                        consecutiveFailures += 1
+                        if consecutiveFailures >= 4 {
+                            self.delistedArtworkQueue.removeAll()
+                            self.delistedArtworkQueued.removeAll()
+                            group.cancelAll()
+                            return
+                        }
+                    }
+                    if !self.delistedArtworkQueue.isEmpty {
+                        let delayNs: UInt64 = consecutiveFailures > 0 ? 750_000_000 : 200_000_000
+                        try? await Task.sleep(nanoseconds: delayNs)
+                    }
+                    while inFlight < maxWorkers, !Task.isCancelled, consecutiveFailures < 4,
+                          let nextID = self.popNextDelistedArtwork(accountID: accountID, revision: revision) {
+                        inFlight += 1
+                        group.addTask {
+                            let url = await appleRef.ticketArtworkURL(appID: nextID, useCache: useCache)
+                            return (nextID, url)
+                        }
+                    }
                 }
             }
         }

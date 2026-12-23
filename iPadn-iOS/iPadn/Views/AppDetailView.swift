@@ -66,8 +66,8 @@ struct AppDetailView: View {
     @State private var copiedAppID = false
     @State private var copyResetTask: Task<Void, Never>?
     @State private var narrowHeader = false
-    /// Listing artwork, else what a download of this app brought along
-    /// (delisted apps have no public listing to show).
+    /// Listing artwork, else what a download, the shared index, or a ticket
+    /// brought along (delisted apps have no public listing to show).
     private var iconURL: URL? { app.iconURL ?? store.localArtwork(app.id) }
     /// True when the latest Store listing targets iOS/iPadOS and requires a newer OS
     /// than the current device, signaling the user to pick an older build from Version History.
@@ -473,6 +473,10 @@ struct AppDetailView: View {
             metadataBox.releaseNotesSnapshot = summary.notes
             reconcileWithReleaseNotes()
         }
+        .task(id: "detail-artwork-\(app.id)-\(apple.activeID ?? "")") {
+            guard !LocalResources.isPreview, iconURL == nil else { return }
+            await store.fetchDelistedDetailArtwork(for: app.id)
+        }
         .task(id: "extras-\(app.id)-\(store.settings.store.platform.rawValue)-\(store.settings.store.country)") {
             // Demo data stays offline.
             guard !LocalResources.isPreview else { return }
@@ -480,11 +484,17 @@ struct AppDetailView: View {
                                                             platform: store.settings.store.platform)
             guard !Task.isCancelled else { return }
             extras = found; extrasLoaded = true
+            if iconURL == nil, let art = found?.iconURL {
+                store.backfillRemoteArtwork(art, for: app.id)
+            }
             guard let developerID = found?.developerID else { developerApps = []; return }
             let apps = (try? await StoreService.developerApps(developerID, excluding: app.id, country: store.settings.store.country,
                                                              platform: store.settings.store.platform)) ?? []
             guard !Task.isCancelled else { return }
             developerApps = apps
+            let devIcons = Dictionary(apps.compactMap { item in item.iconURL.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+            store.registerSharedArtwork(devIcons)
+            IconCache.prefetch(apps.prefix(8).compactMap(\.iconURL), size: 76, scope: "dev-\(app.id)")
         }
     }
     /// Versions shown before “Show all”.

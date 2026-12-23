@@ -31,6 +31,8 @@ struct DownloadsView: View {
     }
     @State private var repackaging: RepackageTarget?
     @State private var actionBusy = false
+    @State private var viewingStoreApp: StoreApp?
+    @State private var pendingStoreApp: StoreApp?
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
 
@@ -125,9 +127,18 @@ struct DownloadsView: View {
             .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
         }
-        .sheet(item: $inspectingPackage) { target in
+        .sheet(item: $inspectingPackage, onDismiss: {
+            if let storeApp = pendingStoreApp {
+                pendingStoreApp = nil
+                viewingStoreApp = storeApp
+            }
+        }) { target in
             NavigationStack {
-                PackageInfoView(file: target.file, job: target.job)
+                PackageInfoView(file: target.file, job: target.job, onViewStoreApp: target.job.flatMap { job in
+                    storeDetailApp(for: job, update: updateTargets[job.id]).map { detailTarget in
+                        { pendingStoreApp = detailTarget; inspectingPackage = nil }
+                    }
+                })
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("完成") { inspectingPackage = nil }
@@ -150,6 +161,9 @@ struct DownloadsView: View {
             .presentationDetents([.large])
             .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
+        }
+        .compatibleNavigationDestination(item: $viewingStoreApp) { app in
+            AppDetailView(app: app)
         }
         .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
     }
@@ -342,6 +356,11 @@ struct DownloadsView: View {
                                         if let latest = updates[job.id] {
                                             Button("下载新版本 \(latest.version)", systemImage: "arrow.down.circle") { downloadUpdate(job) }
                                         }
+                                        if let detailTarget = storeDetailApp(for: job, update: updates[job.id]) {
+                                            Button("查看应用详情", systemImage: "arrow.up.right.square") {
+                                                viewingStoreApp = detailTarget
+                                            }
+                                        }
                                         if job.status == .completed && job.updateKey != nil {
                                             if store.keepsVersion(job) {
                                                 Button("恢复更新提醒", systemImage: "bell") { store.keepVersion(false, of: job); UX.feedback() }
@@ -427,6 +446,12 @@ struct DownloadsView: View {
     }
 
 
+    private func storeDetailApp(for job: DownloadJob, update: StoreApp?) -> StoreApp? {
+        if let update { return update }
+        let trimmedID = job.app.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedID.isEmpty, trimmedID.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return job.app
+    }
     private func importPicked(_ files: [URL]) {
         guard !files.isEmpty else { return }
         perform {

@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import UIKit
 import ImageIO
+import CryptoKit
 #if DEBUG
 import os
 #endif
@@ -107,6 +108,12 @@ enum ImageDownsampler {
         guard let cropped = cg.cropping(to: cropRect) else { return image }
         return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
     }
+
+    /// Pre-decompresses bitmap pixels off the main thread so CoreAnimation displays
+    /// newly loaded icons on frame 0 without main-thread decode hitches at 120 Hz.
+    static func prepareForDisplay(_ image: UIImage) -> UIImage {
+        image.preparingForDisplay() ?? image
+    }
 }
 
 /// Centralized memory-pressure & background eviction coordinator across all image caches.
@@ -148,20 +155,34 @@ final class ImageCacheMemoryCoordinator {
 struct AppIcon: View {
     var url: URL?
     var size: CGFloat = 56
-    /// The image last loaded, with the address it came from.
-    @State private var loaded: (url: URL, image: UIImage)?
+    /// The image last loaded, with the address it came from and whether it matches target resolution.
+    @State private var loaded: (url: URL, image: UIImage, isExact: Bool)?
     private var source: URL? { url.map { $0.isFileURL ? $0 : StoreService.sharpArtwork($0) } }
     private struct LoadKey: Equatable {
         let source: URL?
-        let hasImage: Bool
+        let hasExact: Bool
+    }
+    private func resolvedImage(for source: URL?) -> (image: UIImage?, hasExact: Bool) {
+        let bestMemory = source.flatMap { IconCache.cachedBest($0, size: size) }
+        let stateMatch: (image: UIImage, isExact: Bool)? = loaded.flatMap {
+            $0.url == source ? ($0.image, $0.isExact) : nil
+        }
+        if let bestMemory, bestMemory.isExact { return (bestMemory.image, true) }
+        if let stateMatch, stateMatch.isExact { return (stateMatch.image, true) }
+        if let bestMemory { return (bestMemory.image, false) }
+        if let stateMatch { return (stateMatch.image, false) }
+        return (nil, false)
     }
     var body: some View {
         let source = source
-        // An icon already in memory shows in the very first frame.
-        let image = loaded.flatMap { $0.url == source ? $0.image : nil } ?? source.flatMap { IconCache.cached($0, size: size) }
+        // Exact match in memory wins; otherwise reuse a list-sized thumbnail synchronously
+        // on frame 0 (instant low-res -> hi-res promotion) so detail headers never flash grey.
+        let resolved = resolvedImage(for: source)
+        let displayed = resolved.image
+        let hasExact = resolved.hasExact
         ZStack {
-            if let image {
-                Image(uiImage: image).resizable().interpolation(.medium).scaledToFill().transition(.opacity)
+            if let displayed {
+                Image(uiImage: displayed).resizable().interpolation(.medium).scaledToFill().transition(.opacity)
             } else {
                 placeholder
             }
@@ -171,14 +192,20 @@ struct AppIcon: View {
         .overlay(RoundedRectangle(cornerRadius: size * UX.iconCorner, style: .continuous)
             .stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityHidden(true)
-        .task(id: LoadKey(source: source, hasImage: image != nil)) {
-            guard image == nil, let source else { return }
+        .task(id: LoadKey(source: source, hasExact: hasExact)) {
+            guard !hasExact, let source else { return }
             if let hit = IconCache.cached(source, size: size) {
-                loaded = (source, hit)
+                loaded = (source, hit, true)
                 return
             }
-            guard let decoded = await IconCache.load(source, size: size), !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { loaded = (source, decoded) }
+            let priority: TaskPriority = size > 64 ? .userInitiated : .utility
+            guard let decoded = await IconCache.load(source, size: size, priority: priority), !Task.isCancelled else { return }
+            if displayed != nil {
+                // Already displaying a sharp thumbnail: upgrade seamlessly without opacity flash.
+                loaded = (source, decoded, true)
+            } else {
+                withAnimation(.easeOut(duration: 0.16)) { loaded = (source, decoded, true) }
+            }
         }
     }
     private var placeholder: some View {
@@ -264,22 +291,159 @@ enum MenuRegionBadge {
     }
 }
 
-/// Decoded app icons shared by every `AppIcon`, so a row scrolled back into
-/// view, or the same app on the next page, shows its icon at once instead of
-/// a placeholder while it loads again.
+/// Two-tier (L1 decoded memory + L2 compressed disk LRU) shared app icon engine.
+/// Negotiates compact Apple CDN WebP renditions with transparent PNG fallback,
+/// supports instant low-res -> hi-res promotion across list/detail screens, and
+/// pre-decompresses pixels off the main thread for hitch-free 120 Hz scrolling.
 enum IconCache {
+    /// Dedicated lightweight image session isolated from API requests & shared 10 MiB URLCache.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpMaximumConnectionsPerHost = 8
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
+    /// Persistent L2 disk cache storing compact original compressed bytes (WebP/PNG) in Caches.
+    private actor DiskStore {
+        static let shared = DiskStore()
+        private static let maxBytes: Int64 = 80 * 1024 * 1024
+        private static let targetBytes: Int64 = 64 * 1024 * 1024
+        private var writeCount = 0
+        private var directoryReady = false
+
+        private nonisolated static var directory: URL {
+            let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            return base.appendingPathComponent("IconDiskCache", isDirectory: true)
+        }
+
+        private nonisolated static func fileURL(for key: String) -> URL {
+            let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+            return directory.appendingPathComponent(digest + ".img")
+        }
+
+        private func ensureDirectory() {
+            guard !directoryReady else { return }
+            let dir = Self.directory
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutable = dir
+            try? mutable.setResourceValues(values)
+            directoryReady = true
+        }
+
+        func read(for key: String) -> Data? {
+            let url = Self.fileURL(for: key)
+            guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+            // Refresh mtime occasionally (every >6h) for LRU ordering without thrashing flash.
+            if let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
+               let modified = vals.contentModificationDate,
+               Date().timeIntervalSince(modified) > 6 * 3600 {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+            }
+            return data
+        }
+
+        func write(_ data: Data, for key: String) {
+            guard !data.isEmpty, data.count <= 4 * 1024 * 1024 else { return }
+            ensureDirectory()
+            let url = Self.fileURL(for: key)
+            try? data.write(to: url, options: .atomic)
+            writeCount += 1
+            if writeCount >= 64 {
+                writeCount = 0
+                pruneIfNeeded()
+            }
+        }
+
+        func remove(for key: String) {
+            try? FileManager.default.removeItem(at: Self.fileURL(for: key))
+        }
+
+        func pruneIfNeeded() {
+            let fm = FileManager.default
+            let dir = Self.directory
+            guard let files = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            ), !files.isEmpty else { return }
+            var total: Int64 = 0
+            var entries: [(url: URL, size: Int64, mtime: TimeInterval)] = []
+            entries.reserveCapacity(files.count)
+            for file in files {
+                guard let vals = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { continue }
+                let size = Int64(vals.fileSize ?? 0)
+                let mtime = vals.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
+                total += size
+                entries.append((file, size, mtime))
+            }
+            guard total > Self.maxBytes else { return }
+            // Evict oldest-accessed entries down to targetBytes.
+            entries.sort { $0.mtime < $1.mtime }
+            for entry in entries where total > Self.targetBytes {
+                try? fm.removeItem(at: entry.url)
+                total -= entry.size
+            }
+        }
+    }
+
     private actor Requests {
         var pending: [String: Task<UIImage?, Never>] = [:]
-        func load(_ url: URL, side: CGFloat) async -> UIImage? {
+        var prefetchScopes: [String: Task<Void, Never>] = [:]
+
+        func load(_ url: URL, side: CGFloat, priority: TaskPriority) async -> UIImage? {
             let key = "\(Int(side))|\(url.absoluteString)"
+            if let hit = IconCache.cache.object(forKey: key as NSString) { return hit }
             if let task = pending[key] { return await task.value }
-            let task = Task.detached(priority: .utility) { () -> UIImage? in
-                let data: Data?
-                if url.isFileURL { data = try? Data(contentsOf: url) }
-                else { data = try? await URLSession.shared.data(from: url).0 }
-                guard let data, let image = UIImage(data: data) else { return nil }
-                let thumb = await image.byPreparingThumbnail(ofSize: CGSize(width: side, height: side)) ?? image
-                return ImageDownsampler.trimTransparentIconPadding(thumb)
+            let task = Task.detached(priority: priority) { () -> UIImage? in
+                if url.isFileURL {
+                    guard let data = try? Data(contentsOf: url),
+                          let decoded = ImageDownsampler.decode(data: data, maxPixelSize: side) else { return nil }
+                    let trimmed = ImageDownsampler.trimTransparentIconPadding(decoded)
+                    return ImageDownsampler.prepareForDisplay(trimmed)
+                }
+
+                // 1. Check L2 compressed disk cache (prefer target bucket; for list bucket also reuse cached hi-res bytes).
+                let hiKey = "448|\(url.absoluteString)"
+                var diskData = await DiskStore.shared.read(for: key)
+                if diskData == nil, Int(side) <= 224 {
+                    diskData = await DiskStore.shared.read(for: hiKey)
+                }
+                if let diskData,
+                   let decoded = ImageDownsampler.decode(data: diskData, maxPixelSize: side) {
+                    let trimmed = ImageDownsampler.trimTransparentIconPadding(decoded)
+                    return ImageDownsampler.prepareForDisplay(trimmed)
+                }
+
+                // 2. Fetch from network: prefer compact Apple CDN WebP, auto-fallback to PNG/original URL.
+                let targetPx = Int(side) <= 224 ? 256 : 512
+                let webpURL = StoreService.optimizedArtwork(url, targetPixels: targetPx, preferWebP: true)
+                var candidates: [URL] = []
+                if webpURL != url { candidates.append(webpURL) }
+                candidates.append(url)
+
+                for candidate in candidates {
+                    if Task.isCancelled { return nil }
+                    guard let (data, response) = try? await IconCache.session.data(from: candidate),
+                          let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode),
+                          !data.isEmpty,
+                          let decoded = ImageDownsampler.decode(data: data, maxPixelSize: side) else {
+                        continue
+                    }
+                    await DiskStore.shared.write(data, for: key)
+                    let trimmed = ImageDownsampler.trimTransparentIconPadding(decoded)
+                    return ImageDownsampler.prepareForDisplay(trimmed)
+                }
+                return nil
             }
             pending[key] = task
             let image = await task.value
@@ -287,16 +451,69 @@ enum IconCache {
             pending.removeValue(forKey: key)
             return image
         }
+
+        func startPrefetch(urls: [URL], side: CGFloat, scope: String) {
+            prefetchScopes[scope]?.cancel()
+            guard !urls.isEmpty else {
+                prefetchScopes.removeValue(forKey: scope)
+                return
+            }
+            let normalized: [URL] = {
+                var seen = Set<String>()
+                var out: [URL] = []
+                out.reserveCapacity(min(urls.count, 16))
+                for raw in urls {
+                    let source = raw.isFileURL ? raw : StoreService.sharpArtwork(raw)
+                    let key = "\(Int(side))|\(source.absoluteString)"
+                    if IconCache.cache.object(forKey: key as NSString) != nil { continue }
+                    if seen.insert(source.absoluteString).inserted {
+                        out.append(source)
+                        if out.count >= 16 { break }
+                    }
+                }
+                return out
+            }()
+            guard !normalized.isEmpty else {
+                prefetchScopes.removeValue(forKey: scope)
+                return
+            }
+            let task = Task.detached(priority: .background) { [weak self] in
+                await withTaskGroup(of: Void.self) { group in
+                    var iterator = normalized.makeIterator()
+                    for _ in 0..<4 {
+                        if let next = iterator.next() {
+                            group.addTask { _ = await self?.load(next, side: side, priority: .background) }
+                        }
+                    }
+                    while await group.next() != nil {
+                        if Task.isCancelled { break }
+                        if let next = iterator.next() {
+                            group.addTask { _ = await self?.load(next, side: side, priority: .background) }
+                        }
+                    }
+                }
+            }
+            prefetchScopes[scope] = task
+        }
+
     }
+
     private static let requests = Requests()
-    static func removeAll() { cache.removeAllObjects() }
-    /// Bounded by memory, not count: hundreds of list icons fit.
+    /// Bounded by memory, not count: hundreds of list icons fit within 40 MiB.
     private static let cache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 80 * 1024 * 1024; return cache
+        let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 40 * 1024 * 1024; return cache
     }()
+    /// Clears L1 decoded memory only (keeps L2 disk cache intact for instant foreground recovery).
+    static func removeAll() { cache.removeAllObjects() }
     static func remove(_ url: URL) {
-        cache.removeObject(forKey: "224|\(url.absoluteString)" as NSString)
-        cache.removeObject(forKey: "448|\(url.absoluteString)" as NSString)
+        let key224 = "224|\(url.absoluteString)"
+        let key448 = "448|\(url.absoluteString)"
+        cache.removeObject(forKey: key224 as NSString)
+        cache.removeObject(forKey: key448 as NSString)
+        Task.detached(priority: .utility) {
+            await DiskStore.shared.remove(for: key224)
+            await DiskStore.shared.remove(for: key448)
+        }
     }
     /// List rows and the large detail icon keep separate, right-sized copies.
     private static func pixels(for size: CGFloat) -> CGFloat { size <= 64 ? 224 : 448 }
@@ -305,9 +522,34 @@ enum IconCache {
         Int(image.size.width * image.scale * image.size.height * image.scale * 4)
     }
     static func cached(_ url: URL, size: CGFloat) -> UIImage? { cache.object(forKey: key(url, size)) }
-    static func load(_ url: URL, size: CGFloat) async -> UIImage? {
+    /// Returns an exact memory hit when present, or falls back to the sibling resolution
+    /// (224px list thumbnail for a 118pt detail header, or 448px detail icon for a list row)
+    /// so cross-screen transitions display the real icon on frame 0 with zero grey flash.
+    static func cachedBest(_ url: URL, size: CGFloat) -> (image: UIImage, isExact: Bool)? {
+        let side = Int(pixels(for: size))
+        if let exact = cache.object(forKey: "\(side)|\(url.absoluteString)" as NSString) {
+            return (exact, true)
+        }
+        if side <= 224 {
+            if let larger = cache.object(forKey: "448|\(url.absoluteString)" as NSString) {
+                return (larger, true)
+            }
+        } else {
+            if let thumb = cache.object(forKey: "224|\(url.absoluteString)" as NSString) {
+                return (thumb, false)
+            }
+        }
+        return nil
+    }
+    static func load(_ url: URL, size: CGFloat, priority: TaskPriority = .utility) async -> UIImage? {
         if let image = cached(url, size: size) { return image }
-        return await requests.load(url, side: pixels(for: size))
+        return await requests.load(url, side: pixels(for: size), priority: priority)
+    }
+    static func prefetch(_ urls: [URL], size: CGFloat = 64, scope: String) {
+        let side = pixels(for: size)
+        Task.detached(priority: .background) {
+            await requests.startPrefetch(urls: urls, side: side, scope: scope)
+        }
     }
 }
 

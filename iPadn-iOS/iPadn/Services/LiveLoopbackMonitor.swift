@@ -1,16 +1,19 @@
 import Foundation
 import Network
 
-/// Live probe of the external `10.7.0.1` loopback (LocalDevVPN or a proxy
-/// tool's loopback route) for the native-install status capsule. iPadn no
-/// longer builds its own VPN loopback; this only detects whether an
-/// external tool has connected the loopback.
+/// Live probe of the native-install channel for the status capsule: the
+/// loopback-free classic lockdown direct (`::ffff:<en0|bridge100>:62078`,
+/// only with a classic pairing) first, then the external `10.7.0.1`
+/// loopback (LocalDevVPN or a proxy tool's loopback route). iPadn has no
+/// built-in VPN loopback. Direct is only reported connected when lockdownd
+/// answers a real `QueryType` request, never on a bare TCP handshake.
 @MainActor
 final class LiveLoopbackMonitor: ObservableObject {
     static let shared = LiveLoopbackMonitor()
 
     enum LiveLoopbackState: Equatable {
         case checking
+        case connectedDirect(viaHotspot: Bool)
         case connectedExternal(port: UInt16)
         case disconnected
     }
@@ -81,9 +84,22 @@ final class LiveLoopbackMonitor: ObservableObject {
             liveState = .disconnected
             return
         }
+        async let cellular = Task.detached(priority: .utility) { NativeInstaller.isCellularOnlyActive() }.value
+        // Direct first: a verified QueryType reply settles the capsule
+        // without waiting on loopback discovery. Only when direct is
+        // unavailable does the loopback probe run.
+        if let directTarget = await NativeInstaller.probeClassicDirectLockdownIfPaired() {
+            let cellularOnly = await cellular
+            guard !Task.isCancelled else { return }
+            if isCellularOnly != cellularOnly {
+                isCellularOnly = cellularOnly
+            }
+            liveState = .connectedDirect(viaHotspot: directTarget.isHotspot)
+            return
+        }
         let (result, cellularOnly) = await (
             NativeInstaller.probeLiveLoopback(),
-            Task.detached(priority: .utility) { NativeInstaller.isCellularOnlyActive() }.value
+            cellular
         )
         guard !Task.isCancelled else { return }
         if isCellularOnly != cellularOnly {
@@ -99,12 +115,19 @@ final class LiveLoopbackMonitor: ObservableObject {
     func applyDiagnosticResult(_ diagnostic: NativeInstaller.ConnectionDiagnostic) {
         liveProbeTask?.cancel()
         switch diagnostic.status {
+        case let .readyDirect(viaHotspot):
+            liveState = .connectedDirect(viaHotspot: viaHotspot)
         case let .ready(port, _), let .loopbackReadyNeedsPairing(port, _):
             liveState = .connectedExternal(port: port)
-        case .pairingInvalid, .tunnelFailed:
+        case .pairingInvalid:
             // The diagnostic got past the loopback, so it is reachable;
             // set that from this run instead of keeping an older state.
             liveState = .connectedExternal(port: NativeInstaller.fallbackPort)
+        case .directNeedsWiFi, .directPairingInvalid, .tunnelFailed:
+            // Ambiguous for the capsule (direct pairing rejected, no direct
+            // interface, or either channel failing mid-check): let a fresh
+            // probe decide instead of guessing a channel.
+            scheduleLiveLoopbackRefresh(delayNanoseconds: 0)
         case .loopbackUnreachable, .systemUnsupported:
             liveState = .disconnected
         }
