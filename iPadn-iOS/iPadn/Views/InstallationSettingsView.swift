@@ -21,7 +21,7 @@ struct InstallationSettingsView: View {
     @State private var working: Action?
     @State private var checkTask: Task<Void, Never>?
     @State private var checkGeneration = 0
-    private enum Action { case create, profile, connection }
+    private enum Action { case create, profile }
     /// What the file picker is importing.
     private enum ImportKind { case certificate, pairingFile }
     private enum ActiveSheet: Identifiable {
@@ -150,13 +150,13 @@ struct InstallationSettingsView: View {
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
-                            actionLabel(hasRemotePairingFile ? "重新本机配对（回环）" : "本机配对（10.7.0.1 回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
+                            actionLabel(hasRemotePairingFile ? "重新本机配对（本机回环）" : "本机配对（本机回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
                         }
                         .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
                     }
-                    pairingRow(kind: .classic, title: "经典配对（免回环直连）", systemImage: "wifi",
+                    pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "wifi",
                                has: hasClassicPairingFile, identifier: "installation.pairing-classic")
-                    pairingRow(kind: .remote, title: "远程配对（10.7.0.1 回环）", systemImage: "link",
+                    pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
                                has: hasRemotePairingFile, identifier: "installation.pairing-remote")
                 } header: { Text("原生安装") } footer: {
                     if !hasClassicPairingFile {
@@ -185,28 +185,6 @@ struct InstallationSettingsView: View {
                         Label(hasClassicPairingFile ? "本机通道" : "本机回环", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .accessibilityIdentifier("installation.loopback-live-status")
-                    Button { checkConnection(manual: true) } label: {
-                        actionLabel(hasPairingFile ? "检查通道与连接" : "前置检查回环",
-                                    systemImage: "checkmark.shield", action: .connection)
-                    }
-                    .foregroundStyle(.primary)
-                    .disabled(busy || !NativeInstaller.isSystemVersionSupported)
-                    .accessibilityIdentifier("installation.native-check")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let diag = connectionDiagnostic, !diag.isHealthy, !diag.title.isEmpty {
-                            Text(verbatim: diag.title)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            if !diag.summary.isEmpty {
-                                Text(verbatim: diag.summary)
-                            }
-                        }
-                        if let advice = diagnosticAdvice {
-                            Text(verbatim: advice)
-                                .foregroundStyle(.primary)
-                        }
-                    }
                 }
                 Section {
                     Button { activeSheet = .installHelp } label: {
@@ -282,10 +260,10 @@ struct InstallationSettingsView: View {
         }.toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if method.wrappedValue != selected { method.wrappedValue = selected }
-                // Entering the native page checks the connection by itself;
-                // there is no check button any more.
+                // Entering the native page checks the connection by itself
+                // and feeds the two status capsules; there is no check row.
                 if selected == .native && NativeInstaller.isSystemVersionSupported {
-                    checkConnection(manual: false)
+                    checkConnection()
                 }
                 // Entering the certificate page checks by itself; the
                 // capsule shows the result instead of an alert.
@@ -318,7 +296,8 @@ struct InstallationSettingsView: View {
                 await certLoad
                 if case .success(true) = await pairingImported {
                     refreshPairingState()
-                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
+                    store.pairingFileRevision &+= 1
+                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
                 }
             }
             .onDisappear {
@@ -346,16 +325,20 @@ struct InstallationSettingsView: View {
                             if imported {
                                 refreshPairingState()
                                 store.pairingFileRevision &+= 1
-                                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
+                                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
                             }
                         }
                     }
                 }
             }
             .compatibleOnChange(of: store.pairingFileRevision) { _ in
-                connectionDiagnostic = nil
-                if working == .connection { checkTask?.cancel() }
+                // Importing or removing a pairing file re-checks at once:
+                // the channel capsule goes back to checking, then shows
+                // direct / external / disconnected without leaving the page.
                 refreshPairingState()
+                if NativeInstaller.isSystemVersionSupported {
+                    checkConnection()
+                }
             }
             .compatibleOnChange(of: pairing.phase) { phase in
                 if phase == .finished {
@@ -426,8 +409,8 @@ struct InstallationSettingsView: View {
                     refreshPairingState()
                     store.pairingFileRevision &+= 1
                     store.infoMessage = kind == .classic
-                        ? AppText.text("已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），可点按「检查通道与连接」。")
-                        : AppText.text("已导入远程配对文件。请先连接本机回环，再点按「检查通道与连接」。")
+                        ? AppText.text("已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），正在自动检测通道。")
+                        : AppText.text("已导入远程配对文件，正在自动检测通道。")
                     return
                 }
                 let data = try await Task.detached(priority: .userInitiated) {
@@ -516,6 +499,7 @@ struct InstallationSettingsView: View {
                             systemImage: String, has: Bool, identifier: String) -> some View {
         HStack(spacing: 8) {
             Label(title, systemImage: systemImage)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if has {
                 StatusBadge(kind: .ok, text: "已导入")
@@ -562,19 +546,6 @@ struct InstallationSettingsView: View {
         } else {
             StatusBadge(kind: .checking, text: "检测中…")
         }
-    }
-
-    /// What to do about a failed diagnostic, kept as small footer text
-    /// under the status rows instead of the old diagnostic card.
-    private var diagnosticAdvice: String? {
-        guard NativeInstaller.isSystemVersionSupported else {
-            return AppText.text("请改用「一键安装」或「本机证书」。")
-        }
-        guard let diag = connectionDiagnostic, !diag.isHealthy else { return nil }
-        // 2.5.6: always show the diagnostic's own advice; the old
-        // hardcoded cellular text masked the refined three-combination
-        // guidance (hotspot/classic-pairing states).
-        return diag.advice.isEmpty ? nil : diag.advice
     }
 
     private var certificateBadge: some View {
@@ -703,7 +674,7 @@ struct InstallationSettingsView: View {
                     // The folder may have held only the other kind; then
                     // fall through to the picker for the row that was tapped.
                     if kind == nil || NativeInstaller.hasPairingFile(of: kind!) {
-                        store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件。可点按「检查通道与连接」确认。")
+                        store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
                         return
                     }
                 }
@@ -714,14 +685,13 @@ struct InstallationSettingsView: View {
             activeSheet = .importFile(.pairingFile)
         }
     }
-    /// Goes through the VPN, the pairing and the tunnel, then asks the system
-    /// about iPadn itself: a full rehearsal without installing anything.
-    private func checkConnection(manual: Bool = true) {
-        // Re-entering the page re-checks even if the previous check is
-        // still running; other actions still block a check.
-        guard !busy || working == .connection else { return }
-        busy = true; working = .connection
-        if manual { UX.feedback() }
+    /// Automatic full check feeding the pairing-credential and channel
+    /// capsules: runs on entering the native page and after any pairing
+    /// import / removal. Goes through the channel, the pairing and the
+    /// tunnel, then asks the system about iPadn itself: a full rehearsal
+    /// without installing anything. The underlying diagnostic stays for
+    /// install-failure reporting; there is no manual check row.
+    private func checkConnection() {
         checkTask?.cancel()
         checkGeneration += 1
         let generation = checkGeneration
@@ -730,14 +700,13 @@ struct InstallationSettingsView: View {
         checkTask = Task {
             defer {
                 if generation == checkGeneration {
-                    busy = false; working = nil; checkTask = nil
+                    checkTask = nil
                 }
             }
             let diagnostic = await NativeInstaller.diagnoseConnection()
             guard !Task.isCancelled else { return }
             connectionDiagnostic = diagnostic
             loopback.applyDiagnosticResult(diagnostic)
-            if diagnostic.isHealthy, manual { UX.success() }
         }
     }
     /// Checks the local certificate and feeds the status capsule;
@@ -921,7 +890,7 @@ private struct NativeInstallHelpSheet: View {
                 }
                 Section("本机配对") {
                     if OnDevicePairing.isSupported {
-                        helpTopic("本机配对（10.7.0.1 回环）", detail: "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（10.7.0.1 回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
+                        helpTopic("本机配对（本机回环）", detail: "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（本机回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
                     }
                     helpTopic("导入配对文件", detail: "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。")
                 }
