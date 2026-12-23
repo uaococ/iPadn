@@ -150,15 +150,23 @@ struct InstallationSettingsView: View {
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
-                            actionLabel(hasRemotePairingFile ? "重新配对" : "在本机配对", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
+                            actionLabel(hasRemotePairingFile ? "重新本机配对（回环）" : "本机配对（10.7.0.1 回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
                         }
                         .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
                     }
-                    pairingRow(kind: .classic, title: "经典配对（Wi-Fi 直连）", systemImage: "wifi",
+                    pairingRow(kind: .classic, title: "经典配对（免回环直连）", systemImage: "wifi",
                                has: hasClassicPairingFile, identifier: "installation.pairing-classic")
                     pairingRow(kind: .remote, title: "远程配对（10.7.0.1 回环）", systemImage: "link",
                                has: hasRemotePairingFile, identifier: "installation.pairing-remote")
-                } header: { Text("原生安装") }
+                } header: { Text("原生安装") } footer: {
+                    if !hasClassicPairingFile {
+                        Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
+                    } else if hasRemotePairingFile {
+                        Text("已同时具备免回环直连与 10.7.0.1 回环双通道：连接 Wi-Fi 或开启个人热点时优先免回环直连，否则自动回退至本机回环。")
+                    } else {
+                        Text("已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
+                    }
+                }
                 Section {
                     LabeledContent {
                         pairingCredentialBadge
@@ -186,8 +194,17 @@ struct InstallationSettingsView: View {
                     .accessibilityIdentifier("installation.native-check")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
+                        if let diag = connectionDiagnostic, !diag.isHealthy, !diag.title.isEmpty {
+                            Text(verbatim: diag.title)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            if !diag.summary.isEmpty {
+                                Text(verbatim: diag.summary)
+                            }
+                        }
                         if let advice = diagnosticAdvice {
                             Text(verbatim: advice)
+                                .foregroundStyle(.primary)
                         }
                     }
                 }
@@ -554,11 +571,9 @@ struct InstallationSettingsView: View {
             return AppText.text("请改用「一键安装」或「本机证书」。")
         }
         guard let diag = connectionDiagnostic, !diag.isHealthy else { return nil }
-        if case .loopbackUnreachable = diag.status {
-            return loopback.isCellularOnly
-                ? AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再恢复。")
-                : AppText.text("确认手机已连接 Wi-Fi；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」即可安装（无需开飞行模式，不断电话与蓝牙）。")
-        }
+        // 2.5.6: always show the diagnostic's own advice; the old
+        // hardcoded cellular text masked the refined three-combination
+        // guidance (hotspot/classic-pairing states).
         return diag.advice.isEmpty ? nil : diag.advice
     }
 
@@ -896,7 +911,8 @@ private struct NativeInstallHelpSheet: View {
         NavigationStack {
             List {
                 Section("免回环直连") {
-                    helpTopic("经典配对文件", detail: "在电脑通过 USB 信任本机后导出经典配对文件（.plist），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。")
+                    helpTopic("经典配对文件", detail: "在电脑通过 USB 信任本机后导出经典配对文件（.plist / .mobiledevicepairing），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。")
+                    helpTopic("如何导出经典配对文件", detail: "Windows / macOS 连接 USB 并点击「信任此电脑」后，使用 JitterbugPair、idevicepair 或 pymobiledevice3（lockdown save-pair-record）导出一次即可；如手机「文件」中已保存过 SideStore / Jitterbug 的经典配对文件，直接导入即可复用。本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。")
                     helpTopic("自动回退", detail: "可同时保留经典配对与远程配对：连接 Wi-Fi 或开启个人热点时优先走免回环直连；纯蜂窝且未开热点或直连不可用时自动切换至 10.7.0.1 本机回环（需远程配对与回环工具）。")
                 }
                 Section("10.7.0.1 本机回环") {
@@ -905,7 +921,7 @@ private struct NativeInstallHelpSheet: View {
                 }
                 Section("本机配对") {
                     if OnDevicePairing.isSupported {
-                        helpTopic("在本机配对", detail: "点按「在本机配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
+                        helpTopic("本机配对（10.7.0.1 回环）", detail: "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（10.7.0.1 回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
                     }
                     helpTopic("导入配对文件", detail: "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。")
                 }

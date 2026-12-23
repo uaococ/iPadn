@@ -1580,6 +1580,10 @@ enum NativeInstaller {
         }
         let selfBundle = Bundle.main.bundleIdentifier ?? "app.local.iPadn"
         let canFallbackToLoopback = hasRemotePairingFile
+        // 2.5.6: with both pairings, keep the direct failure diagnostic
+        // instead of letting an unreachable loopback mask it (an expired
+        // classic pairing used to be misreported as cellular blocking).
+        var directDiagnosticFailure: ConnectionDiagnostic?
 
         if hasClassicPairingFile {
             if let target = directLockdownInterface() {
@@ -1607,34 +1611,48 @@ enum NativeInstaller {
                             advice: ""
                         )
                     } catch let failure as Failure {
-                        if !canFallbackToLoopback {
-                            if failure.stage == "pairing_file"
-                                || (failure.stage == "pairing" && !isPairingTransportFailure(failure.detail)) {
-                                return ConnectionDiagnostic(
-                                    status: .directPairingInvalid,
-                                    title: AppText.text("经典配对凭证已失效或不匹配"),
-                                    summary: AppText.text("免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。"),
-                                    advice: supportsOnDevicePairing
-                                        ? AppText.text("请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。")
-                                        : AppText.text("请在电脑上重新导出这台设备的经典配对文件并导入。")
-                                )
+                        let diagnostic: ConnectionDiagnostic
+                        if failure.stage == "pairing_file"
+                            || (failure.stage == "pairing" && !isPairingTransportFailure(failure.detail)) {
+                            let adviceText: String
+                            if canFallbackToLoopback {
+                                adviceText = AppText.text("请在电脑上重新导出经典配对文件导入；或先开启 10.7.0.1 本机回环改用现有远程配对。")
+                            } else if supportsOnDevicePairing {
+                                adviceText = AppText.text("请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。")
+                            } else {
+                                adviceText = AppText.text("请在电脑上重新导出这台设备的经典配对文件并导入。")
                             }
-                            return ConnectionDiagnostic(
+                            diagnostic = ConnectionDiagnostic(
+                                status: .directPairingInvalid,
+                                title: AppText.text("经典配对凭证已失效或不匹配"),
+                                summary: AppText.text("免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。"),
+                                advice: adviceText
+                            )
+                        } else {
+                            diagnostic = ConnectionDiagnostic(
                                 status: .tunnelFailed,
                                 title: AppText.text("无法建立免回环直连通道"),
                                 summary: failure.localizedDescription,
                                 advice: AppText.text("请确认设备已解锁，并保持 Wi-Fi 或个人热点开启后重试。")
                             )
                         }
-                    } catch {
                         if !canFallbackToLoopback {
-                            return ConnectionDiagnostic(
-                                status: .tunnelFailed,
-                                title: AppText.text("连接检查未完成"),
-                                summary: error.localizedDescription,
-                                advice: AppText.text("请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。")
-                            )
+                            return diagnostic
                         }
+                        directDiagnosticFailure = diagnostic
+                    } catch is CancellationError {
+                        return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
+                    } catch {
+                        let diagnostic = ConnectionDiagnostic(
+                            status: .tunnelFailed,
+                            title: AppText.text("连接检查未完成"),
+                            summary: error.localizedDescription,
+                            advice: AppText.text("请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。")
+                        )
+                        if !canFallbackToLoopback {
+                            return diagnostic
+                        }
+                        directDiagnosticFailure = diagnostic
                     }
                 } else if !canFallbackToLoopback {
                     return ConnectionDiagnostic(
@@ -1660,16 +1678,33 @@ enum NativeInstaller {
         }
         let effectivePort = report.port
         if !report.reachable {
+            if let directDiagnosticFailure {
+                return directDiagnosticFailure
+            }
             let cellularOnly = isCellularOnlyActive()
             let sawRemoteOnly = !report.fromDiscovery && report.rejectedRemotePeerCount > 0
             if cellularOnly {
+                if !hasClassicPairingFile, directLockdownInterface()?.isHotspot == true {
+                    return ConnectionDiagnostic(
+                        status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
+                        title: AppText.text("已开个人热点，但缺少经典配对文件"),
+                        summary: AppText.text("检测到个人热点已开启，但当前仅有远程配对（仅用于 10.7.0.1 回环），而蜂窝数据下系统会拦截回环连接。"),
+                        advice: AppText.text("如需热点免回环直连，请用电脑 USB 导出一次经典配对文件并导入；若暂用现有远程配对，请先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可安装（无需开飞行模式），装完再恢复。")
+                    )
+                }
+                if hasClassicPairingFile {
+                    return ConnectionDiagnostic(
+                        status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
+                        title: AppText.text("蜂窝数据下回环被系统拦截"),
+                        summary: AppText.text("当前为纯蜂窝网络且未开个人热点，免回环直连暂不可用，且系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
+                        advice: AppText.text("推荐直接开启「个人热点」即可免回环直连安装；若不开热点，可先开启回环再下拉控制中心临时关闭「蜂窝数据」安装（无需开飞行模式），装完再恢复。")
+                    )
+                }
                 return ConnectionDiagnostic(
                     status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
                     title: AppText.text("蜂窝数据下回环被系统拦截"),
                     summary: AppText.text("当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
-                    advice: hasClassicPairingFile
-                        ? AppText.text("可开启「个人热点」走免回环直连；或无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
-                        : AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。")
+                    advice: AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。若已导入电脑导出的经典配对文件，也可在蜂窝下开启「个人热点」免回环直连。")
                 )
             }
             if sawRemoteOnly {
@@ -1684,7 +1719,9 @@ enum NativeInstaller {
                 status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
                 title: AppText.text("10.7.0.1 回环未连通"),
                 summary: AppText.text("本机回环地址 10.7.0.1:\(String(effectivePort)) 暂无响应，安装服务无法到达这台设备。"),
-                advice: AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
+                advice: hasClassicPairingFile
+                    ? AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
+                    : AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；或用电脑 USB 导出经典配对文件导入，在 Wi-Fi / 个人热点下免回环直连。")
             )
         }
         guard hasRemotePairingFile else {

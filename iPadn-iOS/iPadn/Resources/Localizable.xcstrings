@@ -16654,6 +16654,196 @@
           }
         }
       }
+    },
+    "请在电脑上重新导出经典配对文件导入；或先开启 10.7.0.1 本机回环改用现有远程配对。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上重新导出经典配对文件导入；或先开启 10.7.0.1 本机回环改用现有远程配对。"
+          }
+        }
+      }
+    },
+    "已开个人热点，但缺少经典配对文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开个人热点，但缺少经典配对文件"
+          }
+        }
+      }
+    },
+    "检测到个人热点已开启，但当前仅有远程配对（仅用于 10.7.0.1 回环），而蜂窝数据下系统会拦截回环连接。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到个人热点已开启，但当前仅有远程配对（仅用于 10.7.0.1 回环），而蜂窝数据下系统会拦截回环连接。"
+          }
+        }
+      }
+    },
+    "如需热点免回环直连，请用电脑 USB 导出一次经典配对文件并导入；若暂用现有远程配对，请先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可安装（无需开飞行模式），装完再恢复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如需热点免回环直连，请用电脑 USB 导出一次经典配对文件并导入；若暂用现有远程配对，请先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可安装（无需开飞行模式），装完再恢复。"
+          }
+        }
+      }
+    },
+    "推荐直接开启「个人热点」即可免回环直连安装；若不开热点，可先开启回环再下拉控制中心临时关闭「蜂窝数据」安装（无需开飞行模式），装完再恢复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐直接开启「个人热点」即可免回环直连安装；若不开热点，可先开启回环再下拉控制中心临时关闭「蜂窝数据」安装（无需开飞行模式），装完再恢复。"
+          }
+        }
+      }
+    },
+    "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。若已导入电脑导出的经典配对文件，也可在蜂窝下开启「个人热点」免回环直连。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。若已导入电脑导出的经典配对文件，也可在蜂窝下开启「个人热点」免回环直连。"
+          }
+        }
+      }
+    },
+    "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；或用电脑 USB 导出经典配对文件导入，在 Wi-Fi / 个人热点下免回环直连。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；或用电脑 USB 导出经典配对文件导入，在 Wi-Fi / 个人热点下免回环直连。"
+          }
+        }
+      }
+    },
+    "重新本机配对（回环）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新本机配对（回环）"
+          }
+        }
+      }
+    },
+    "本机配对（10.7.0.1 回环）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机配对（10.7.0.1 回环）"
+          }
+        }
+      }
+    },
+    "经典配对（免回环直连）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对（免回环直连）"
+          }
+        }
+      }
+    },
+    "免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。"
+          }
+        }
+      }
+    },
+    "已同时具备免回环直连与 10.7.0.1 回环双通道：连接 Wi-Fi 或开启个人热点时优先免回环直连，否则自动回退至本机回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同时具备免回环直连与 10.7.0.1 回环双通道：连接 Wi-Fi 或开启个人热点时优先免回环直连，否则自动回退至本机回环。"
+          }
+        }
+      }
+    },
+    "已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。"
+          }
+        }
+      }
+    },
+    "在电脑通过 USB 信任本机后导出经典配对文件（.plist / .mobiledevicepairing），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑通过 USB 信任本机后导出经典配对文件（.plist / .mobiledevicepairing），导入 iPadn 即可在 Wi-Fi 下或蜂窝开启「个人热点」时免 VPN / 免回环直连安装，不中断代理工具，也不需要网络扩展权限。"
+          }
+        }
+      }
+    },
+    "如何导出经典配对文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何导出经典配对文件"
+          }
+        }
+      }
+    },
+    "Windows / macOS 连接 USB 并点击「信任此电脑」后，使用 JitterbugPair、idevicepair 或 pymobiledevice3（lockdown save-pair-record）导出一次即可；如手机「文件」中已保存过 SideStore / Jitterbug 的经典配对文件，直接导入即可复用。本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows / macOS 连接 USB 并点击「信任此电脑」后，使用 JitterbugPair、idevicepair 或 pymobiledevice3（lockdown save-pair-record）导出一次即可；如手机「文件」中已保存过 SideStore / Jitterbug 的经典配对文件，直接导入即可复用。本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。"
+          }
+        }
+      }
+    },
+    "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（10.7.0.1 回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（10.7.0.1 回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。"
+          }
+        }
+      }
+    },
+    "当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。"
+          }
+        }
+      }
+    },
+    "当前为纯蜂窝网络且未开个人热点，免回环直连暂不可用，且系统会拦截发往 10.7.0.1:%@ 的本机回环连接。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前为纯蜂窝网络且未开个人热点，免回环直连暂不可用，且系统会拦截发往 10.7.0.1:%@ 的本机回环连接。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

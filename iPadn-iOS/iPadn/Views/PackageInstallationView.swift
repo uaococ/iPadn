@@ -82,6 +82,12 @@ struct PackageInstallationView: View {
     /// Loopback-free direct is verified ready (lockdownd answered over
     /// Wi-Fi / Personal Hotspot): say so instead of implying a loopback
     /// tool must be running. Hidden once installing starts.
+    /// Pure cellular with a classic pairing but hotspot off: guide the
+    /// user to turn Personal Hotspot on for loopback-free direct (2.5.6).
+    private var showsCellularHotspotGuide: Bool {
+        native && nativePhase == nil && !busy && directReadyHotspot == nil
+            && loopbackMonitor.isCellularOnly && NativeInstaller.hasClassicPairingFile
+    }
     private var directReadyHotspot: Bool? {
         guard native, nativePhase == nil, !busy,
               case .connectedDirect(let viaHotspot) = loopbackMonitor.liveState else { return nil }
@@ -122,6 +128,7 @@ struct PackageInstallationView: View {
         // changes when switching methods. No expand animation.
         var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
         if directReadyHotspot != nil { height += 64 }
+        if showsCellularHotspotGuide { height += 64 }
         if isLoopbackSelfUpdateRisk { height += 112 }
         if showsProgress { height += 76 }
         if showsCode46Recovery { height += 176 }
@@ -200,6 +207,21 @@ struct PackageInstallationView: View {
                     }
                     .padding(.horizontal, 4)
                     .accessibilityIdentifier("installation.direct-ready")
+                }
+                if showsCellularHotspotGuide {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "personalhotspot")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text("当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("installation.cellular-hotspot-guide")
                 }
                 if let nativePhase {
                     NativeProgressRow(phase: nativePhase, cancelling: cancelling)
