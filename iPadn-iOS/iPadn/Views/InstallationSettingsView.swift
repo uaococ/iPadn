@@ -21,7 +21,7 @@ struct InstallationSettingsView: View {
     @State private var working: Action?
     private enum Action { case create, profile }
     /// What the file picker is importing.
-    private enum ImportKind { case certificate, pairingFile }
+    private enum ImportKind: Equatable { case certificate, pairingFile(NativeInstaller.PairingKind) }
     private enum ActiveSheet: Identifiable {
         case pairingGuide
         case installHelp
@@ -33,7 +33,7 @@ struct InstallationSettingsView: View {
             case .pairingGuide: return "pairing-guide"
             case .installHelp: return "install-help"
             case .importFile(.certificate): return "import-certificate"
-            case .importFile(.pairingFile): return "import-pairing-file"
+            case .importFile(.pairingFile(let kind)): return "import-pairing-file-\(kind.rawValue)"
             case .certificatePassword: return "certificate-password"
             }
         }
@@ -146,34 +146,36 @@ struct InstallationSettingsView: View {
                     Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
                     pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "wifi",
-                               has: hasClassicPairingFile, identifier: "installation.pairing-classic")
-                    pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
-                               has: hasRemotePairingFile, identifier: "installation.pairing-remote")
+                               has: hasClassicPairingFile, state: loopback.classicState,
+                               identifier: "installation.pairing-classic")
+                    channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
+                               state: loopback.directState,
+                               identifier: "installation.direct-channel-status")
                 } header: { Text("原生安装") } footer: {
-                    if !hasClassicPairingFile {
-                        Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
-                    } else if hasRemotePairingFile {
-                        Text("已同时具备免回环直连与 10.7.0.1 回环双通道：连接 Wi-Fi 或开启个人热点时优先免回环直连，否则自动回退至本机回环。")
-                    } else {
-                        Text("已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
+                    if let classicIssue = loopback.classicIssue {
+                        Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
                     }
                 }
-                // Two channel rows, BariStore-style: each channel is
-                // probed and reported on its own, and neither counts a
-                // bare TCP handshake as connected.
                 Section {
-                    LabeledContent {
-                        directChannelBadge
-                    } label: {
-                        Label("Wi-Fi 直连通道", systemImage: "wifi")
+                    pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
+                               has: hasRemotePairingFile, state: loopback.remoteState,
+                               identifier: "installation.pairing-remote")
+                    channelRow(title: "本机回环通道", systemImage: "arrow.triangle.2.circlepath",
+                               state: loopback.loopbackState,
+                               identifier: "installation.loopback-live-status")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let remoteIssue = loopback.remoteIssue {
+                            Text(verbatim: remoteIssue).foregroundStyle(UX.Semantic.warningText)
+                        }
+                        if !hasClassicPairingFile {
+                            Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
+                        } else if hasRemotePairingFile {
+                            Text("已同时具备免回环直连与 10.7.0.1 回环双通道：连接 Wi-Fi 或开启个人热点时优先免回环直连，否则自动回退至本机回环。")
+                        } else {
+                            Text("已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
+                        }
                     }
-                    .accessibilityIdentifier("installation.direct-channel-status")
-                    LabeledContent {
-                        loopbackChannelBadge
-                    } label: {
-                        Label("本机回环通道", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .accessibilityIdentifier("installation.loopback-live-status")
                 }
                 Section {
                     if OnDevicePairing.isSupported {
@@ -350,7 +352,7 @@ struct InstallationSettingsView: View {
                     // Pairing files come as .plist, .mobiledevicepairing, .rppairing or no extension at all.
                     // UIKit UIDocumentPickerViewController(asCopy: true) works reliably in self-signed & LiveContainer environments.
                     DocumentImportPicker(
-                        contentTypes: kind == .pairingFile
+                        contentTypes: kind != .certificate
                             ? [.propertyList, .xml, .data, .item]
                             : [.pkcs12, .data, .item]
                     ) { urls in
@@ -382,7 +384,7 @@ struct InstallationSettingsView: View {
         guard let url else { return }
         Task {
             do {
-                if kind == .pairingFile {
+                if kind != .certificate {
                     let data = try await Task.detached(priority: .userInitiated) {
                         try DocumentImportReader.readData(
                             from: url,
@@ -390,7 +392,8 @@ struct InstallationSettingsView: View {
                             tooLargeError: ToolError.message(AppText.text("这不是有效的配对文件。"))
                         )
                     }.value
-                    let kind = try NativeInstaller.importPairingFile(data)
+                    let expected: NativeInstaller.PairingKind? = if case .pairingFile(let k) = kind { k } else { nil }
+                    let kind = try NativeInstaller.importPairingFile(data, expectedKind: expected)
                     refreshPairingState()
                     store.pairingFileRevision &+= 1
                     store.infoMessage = kind == .classic
@@ -463,40 +466,73 @@ struct InstallationSettingsView: View {
         }
     }
 
-    private var directChannelBadge: some View {
-        switch loopback.directState {
-        case .checking:
-            StatusBadge(kind: .checking, text: "检测中…")
-        case .connected:
-            StatusBadge(kind: .ok, text: "已连接")
-        case .disconnected:
-            StatusBadge(kind: .warning, text: "未连接")
+    /// Three-word capsule, same width for every state, flush right,
+    /// text only (BariStore owner rule): 已配对/未验证/未配对/
+    /// 已连通/未连接/检测中. State changes never move anything.
+    private struct StateCapsule: View {
+        enum Kind { case checking, ok, warning, neutral }
+        let kind: Kind
+        let text: LocalizedStringKey
+        var body: some View {
+            Text(text)
+                .font(UX.Fonts.capsuleSemibold)
+                .lineLimit(1)
+                .foregroundStyle(kind == .ok ? UX.Semantic.positiveText
+                    : kind == .warning ? UX.Semantic.warningText
+                    : UX.Palette.secondaryText)
+                .frame(width: 64, height: 22)
+                .background((kind == .ok ? UX.Semantic.positiveText
+                    : kind == .warning ? UX.Semantic.warningText
+                    : UX.Palette.secondaryText).opacity(kind == .warning ? 0.16 : 0.14),
+                    in: Capsule())
         }
     }
 
-    private var loopbackChannelBadge: some View {
-        switch loopback.loopbackState {
-        case .checking:
-            StatusBadge(kind: .checking, text: "检测中…")
-        case .connected:
-            StatusBadge(kind: .ok, text: "已连接")
-        case .disconnected:
-            StatusBadge(kind: .warning, text: "未连接")
+    private func pairingCapsule(_ state: LiveLoopbackMonitor.PairingState) -> some View {
+        switch state {
+        case .checking: return StateCapsule(kind: .checking, text: "检测中")
+        case .verified: return StateCapsule(kind: .ok, text: "已配对")
+        case .unverified: return StateCapsule(kind: .neutral, text: "未验证")
+        case .failed, .none: return StateCapsule(kind: .warning, text: "未配对")
         }
     }
 
-    /// One pairing kind's row: its name, whether it is imported, and its
-    /// own import / remove action. The two kinds coexist; importing one
-    /// never replaces the other, and the file picker auto-recognises the
-    /// kind by content.
+    private func channelCapsule(_ state: LiveLoopbackMonitor.ChannelState) -> some View {
+        switch state {
+        case .checking: return StateCapsule(kind: .checking, text: "检测中")
+        case .connected: return StateCapsule(kind: .ok, text: "已连通")
+        case .disconnected: return StateCapsule(kind: .warning, text: "未连接")
+        }
+    }
+
+    /// Channel row grouped under its pairing; tapping rechecks.
+    private func channelRow(title: LocalizedStringKey, systemImage: String,
+                            state: LiveLoopbackMonitor.ChannelState,
+                            identifier: String) -> some View {
+        Button { checkConnection() } label: {
+            HStack(spacing: 8) {
+                Label(title, systemImage: systemImage)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                channelCapsule(state)
+            }
+        }
+        .foregroundStyle(UX.Palette.primaryText)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// One pairing kind's row: name, Import/Remove left of the
+    /// capsule, capsule flush right. Honest state from the monitor:
+    /// green only when verification really passed.
     private func pairingRow(kind: NativeInstaller.PairingKind, title: LocalizedStringKey,
-                            systemImage: String, has: Bool, identifier: String) -> some View {
+                            systemImage: String, has: Bool,
+                            state: LiveLoopbackMonitor.PairingState,
+                            identifier: String) -> some View {
         HStack(spacing: 8) {
             Label(title, systemImage: systemImage)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if has {
-                StatusBadge(kind: .ok, text: "已配对成功")
                 Button("移除", role: .destructive) {
                     do {
                         try NativeInstaller.removePairingFile(kind)
@@ -505,15 +541,17 @@ struct InstallationSettingsView: View {
                     } catch { issue = error.localizedDescription }
                 }
                 .buttonStyle(.borderless)
+                .font(UX.Fonts.bodySemibold)
                 .disabled(busy)
                 .accessibilityIdentifier("\(identifier)-remove")
             } else {
-                StatusBadge(kind: .neutral, text: "未导入")
                 Button("导入") { importPairingFile(kind: kind) }
                     .buttonStyle(.borderless)
+                    .font(UX.Fonts.bodySemibold)
                     .disabled(busy || !NativeInstaller.isSystemVersionSupported)
                     .accessibilityIdentifier("\(identifier)-import")
             }
+            pairingCapsule(state)
         }
         .accessibilityIdentifier(identifier)
     }
@@ -652,7 +690,7 @@ struct InstallationSettingsView: View {
                 issue = error.localizedDescription
                 return
             }
-            activeSheet = .importFile(.pairingFile)
+            activeSheet = .importFile(.pairingFile(kind ?? .classic))
         }
     }
     /// Automatic channel check feeding the two channel rows: runs on

@@ -90,8 +90,8 @@ struct PackageInstallationView: View {
     }
     private var directReadyHotspot: Bool? {
         guard native, nativePhase == nil, !busy,
-              case .connected(let viaHotspot) = loopbackMonitor.directState else { return nil }
-        return viaHotspot
+              loopbackMonitor.directState == .connected else { return nil }
+        return loopbackMonitor.directViaHotspot
     }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }
     /// Item 123: only the account the IPA file itself is bound to,

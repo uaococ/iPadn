@@ -1,48 +1,53 @@
 import Foundation
 import Network
 
-/// Live probe of the two native-install channels, reported separately
-/// (BariStore-style channel rows): the loopback-free classic lockdown
-/// direct (`::ffff:<en0|bridge100>:62078`, only with a classic pairing)
-/// and the external `10.7.0.1` loopback (LocalDevVPN or a proxy tool's
-/// loopback route). iPadn has no built-in VPN loopback. Neither channel
-/// is reported connected on a bare TCP handshake: direct requires
-/// lockdownd to answer a real `QueryType`, and the loopback requires a
-/// random token echoed back verbatim, because a proxy/VPN TUN without
-/// a loopback route still accepts `10.7.0.1` connections itself.
+/// Live probe of the native-install pairings and channels, reported
+/// separately per lane (BariStore pairing page): classic pairing +
+/// Wi-Fi direct channel, remote pairing + local loopback channel.
+/// Only a check that really passed is green; a file that could not
+/// be checked is grey unverified, a refused check or no file orange.
+/// Lanes run side by side and each row settles as its lane lands.
+/// Importing, removing or tapping during a check makes that check's
+/// results stale: they are discarded and one fresh check runs when
+/// it ends (single-flight with pending recheck, BariStore).
 @MainActor
 final class LiveLoopbackMonitor: ObservableObject {
     static let shared = LiveLoopbackMonitor()
 
-    enum DirectState: Equatable {
+    enum PairingState: Equatable {
         case checking
-        case connected(viaHotspot: Bool)
-        case disconnected
+        case verified
+        case unverified
+        case failed
+        case none
     }
 
-    enum LoopbackState: Equatable {
+    enum ChannelState: Equatable {
         case checking
         case connected
         case disconnected
     }
 
-    @Published private(set) var directState: DirectState = .checking
-    @Published private(set) var loopbackState: LoopbackState = .checking
+    @Published private(set) var classicState: PairingState = .checking
+    @Published private(set) var remoteState: PairingState = .checking
+    @Published private(set) var directState: ChannelState = .checking
+    @Published private(set) var loopbackState: ChannelState = .checking
+    /// Persistent reason a stored file was refused; shown under its
+    /// card and never auto-dismissed while the file stays.
+    @Published private(set) var classicIssue: String?
+    @Published private(set) var remoteIssue: String?
     @Published private(set) var isCellularOnly = false
+    @Published private(set) var directViaHotspot = false
 
     private var pathMonitor: NWPathMonitor?
     private let monitorQueue = DispatchQueue(label: "app.local.iPadn.loopback-path-monitor")
-    private var directProbeTask: Task<Void, Never>?
-    private var loopbackProbeTask: Task<Void, Never>?
     private var probeGeneration = 0
     private var probeRunning = false
+    private var probeAgain = false
     private var monitorRefCount = 0
 
     private init() {}
 
-    /// Starts observing system network interface / VPN changes while the Installation
-    /// Settings screen is visible so toggling Stash, Loon, LocalDevVPN, or Wi-Fi
-    /// automatically updates both channel rows.
     func startLiveMonitoring() {
         monitorRefCount += 1
         if pathMonitor == nil {
@@ -54,13 +59,13 @@ final class LiveLoopbackMonitor: ObservableObject {
                     if self.isCellularOnly != cellularOnly {
                         self.isCellularOnly = cellularOnly
                     }
-                    self.scheduleLiveLoopbackRefresh(delayNanoseconds: 300_000_000)
+                    self.scheduleRefresh()
                 }
             }
             monitor.start(queue: monitorQueue)
             pathMonitor = monitor
         }
-        scheduleLiveLoopbackRefresh(delayNanoseconds: 0)
+        scheduleRefresh()
     }
 
     func stopLiveMonitoring() {
@@ -68,47 +73,48 @@ final class LiveLoopbackMonitor: ObservableObject {
         guard monitorRefCount == 0 else { return }
         pathMonitor?.cancel()
         pathMonitor = nil
-        directProbeTask?.cancel()
-        loopbackProbeTask?.cancel()
-        directProbeTask = nil
-        loopbackProbeTask = nil
+        probeGeneration += 1
         probeRunning = false
+        probeAgain = false
     }
 
-    /// Starts a fresh live check: both rows go back to checking at once
-    /// (never keep showing the previous result) and both channels are
-    /// probed again, so re-entering the page always shows current state.
+    /// Explicit recheck (page entry, import, removal, channel tap):
+    /// rows go back to checking at once; if a round is running its
+    /// results are stale and one fresh round runs when it ends.
     func beginLiveCheck() {
-        directProbeTask?.cancel()
-        loopbackProbeTask?.cancel()
-        probeRunning = false
-        scheduleLiveLoopbackRefresh(delayNanoseconds: 0)
+        classicState = .checking
+        remoteState = .checking
+        directState = .checking
+        loopbackState = .checking
+        if probeRunning {
+            probeAgain = true
+            probeGeneration += 1
+            return
+        }
+        startRound()
     }
 
-    /// Path changes ask for a refresh, but a round already running is
-    /// never cancelled and restarted by jitter: it runs to a settled
-    /// result for both rows first (BariStore landed semantics).
-    func scheduleLiveLoopbackRefresh(delayNanoseconds: UInt64 = 0) {
-        guard !probeRunning else { return }
+    /// Path changes refresh, but never cancel a running round by
+    /// jitter: it settles first, then the pending round runs.
+    func scheduleRefresh() {
+        if probeRunning {
+            probeAgain = true
+            return
+        }
+        classicState = .checking
+        remoteState = .checking
+        directState = .checking
+        loopbackState = .checking
+        startRound()
+    }
+
+    private func startRound() {
         probeRunning = true
         probeGeneration += 1
         let generation = probeGeneration
-        directState = .checking
-        loopbackState = .checking
-        Task { @MainActor [weak self] in
-            if delayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: delayNanoseconds)
-            }
-            guard let self, generation == self.probeGeneration else { return }
-            self.runProbeRound(generation: generation)
-        }
-    }
-
-    /// Both channels probe in parallel and each row settles the moment
-    /// its own lane finishes; failure, timeout or cancellation lands
-    /// on disconnected, never a stuck checking spinner.
-    private func runProbeRound(generation: Int) {
         guard NativeInstaller.isSystemVersionSupported else {
+            classicState = NativeInstaller.hasClassicPairingFile ? .unverified : .none
+            remoteState = NativeInstaller.hasRemotePairingFile ? .unverified : .none
             directState = .disconnected
             loopbackState = .disconnected
             probeRunning = false
@@ -118,20 +124,81 @@ final class LiveLoopbackMonitor: ObservableObject {
         var settled = 0
         func laneSettled() {
             settled += 1
-            if settled == 2, generation == probeGeneration {
-                probeRunning = false
+            guard settled == 3 else { return }
+            probeRunning = false
+            if probeAgain {
+                probeAgain = false
+                beginLiveCheck()
             }
         }
-        directProbeTask = Task { @MainActor [weak self] in
-            let target = await NativeInstaller.probeClassicDirectLockdownIfPaired()
-            guard let self, generation == self.probeGeneration else { return }
-            self.directState = Task.isCancelled ? .disconnected : target.map { .connected(viaHotspot: $0.isHotspot) } ?? .disconnected
+        // Classic lane: stored-file validation, direct probe, then a
+        // full session verdict before the pairing row may go green.
+        Task { @MainActor [weak self] in
+            let validation = await Task.detached(priority: .utility) {
+                NativeInstaller.storedPairingValidation(.classic)
+            }.value
+            guard let self, generation == self.probeGeneration else { laneSettled(); return }
+            switch validation {
+            case nil:
+                self.classicIssue = nil
+                self.classicState = .none
+                self.directState = .disconnected
+            case .invalid(let reason):
+                self.classicIssue = reason
+                self.classicState = .failed
+                self.directState = .disconnected
+            case .valid:
+                self.classicIssue = nil
+                if let target = await NativeInstaller.probeClassicDirectLockdown() {
+                    guard generation == self.probeGeneration else { laneSettled(); return }
+                    self.directState = .connected
+                    self.directViaHotspot = target.isHotspot
+                    let outcome = await NativeInstaller.verifyClassicPairing(target: target)
+                    guard generation == self.probeGeneration else { laneSettled(); return }
+                    self.classicState = outcome == .verified ? .verified
+                        : outcome == .failed ? .failed : .unverified
+                } else {
+                    guard generation == self.probeGeneration else { laneSettled(); return }
+                    self.directState = .disconnected
+                    self.classicState = .unverified
+                }
+            }
             laneSettled()
         }
-        loopbackProbeTask = Task { @MainActor [weak self] in
+        // Loopback lane: echo token only, under a second.
+        Task { @MainActor [weak self] in
             let ok = await NativeInstaller.probeLoopbackEcho()
-            guard let self, generation == self.probeGeneration else { return }
-            self.loopbackState = ok && !Task.isCancelled ? .connected : .disconnected
+            guard let self, generation == self.probeGeneration else { laneSettled(); return }
+            self.loopbackState = ok ? .connected : .disconnected
+            laneSettled()
+        }
+        // Remote lane: stored-file validation, then a bounded verify
+        // only when the loopback actually echoes.
+        Task { @MainActor [weak self] in
+            let validation = await Task.detached(priority: .utility) {
+                NativeInstaller.storedPairingValidation(.remote)
+            }.value
+            guard let self, generation == self.probeGeneration else { laneSettled(); return }
+            switch validation {
+            case nil:
+                self.remoteIssue = nil
+                self.remoteState = .none
+            case .invalid(let reason):
+                self.remoteIssue = reason
+                self.remoteState = .failed
+            case .valid:
+                self.remoteIssue = nil
+                let looped = await NativeInstaller.probeLoopbackEcho()
+                guard generation == self.probeGeneration else { laneSettled(); return }
+                if looped {
+                    let outcome = await NativeInstaller.verifyRemotePairing()
+                    guard generation == self.probeGeneration else { laneSettled(); return }
+                    self.remoteState = outcome == .verified ? .verified
+                        : outcome == .failed ? .failed : .unverified
+                } else {
+                    self.remoteState = .unverified
+                }
+            }
             laneSettled()
         }
     }

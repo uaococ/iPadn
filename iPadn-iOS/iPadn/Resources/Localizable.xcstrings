@@ -16724,6 +16724,226 @@
           }
         }
       }
+    },
+    "已配对": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对"
+          }
+        }
+      }
+    },
+    "未验证": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未验证"
+          }
+        }
+      }
+    },
+    "未配对": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配对"
+          }
+        }
+      }
+    },
+    "已连通": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连通"
+          }
+        }
+      }
+    },
+    "检测中": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测中"
+          }
+        }
+      }
+    },
+    "经典配对文件缺少": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件缺少"
+          }
+        }
+      }
+    },
+    "，请重新从电脑导出完整的配对记录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，请重新从电脑导出完整的配对记录。"
+          }
+        }
+      }
+    },
+    "经典配对文件的": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件的"
+          }
+        }
+      }
+    },
+    "无法使用，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法使用，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "已过期，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已过期，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "经典配对文件的 RootPrivateKey 无法使用，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件的 RootPrivateKey 无法使用，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "经典配对文件的 WiFiMACAddress 无法使用，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件的 WiFiMACAddress 无法使用，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "经典配对文件的 HostPrivateKey 无法使用，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件的 HostPrivateKey 无法使用，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "经典配对文件的 HostCertificate 与 HostPrivateKey 不匹配，请重新从电脑导出。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典配对文件的 HostCertificate 与 HostPrivateKey 不匹配，请重新从电脑导出。"
+          }
+        }
+      }
+    },
+    "这是经典配对文件，不是远程配对文件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是经典配对文件，不是远程配对文件。"
+          }
+        }
+      }
+    },
+    "远程配对文件缺少": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对文件缺少"
+          }
+        }
+      }
+    },
+    "远程配对文件的 private_key 无法使用。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对文件的 private_key 无法使用。"
+          }
+        }
+      }
+    },
+    "远程配对文件的 identifier 无法使用。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对文件的 identifier 无法使用。"
+          }
+        }
+      }
+    },
+    "远程配对文件的 alt_irk 无法使用。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对文件的 alt_irk 无法使用。"
+          }
+        }
+      }
+    },
+    "远程配对文件的 public_key 与 private_key 不匹配。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程配对文件的 public_key 与 private_key 不匹配。"
+          }
+        }
+      }
+    },
+    "这不是有效的远程配对文件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是有效的远程配对文件。"
+          }
+        }
+      }
+    },
+    "这是远程配对文件，不是经典配对文件。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是远程配对文件，不是经典配对文件。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

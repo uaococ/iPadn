@@ -1,5 +1,7 @@
+import CryptoKit
 import Foundation
 import Network
+import Security
 import UIKit
 import ZIPFoundation
 
@@ -171,11 +173,14 @@ enum NativeInstaller {
     struct DirectLockdownTarget: Equatable, Sendable {
         let interfaceName: String
         let ipv4: String
+        /// Dial a probe proved (false plain, true lo0-bound); nil when
+        /// no probe ran, so the session dials plain x3 then bound x1.
+        var boundLoopback: Bool? = nil
         var isHotspot: Bool { interfaceName == "bridge100" }
     }
 
     enum TransportRoute: Equatable, Sendable {
-        case classicDirect(hostIPv4: String, isHotspot: Bool = false)
+        case classicDirect(hostIPv4: String, isHotspot: Bool = false, boundLoopback: Bool? = nil)
         case rsdLoopback
 
         var isDirect: Bool {
@@ -310,6 +315,206 @@ enum NativeInstaller {
         }
     }
 
+    /// Why a stored/imported pairing file cannot be used, in words
+    /// for the row's persistent reason line (BariStore honest states).
+    enum PairingValidation: Equatable, Sendable {
+        case valid
+        case invalid(String)
+    }
+
+    private static func pemDecoded(_ data: Data) -> Data? {
+        guard let text = String(data: data, encoding: .utf8),
+              text.contains("-----BEGIN") else { return data }
+        let body = text.components(separatedBy: .newlines)
+            .filter { !$0.hasPrefix("-----") && !$0.contains(":") }
+            .joined()
+        return Data(base64Encoded: body)
+    }
+
+    private static func certificate(_ data: Data) -> SecCertificate? {
+        guard let der = pemDecoded(data) else { return nil }
+        return SecCertificateCreateWithData(nil, der as CFData)
+    }
+
+    private static func certificateValidity(_ cert: SecCertificate) -> (Date, Date)? {
+        let keys = [kSecOIDX509V1ValidityNotBefore, kSecOIDX509V1ValidityNotAfter] as CFArray
+        guard let values = SecCertificateCopyValues(cert, keys, nil) as? [String: Any],
+              let before = (values[kSecOIDX509V1ValidityNotBefore as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? Date,
+              let after = (values[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? Date
+        else { return nil }
+        return (before, after)
+    }
+
+    /// Real private-key parse: RSA/EC, PKCS#1/PKCS#8/SEC1, PEM or DER.
+    /// Returns the public key's external form for matching the host cert.
+    private static func privateKeyPublicForm(_ data: Data) -> Data? {
+        guard var der = pemDecoded(data) else { return nil }
+        // PKCS#8 wraps the inner key; SecKey wants the inner form for
+        // some types, so try as-is first, then unwrapped candidates.
+        var candidates = [der]
+        if let inner = pkcs8InnerKey(der) { candidates.append(inner) }
+        der = candidates[0]
+        _ = der
+        for candidate in candidates {
+            for type in [kSecAttrKeyTypeRSA, kSecAttrKeyTypeECSECPrimeRandom] {
+                let attrs: [String: Any] = [
+                    kSecAttrKeyType as String: type,
+                    kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+                ]
+                var error: Unmanaged<CFError>?
+                guard let key = SecKeyCreateWithData(candidate as CFData, attrs as CFDictionary, &error),
+                      let pub = SecKeyCopyPublicKey(key),
+                      let form = SecKeyCopyExternalRepresentation(pub, &error) as Data?
+                else { continue }
+                return form
+            }
+        }
+        return nil
+    }
+
+    /// Minimal DER walk: PKCS#8 PrivateKeyInfo ::= SEQUENCE { version,
+    /// algorithm, OCTET STRING privateKey } -> inner OCTET STRING bytes.
+    private static func pkcs8InnerKey(_ der: Data) -> Data? {
+        let bytes = [UInt8](der)
+        func readLength(_ i: inout Int) -> Int? {
+            guard i < bytes.count else { return nil }
+            let first = Int(bytes[i]); i += 1
+            if first < 0x80 { return first }
+            let count = first & 0x7f
+            guard count > 0, count <= 4, i + count <= bytes.count else { return nil }
+            var value = 0
+            for _ in 0..<count { value = (value << 8) | Int(bytes[i]); i += 1 }
+            return value
+        }
+        func element(_ i: inout Int) -> (tag: UInt8, content: Range<Int>)? {
+            guard i < bytes.count else { return nil }
+            let tag = bytes[i]; i += 1
+            guard let length = readLength(&i), i + length <= bytes.count else { return nil }
+            let range = i..<(i + length); i += length
+            return (tag, range)
+        }
+        var i = 0
+        guard let outer = element(&i), outer.tag == 0x30 else { return nil }
+        i = outer.content.lowerBound
+        guard element(&i) != nil, element(&i) != nil,
+              let octet = element(&i), octet.tag == 0x04 else { return nil }
+        return Data(bytes[octet.content])
+    }
+
+    /// Classic record true validation (BariStore identity.py): six
+    /// required fields, RootPrivateKey/WiFiMACAddress optional,
+    /// HostID/SystemBUID opaque non-empty strings (no UUID format
+    /// demand), certificates and host key really parsed, validity
+    /// window checked, host cert/key match checked.
+    static func validateClassicPairing(_ plist: [String: Any]) -> PairingValidation {
+        let dataKeys = ["HostCertificate", "HostPrivateKey", "RootCertificate", "DeviceCertificate"]
+        let textKeys = ["HostID", "SystemBUID"]
+        for key in dataKeys + textKeys {
+            if plist[key] == nil {
+                return .invalid(AppText.text("经典配对文件缺少") + " " + key + AppText.text("，请重新从电脑导出完整的配对记录。"))
+            }
+        }
+        for key in dataKeys {
+            guard let value = plist[key] as? Data, !value.isEmpty else {
+                return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
+            }
+        }
+        for key in textKeys {
+            guard let value = plist[key] as? String,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
+            }
+        }
+        if let rootKey = plist["RootPrivateKey"], !(rootKey is NSNull) {
+            guard let value = rootKey as? Data, !value.isEmpty, privateKeyPublicForm(value) != nil else {
+                return .invalid(AppText.text("经典配对文件的 RootPrivateKey 无法使用，请重新从电脑导出。"))
+            }
+        }
+        if let mac = plist["WiFiMACAddress"], !(mac is NSNull), !(mac is String) {
+            return .invalid(AppText.text("经典配对文件的 WiFiMACAddress 无法使用，请重新从电脑导出。"))
+        }
+        let now = Date()
+        var hostCert: SecCertificate?
+        for key in ["HostCertificate", "RootCertificate", "DeviceCertificate"] {
+            guard let cert = certificate(plist[key] as! Data) else {
+                return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
+            }
+            if key == "HostCertificate" { hostCert = cert }
+            guard let (before, after) = certificateValidity(cert) else {
+                return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
+            }
+            if now < before || now > after {
+                return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("已过期，请重新从电脑导出。"))
+            }
+        }
+        guard let keyForm = privateKeyPublicForm(plist["HostPrivateKey"] as! Data) else {
+            return .invalid(AppText.text("经典配对文件的 HostPrivateKey 无法使用，请重新从电脑导出。"))
+        }
+        if let hostCert, let certKey = SecCertificateCopyKey(hostCert) {
+            var error: Unmanaged<CFError>?
+            if let certForm = SecKeyCopyExternalRepresentation(certKey, &error) as Data?,
+               certForm != keyForm {
+                return .invalid(AppText.text("经典配对文件的 HostCertificate 与 HostPrivateKey 不匹配，请重新从电脑导出。"))
+            }
+        }
+        return .valid
+    }
+
+    /// Remote record true validation (BariStore identity.py).
+    static func validateRemotePairing(_ plist: [String: Any]) -> PairingValidation {
+        let classicKeys = ["HostCertificate", "HostPrivateKey", "RootCertificate", "DeviceCertificate", "SystemBUID"]
+        if plist["private_key"] == nil, classicKeys.contains(where: { plist[$0] != nil }) {
+            return .invalid(AppText.text("这是经典配对文件，不是远程配对文件。"))
+        }
+        for key in ["private_key", "identifier"] {
+            if plist[key] == nil {
+                return .invalid(AppText.text("远程配对文件缺少") + " " + key + "。")
+            }
+        }
+        guard let seed = plist["private_key"] as? Data, seed.count == 32 else {
+            return .invalid(AppText.text("远程配对文件的 private_key 无法使用。"))
+        }
+        guard let identifier = plist["identifier"] as? String,
+              !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .invalid(AppText.text("远程配对文件的 identifier 无法使用。"))
+        }
+        if let alt = plist["alt_irk"], !(alt is NSNull) {
+            guard let value = alt as? Data, value.count == 16 else {
+                return .invalid(AppText.text("远程配对文件的 alt_irk 无法使用。"))
+            }
+        }
+        if let pub = plist["public_key"], !(pub is NSNull) {
+            guard let value = pub as? Data,
+                  let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed),
+                  value == key.publicKey.rawRepresentation else {
+                return .invalid(AppText.text("远程配对文件的 public_key 与 private_key 不匹配。"))
+            }
+        }
+        return .valid
+    }
+
+    /// Stored file's validation verdict for the honest row state:
+    /// nil when no file is stored for that kind.
+    static func storedPairingValidation(_ kind: PairingKind) -> PairingValidation? {
+        let url: URL
+        switch kind {
+        case .classic:
+            guard hasClassicPairingFile else { return nil }
+            url = resolvedClassicPairingFileURL
+        case .remote:
+            guard hasRemotePairingFile else { return nil }
+            url = pairingFileURL
+        }
+        guard let data = try? Data(contentsOf: url), data.count <= 64 * 1024,
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else {
+            return .invalid(kind == .classic
+                ? AppText.text("这不是有效的经典配对文件，请重新从电脑导出完整的配对记录。")
+                : AppText.text("这不是有效的远程配对文件。"))
+        }
+        return kind == .classic ? validateClassicPairing(plist) : validateRemotePairing(plist)
+    }
+
     /// Detects whether `data` is a Remote Pairing (`RPPairing`) file or a
     /// classic Lockdown pairing file (`HostCertificate` / `HostPrivateKey`).
     static func detectPairingFileFormat(_ data: Data) -> PairingFileFormat? {
@@ -317,47 +522,40 @@ enum NativeInstaller {
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
             return nil
         }
-        if (plist["public_key"] as? Data)?.count == 32,
-           (plist["private_key"] as? Data)?.count == 32,
-           let identifier = plist["identifier"] as? String, !identifier.isEmpty {
-            return .remotePairing
-        }
-        let hasHostCert = (plist["HostCertificate"] as? Data).map { !$0.isEmpty } ?? false
-        let hasHostKey = (plist["HostPrivateKey"] as? Data).map { !$0.isEmpty } ?? false
-        let hasRootCert = (plist["RootCertificate"] as? Data).map { !$0.isEmpty } ?? false
-        let hasDeviceCert = (plist["DeviceCertificate"] as? Data).map { !$0.isEmpty } ?? false
-        let hasHostID = (plist["HostID"] as? String).map { !$0.isEmpty } ?? false
-        let hasSystemBUID = (plist["SystemBUID"] as? String).map { !$0.isEmpty } ?? false
-        if hasHostCert && hasHostKey && hasRootCert && hasDeviceCert && hasHostID && hasSystemBUID {
-            return .classicLockdown
-        }
+        if validateRemotePairing(plist) == .valid { return .remotePairing }
+        if validateClassicPairing(plist) == .valid { return .classicLockdown }
         return nil
     }
 
     /// Validates either pairing kind and reports which one it is, so the
     /// import lands in that kind's own slot; the two coexist.
     @discardableResult
-    static func validatePairingFile(_ data: Data) throws -> PairingKind {
+    static func validatePairingFile(_ data: Data, expectedKind: PairingKind? = nil) throws -> PairingKind {
         guard data.count <= 64 * 1024,
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
             throw ToolError.message(AppText.text("这不是有效的配对文件。"))
         }
-        let detected = detectPairingFileFormat(data)
-        if plist["HostCertificate"] != nil || plist["DeviceCertificate"] != nil || plist["HostPrivateKey"] != nil {
-            guard detected == .classicLockdown else {
-                throw ToolError.message(AppText.text("这不是有效的经典配对文件，请重新从电脑导出完整的配对记录。"))
-            }
-            return .classic
+        let looksClassic = ["HostCertificate", "HostPrivateKey", "RootCertificate", "DeviceCertificate", "SystemBUID"]
+            .contains { plist[$0] != nil }
+        let kind: PairingKind = expectedKind ?? (looksClassic ? .classic : .remote)
+        // A file picked for one row that is plainly the other kind is
+        // refused with that reason, never silently filed elsewhere.
+        if kind == .remote, looksClassic, plist["private_key"] == nil {
+            throw ToolError.message(AppText.text("这是经典配对文件，不是远程配对文件。"))
         }
-        guard detected == .remotePairing else {
-            throw ToolError.message(AppText.text("这不是有效的配对文件。请导入远程配对（RPPairing）或经典配对（Lockdown）文件。"))
+        if kind == .classic, !looksClassic, plist["private_key"] != nil {
+            throw ToolError.message(AppText.text("这是远程配对文件，不是经典配对文件。"))
         }
-        return .remote
+        let verdict = kind == .classic ? validateClassicPairing(plist) : validateRemotePairing(plist)
+        if case .invalid(let reason) = verdict {
+            throw ToolError.message(reason)
+        }
+        return kind
     }
 
     @discardableResult
-    static func importPairingFile(_ data: Data) throws -> PairingKind {
-        let kind = try validatePairingFile(data)
+    static func importPairingFile(_ data: Data, expectedKind: PairingKind? = nil) throws -> PairingKind {
+        let kind = try validatePairingFile(data, expectedKind: expectedKind)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // A classic record sitting in the legacy remote slot is moved to its
         // own slot first, so importing a remote pairing never destroys it.
@@ -555,7 +753,7 @@ enum NativeInstaller {
         guard !bundleID.isEmpty else { throw ToolError.message(AppText.text("安装包信息不完整，无法安装。")) }
         var body: [String: Any]
         switch route {
-        case .classicDirect(let hostIPv4, _):
+        case .classicDirect(let hostIPv4, _, let boundLoopback):
             guard hasClassicPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
             body = [
                 "transport": "lockdown",
@@ -565,6 +763,7 @@ enum NativeInstaller {
                 "bundle_id": bundleID,
                 "hostname": "iPadn"
             ]
+            if let boundLoopback { body["bound_loopback"] = boundLoopback }
         case .rsdLoopback:
             guard hasRemotePairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
             body = [
@@ -650,8 +849,8 @@ enum NativeInstaller {
         guard hasPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
         let canUseLoopback = hasRemotePairingFile
 
-        if hasClassicPairingFile, let target = directLockdownInterface() {
-            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+        if hasClassicPairingFile, let target = await probeClassicDirectLockdown() {
+            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot, boundLoopback: target.boundLoopback)
             do {
                 return try await work(route, lockdownPort)
             } catch {
@@ -1280,7 +1479,7 @@ enum NativeInstaller {
                 continue
             }
             let ip = String(cString: host)
-            guard !ip.isEmpty && !ip.hasPrefix("169.254.") else { continue }
+            guard !ip.isEmpty && !ip.hasPrefix("169.254.") && !ip.hasPrefix("10.7.") && !ip.hasPrefix("198.18.") && !ip.hasPrefix("198.19.") else { continue }
             if name == "en0" {
                 en0IP = ip
             } else if name == "bridge100" {
@@ -1311,7 +1510,9 @@ enum NativeInstaller {
             // route is broken (hotspot/VPN routing).
             for bound in [false, false, false, true] {
                 if dialClassicDirect(target: target, bound: bound, timeout: timeout) {
-                    return target
+                    var proven = target
+                    proven.boundLoopback = bound
+                    return proven
                 }
             }
             return nil
@@ -1712,6 +1913,56 @@ enum NativeInstaller {
             }
         } onCancel: {
             box.complete(false)
+        }
+    }
+
+    enum PairingVerifyOutcome: Equatable, Sendable {
+        case verified, unverified, failed
+    }
+
+    /// Full classic session verdict (StartSession + TLS + heartbeat
+    /// first Marco in Rust, then installation_proxy lookup): the
+    /// pairing row is green only when this really passed. A busy
+    /// gate (install running) or a channel that never answers is
+    /// unverified, never failed; a pairing refusal is failed.
+    static func verifyClassicPairing(target: DirectLockdownTarget) async -> PairingVerifyOutcome {
+        gate.lock(); let busy = running; gate.unlock()
+        guard !busy else { return .unverified }
+        let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot, boundLoopback: target.boundLoopback)
+        do {
+            _ = try await lookupOnRoute(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn", route: route)
+            return .verified
+        } catch let failure as Failure {
+            return ["pairing", "pairing_file"].contains(failure.stage) ? .failed : .unverified
+        } catch {
+            return .unverified
+        }
+    }
+
+    /// Remote pairing verdict over the loopback, bounded at 12 s
+    /// (BariStore): explicit pairing refusal is failed, no answer
+    /// is unverified.
+    static func verifyRemotePairing() async -> PairingVerifyOutcome {
+        gate.lock(); let busy = running; gate.unlock()
+        guard !busy else { return .unverified }
+        await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
+            group.addTask {
+                do {
+                    _ = try await lookupOnRoute(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn", route: .rsdLoopback)
+                    return .verified
+                } catch let failure as Failure {
+                    return failure.stage == "pairing" ? .failed : .unverified
+                } catch {
+                    return .unverified
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? .unverified
         }
     }
 
