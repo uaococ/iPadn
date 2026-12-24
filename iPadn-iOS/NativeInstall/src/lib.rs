@@ -12,7 +12,7 @@
 //! frees with `iPadnNativeFree`; nothing here aborts or unwinds into Swift.
 
 use std::ffi::{CStr, CString, c_char, c_void};
-use std::net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::{IpAddr, SocketAddr, SocketAddrV6};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -210,7 +210,8 @@ async fn dial(ip: IpAddr, port: u16, bound: bool) -> Result<tokio::net::TcpStrea
     if !bound {
         return tokio::time::timeout(DIAL_TIMEOUT, tokio::net::TcpStream::connect(address))
             .await
-            .map_err(|_| IdeviceError::InternalError("connect timed out".into()))?;
+            .map_err(|_| IdeviceError::InternalError("connect timed out".into()))?
+            .map_err(|e| IdeviceError::InternalError(format!("connect: {e}")));
     }
     let v6 = match ip {
         IpAddr::V6(v6) => v6,
@@ -240,7 +241,7 @@ async fn dial(ip: IpAddr, port: u16, bound: bool) -> Result<tokio::net::TcpStrea
 }
 
 #[cfg(target_os = "ios")]
-extern "C" {
+unsafe extern "C" {
     #[link_name = "setsockopt"]
     fn libc_setsockopt(fd: i32, level: i32, name: i32, value: *const std::ffi::c_void, len: u32) -> i32;
 }
