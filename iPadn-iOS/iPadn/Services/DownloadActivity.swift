@@ -133,7 +133,6 @@ final class DownloadActivity {
                 manager.$autoInstallFailed.map { _ in () }.eraseToAnyPublisher(),
                 manager.$autoInstallCancelled.map { _ in () }.eraseToAnyPublisher(),
                 manager.$silentInstallSignal.map { _ in () }.eraseToAnyPublisher(),
-                manager.$waitingForWiFi.map { _ in () }.eraseToAnyPublisher(),
                 manager.$isLoaded.map { _ in () }.eraseToAnyPublisher(),
             ]
             subscription = Publishers.MergeMany(publishers)

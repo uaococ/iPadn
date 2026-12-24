@@ -1469,9 +1469,35 @@ enum NativeInstaller {
     /// external proxy/VPN tools such as Stash, Loon, Surge, or LocalDevVPN. Fast-paths the last known local `remoted` port (~5ms)
     /// before falling back to a full 2.2s Bonjour discovery so mDNS jitter never
     /// causes false-negative "Disconnected" flips.
-    static func probeLiveLoopback() async -> (reachable: Bool, port: UInt16) {
-        let result = await checkedLoopback()
-        return (result.reachable, result.port)
+
+    /// Verified loopback check for the status rows: a bare TCP connect to
+    /// `10.7.0.1` proves nothing, because a proxy/VPN TUN without any
+    /// loopback route still accepts the connection and answers the
+    /// handshake itself (the hotspot + VPN false positive). Only a full
+    /// RSD lookup through the remote pairing — the device itself
+    /// answering over the tunnel — counts as connected. A pairing the
+    /// device actively rejects also proves the channel reached it; a
+    /// transport failure (timeout, reset, no route) does not. Without a
+    /// remote pairing there is no credential to handshake with, so the
+    /// channel cannot be verified and reports disconnected.
+    static func probeLoopbackVerified() async -> Bool {
+        guard hasRemotePairingFile, isSystemVersionSupported else { return false }
+        // Cheap TCP gate first so a plainly absent loopback fails fast
+        // instead of waiting out the full lookup's retries.
+        let tcp = await checkedLoopback()
+        guard tcp.reachable, !Task.isCancelled else { return false }
+        do {
+            _ = try await lookupOnRoute(
+                bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
+                route: .rsdLoopback
+            )
+            return true
+        } catch let failure as Failure {
+            return (failure.stage == "pairing" || failure.stage == "pairing_file")
+                && !isPairingTransportFailure(failure.detail)
+        } catch {
+            return false
+        }
     }
 
     private static func checkedLoopback() async -> (reachable: Bool, port: UInt16, fromDiscovery: Bool, rejectedRemotePeerCount: Int) {

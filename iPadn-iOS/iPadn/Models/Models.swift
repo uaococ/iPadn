@@ -673,8 +673,6 @@ struct ToolSettings: Codable, Equatable {
     var baseCurrency = "CNY"
     /// Use foreground in-process downloads to bypass nsurlsessiond sandbox issues on enterprise resigns.
     var compatibleDownloadMode = false
-    /// Downloads wait while only cellular data is available.
-    var wifiOnlyDownloads = false
     /// 免确认安装 (item 122): no install confirmation sheet for any
     /// install tap; installs directly instead. Storage key kept.
     var autoInstall = false
@@ -712,7 +710,7 @@ struct ToolSettings: Codable, Equatable {
         case plistServer, versionSources, localInstallation, localInstallHost
         case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
         case compatibleDownloadMode, nativeInstallation
-        case wifiOnlyDownloads, autoInstall, deletePackageAfterInstall
+        case autoInstall, deletePackageAfterInstall
         case downloadLiveActivity, downloadLiveActivityStyle, prioritizeDelistedSearchResults, accountNameOrder, accountAvatarStyle, iPadNavigationStyle
     }
     init(from decoder: Decoder) throws {
@@ -723,7 +721,6 @@ struct ToolSettings: Codable, Equatable {
         maxQueuedDownloads = min(100, max(1, try values.decodeIfPresent(Int.self, forKey: .maxQueuedDownloads) ?? maxQueuedDownloads))
         notifications = try values.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
         updateNotifications = try values.decodeIfPresent(Bool.self, forKey: .updateNotifications) ?? updateNotifications
-        wifiOnlyDownloads = try values.decodeIfPresent(Bool.self, forKey: .wifiOnlyDownloads) ?? wifiOnlyDownloads
         autoInstall = try values.decodeIfPresent(Bool.self, forKey: .autoInstall) ?? autoInstall
         deletePackageAfterInstall = try values.decodeIfPresent(Bool.self, forKey: .deletePackageAfterInstall) ?? deletePackageAfterInstall
         downloadLiveActivity = try values.decodeIfPresent(Bool.self, forKey: .downloadLiveActivity) ?? downloadLiveActivity

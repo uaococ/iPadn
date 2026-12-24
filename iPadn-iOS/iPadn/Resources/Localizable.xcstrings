@@ -1843,16 +1843,6 @@
         }
       }
     },
-    "仅使用 Wi‑Fi 下载": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅使用 Wi‑Fi 下载"
-          }
-        }
-      }
-    },
     "仅侧栏": {
       "localizations": {
         "zh-Hans": {
@@ -1952,16 +1942,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅账号配置（无 Cookie/令牌）"
-          }
-        }
-      }
-    },
-    "仍使用蜂窝数据下载": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仍使用蜂窝数据下载"
           }
         }
       }
@@ -6188,16 +6168,6 @@
         }
       }
     },
-    "已连通（外部工具）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连通（外部工具）"
-          }
-        }
-      }
-    },
     "已退出登录": {
       "localizations": {
         "zh-Hans": {
@@ -6234,16 +6204,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已选中"
-          }
-        }
-      }
-    },
-    "已配对（检验成功）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已配对（检验成功）"
           }
         }
       }
@@ -6506,16 +6466,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前价格"
-          }
-        }
-      }
-    },
-    "当前只有蜂窝数据，下载会在连上 Wi‑Fi 后继续。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前只有蜂窝数据，下载会在连上 Wi‑Fi 后继续。"
           }
         }
       }
@@ -8542,42 +8492,12 @@
         }
       }
     },
-    "未连通": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未连通"
-          }
-        }
-      }
-    },
     "未选中": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "未选中"
-          }
-        }
-      }
-    },
-    "未通过检验": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未通过检验"
-          }
-        }
-      }
-    },
-    "未配对": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未配对"
           }
         }
       }
@@ -10612,16 +10532,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "等"
-          }
-        }
-      }
-    },
-    "等待 Wi‑Fi": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待 Wi‑Fi"
           }
         }
       }
@@ -13330,16 +13240,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分成功意味着仍有内容未完成解密。即使已经生成 IPA，也不能视为完整可用的产物。校验未通过可能是加密残留或读取等问题，应结合已有技术详情判断。校验通过也不保证可以直接安装运行。"
-          }
-        }
-      }
-    },
-    "配对凭证": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配对凭证"
           }
         }
       }
@@ -16345,36 +16245,6 @@
         }
       }
     },
-    "已导入（未检验）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导入（未检验）"
-          }
-        }
-      }
-    },
-    "已连通（Wi-Fi 直连）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连通（Wi-Fi 直连）"
-          }
-        }
-      }
-    },
-    "已连通（热点直连）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连通（热点直连）"
-          }
-        }
-      }
-    },
     "已通过个人热点免回环通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。": {
       "localizations": {
         "zh-Hans": {
@@ -16451,16 +16321,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法连接免回环直连通道。请确认已连接 Wi-Fi 或开启「个人热点」，并已允许 iPadn 访问「本地网络」，然后重试；也可添加远程配对改用 10.7.0.1 回环。"
-          }
-        }
-      }
-    },
-    "本机通道": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机通道"
           }
         }
       }
@@ -16821,6 +16681,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前为纯蜂窝网络且未开个人热点，免回环直连暂不可用，且系统会拦截发往 10.7.0.1:%@ 的本机回环连接。"
+          }
+        }
+      }
+    },
+    "已配对成功": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对成功"
+          }
+        }
+      }
+    },
+    "Wi-Fi 直连通道": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi 直连通道"
+          }
+        }
+      }
+    },
+    "本机回环通道": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机回环通道"
+          }
+        }
+      }
+    },
+    "未连接": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接"
           }
         }
       }

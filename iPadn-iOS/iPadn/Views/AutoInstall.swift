@@ -87,21 +87,3 @@ enum AutoInstall {
         }
     }
 }
-
-/// Shown above the download list while downloads wait for Wi-Fi.
-struct WiFiWaitRow: View {
-    @EnvironmentObject private var manager: DownloadManager
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange).font(.title3)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("等待 Wi‑Fi").font(.subheadline.weight(.semibold))
-                Text("当前只有蜂窝数据，下载会在连上 Wi‑Fi 后继续。").font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("仍使用蜂窝数据下载") { manager.downloadOverCellular() }.buttonStyle(CapsuleButtonStyle())
-                    .accessibilityIdentifier("downloads.cellular")
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}

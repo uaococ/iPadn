@@ -19,8 +19,6 @@ struct InstallationSettingsView: View {
     @State private var busy = false
     /// Which action is running, shown with a spinner on its own row.
     @State private var working: Action?
-    @State private var checkTask: Task<Void, Never>?
-    @State private var checkGeneration = 0
     private enum Action { case create, profile }
     /// What the file picker is importing.
     private enum ImportKind { case certificate, pairingFile }
@@ -49,7 +47,6 @@ struct InstallationSettingsView: View {
         hasClassicPairingFile = NativeInstaller.hasClassicPairingFile
     }
     @StateObject private var pairing = OnDevicePairing()
-    @State private var connectionDiagnostic: NativeInstaller.ConnectionDiagnostic?
     @State private var certificateStatus: CertificateStatus = .checking
     @State private var certificateCheckTask: Task<Void, Never>?
     /// What the 本机证书 page shows in its status capsule, fed by the
@@ -148,12 +145,6 @@ struct InstallationSettingsView: View {
                     }
                     Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
                     Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
-                    if OnDevicePairing.isSupported {
-                        Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
-                            actionLabel(hasRemotePairingFile ? "重新本机配对（本机回环）" : "本机配对（本机回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
-                        }
-                        .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
-                    }
                     pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "wifi",
                                has: hasClassicPairingFile, identifier: "installation.pairing-classic")
                     pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
@@ -167,26 +158,30 @@ struct InstallationSettingsView: View {
                         Text("已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
                     }
                 }
+                // Two channel rows, BariStore-style: each channel is
+                // probed and reported on its own, and neither counts a
+                // bare TCP handshake as connected.
                 Section {
                     LabeledContent {
-                        pairingCredentialBadge
+                        directChannelBadge
                     } label: {
-                        Label("配对凭证", systemImage: "key")
+                        Label("Wi-Fi 直连通道", systemImage: "wifi")
                     }
-                    .accessibilityIdentifier("installation.pairing-credential-status")
-                    // The status capsule probes the channel itself: with a
-                    // classic pairing it verifies lockdownd answers over
-                    // Wi-Fi / hotspot direct; otherwise it reports an
-                    // external loopback tool (LocalDevVPN or a proxy tool).
-                    // iPadn has no built-in VPN loopback.
+                    .accessibilityIdentifier("installation.direct-channel-status")
                     LabeledContent {
-                        liveLoopbackBadge
+                        loopbackChannelBadge
                     } label: {
-                        Label(hasClassicPairingFile ? "本机通道" : "本机回环", systemImage: "arrow.triangle.2.circlepath")
+                        Label("本机回环通道", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .accessibilityIdentifier("installation.loopback-live-status")
                 }
                 Section {
+                    if OnDevicePairing.isSupported {
+                        Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
+                            actionLabel(hasRemotePairingFile ? "重新本机配对（本机回环）" : "本机配对（本机回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
+                        }
+                        .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
+                    }
                     Button { activeSheet = .installHelp } label: {
                         HStack {
                             Label("安装帮助", systemImage: "questionmark.circle")
@@ -301,17 +296,7 @@ struct InstallationSettingsView: View {
                 }
             }
             .onDisappear {
-                checkTask?.cancel(); checkTask = nil
                 loopback.stopLiveMonitoring()
-            }
-            .compatibleOnChange(of: loopback.liveState) { state in
-                guard let result = connectionDiagnostic else { return }
-                switch (state, result.status) {
-                case (.disconnected, .loopbackUnreachable), (.disconnected, .systemUnsupported),
-                     (.disconnected, .directNeedsWiFi), (.connectedDirect, .directPairingInvalid): break
-                case (.checking, _), (.disconnected, _), (_, .loopbackUnreachable): connectionDiagnostic = nil
-                default: break
-                }
             }
             .compatibleOnChange(of: scenePhase) { phase in
                 if phase != .active, working == .profile { working = nil }
@@ -478,16 +463,25 @@ struct InstallationSettingsView: View {
         }
     }
 
-    private var liveLoopbackBadge: some View {
-        switch loopback.liveState {
+    private var directChannelBadge: some View {
+        switch loopback.directState {
         case .checking:
             StatusBadge(kind: .checking, text: "检测中…")
-        case .connectedDirect(let viaHotspot):
-            StatusBadge(kind: .ok, text: viaHotspot ? "已连通（热点直连）" : "已连通（Wi-Fi 直连）")
-        case .connectedExternal:
-            StatusBadge(kind: .ok, text: "已连通（外部工具）")
+        case .connected:
+            StatusBadge(kind: .ok, text: "已连接")
         case .disconnected:
-            StatusBadge(kind: .warning, text: "未连通")
+            StatusBadge(kind: .warning, text: "未连接")
+        }
+    }
+
+    private var loopbackChannelBadge: some View {
+        switch loopback.loopbackState {
+        case .checking:
+            StatusBadge(kind: .checking, text: "检测中…")
+        case .connected:
+            StatusBadge(kind: .ok, text: "已连接")
+        case .disconnected:
+            StatusBadge(kind: .warning, text: "未连接")
         }
     }
 
@@ -502,7 +496,7 @@ struct InstallationSettingsView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if has {
-                StatusBadge(kind: .ok, text: "已导入")
+                StatusBadge(kind: .ok, text: "已配对成功")
                 Button("移除", role: .destructive) {
                     do {
                         try NativeInstaller.removePairingFile(kind)
@@ -522,30 +516,6 @@ struct InstallationSettingsView: View {
             }
         }
         .accessibilityIdentifier(identifier)
-    }
-
-    /// The pairing credential's own verdict, in order: no pairing
-    /// file yet means not paired at all; with a file, only a ready
-    /// connection diagnostic means it passed the check.
-    private var pairingCredentialBadge: some View {
-        if !hasPairingFile {
-            StatusBadge(kind: .warning, text: "未配对")
-        } else if !NativeInstaller.isSystemVersionSupported {
-            StatusBadge(kind: .warning, text: "未通过检验")
-        } else if let diag = connectionDiagnostic {
-            if diag.isHealthy {
-                StatusBadge(kind: .ok, text: "已配对（检验成功）")
-            } else if case .loopbackUnreachable = diag.status {
-                // The channel never answered, so the pairing was not tested.
-                StatusBadge(kind: .neutral, text: "已导入（未检验）")
-            } else if case .directNeedsWiFi = diag.status {
-                StatusBadge(kind: .neutral, text: "已导入（未检验）")
-            } else {
-                StatusBadge(kind: .warning, text: "未通过检验")
-            }
-        } else {
-            StatusBadge(kind: .checking, text: "检测中…")
-        }
     }
 
     private var certificateBadge: some View {
@@ -685,29 +655,12 @@ struct InstallationSettingsView: View {
             activeSheet = .importFile(.pairingFile)
         }
     }
-    /// Automatic full check feeding the pairing-credential and channel
-    /// capsules: runs on entering the native page and after any pairing
-    /// import / removal. Goes through the channel, the pairing and the
-    /// tunnel, then asks the system about iPadn itself: a full rehearsal
-    /// without installing anything. The underlying diagnostic stays for
-    /// install-failure reporting; there is no manual check row.
+    /// Automatic channel check feeding the two channel rows: runs on
+    /// entering the native page and after any pairing import / removal.
+    /// Each channel must complete its real handshake (direct QueryType,
+    /// loopback full RSD lookup) before its row reports connected.
     private func checkConnection() {
-        checkTask?.cancel()
-        checkGeneration += 1
-        let generation = checkGeneration
-        connectionDiagnostic = nil
         loopback.beginLiveCheck()
-        checkTask = Task {
-            defer {
-                if generation == checkGeneration {
-                    checkTask = nil
-                }
-            }
-            let diagnostic = await NativeInstaller.diagnoseConnection()
-            guard !Task.isCancelled else { return }
-            connectionDiagnostic = diagnostic
-            loopback.applyDiagnosticResult(diagnostic)
-        }
     }
     /// Checks the local certificate and feeds the status capsule;
     /// runs on entering the page and again when its row is tapped.

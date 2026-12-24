@@ -318,9 +318,6 @@ struct DownloadsView: View {
                         .padding(.vertical, 4)
                     }
                 }
-            if manager.waitingForWiFi, manager.jobs.contains(where: { [.queued, .pausing].contains($0.status) }) {
-                Section { WiFiWaitRow() }
-            }
                 if let warning = manager.discoveryWarning { Section { InlineIssue(message: warning) } }
                 if let warning = manager.saveWarning { Section { InlineIssue(message: warning) } }
                 if entries.isEmpty {

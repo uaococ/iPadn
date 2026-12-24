@@ -100,8 +100,6 @@ struct SettingsView: View {
             Section {
                 Stepper("同时下载：\(store.settings.maxConcurrentDownloads)", value: $store.settings.maxConcurrentDownloads, in: 1...6)
                 Stepper("等待任务上限：\(store.settings.maxQueuedDownloads)", value: $store.settings.maxQueuedDownloads, in: 1...100)
-                Toggle("仅使用 Wi‑Fi 下载", isOn: $store.settings.wifiOnlyDownloads)
-                    .accessibilityIdentifier("settings.wifi-only")
                 Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
                     .accessibilityIdentifier("settings.download-activity")
                 if store.settings.downloadLiveActivity && supportsContinuedProcessingDownloadActivity {
@@ -122,7 +120,6 @@ struct SettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
-                    Text("开启「仅使用 Wi‑Fi 下载」后，只有蜂窝数据时下载会暂停排队，连上 Wi‑Fi 后自动继续。")
                     Text("「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。")
                     Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")
                     if InstallLog.insideLiveContainer {

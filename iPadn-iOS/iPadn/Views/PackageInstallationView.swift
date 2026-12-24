@@ -76,7 +76,7 @@ struct PackageInstallationView: View {
     /// extension providing 10.7.0.1 mid-install.
     private var isLoopbackSelfUpdateRisk: Bool {
         guard native, NativeInstaller.isSystemVersionSupported else { return false }
-        guard case .connectedExternal = loopbackMonitor.liveState else { return false }
+        guard loopbackMonitor.loopbackState == .connected, loopbackMonitor.directState == .disconnected else { return false }
         return NativeInstaller.isKnownLoopbackVPNApp(bundleID: job.app.bundleID, name: job.app.name)
     }
     /// Loopback-free direct is verified ready (lockdownd answered over
@@ -90,7 +90,7 @@ struct PackageInstallationView: View {
     }
     private var directReadyHotspot: Bool? {
         guard native, nativePhase == nil, !busy,
-              case .connectedDirect(let viaHotspot) = loopbackMonitor.liveState else { return nil }
+              case .connected(let viaHotspot) = loopbackMonitor.directState else { return nil }
         return viaHotspot
     }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }

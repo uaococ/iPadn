@@ -183,9 +183,8 @@ jobs:
           asset = ipa.with_name('iPadn-' + version + '-unsigned.ipa')
           ipa.rename(asset)
           (root / (asset.name + '.sha256')).write_text(digest + '  ' + asset.name + '\n')
-          notes = Path('RELEASE_NOTES.md').read_text()
-          notes += '\n验证：设备 Release 编译与 IPA 检查通过。\n'
-          (root / 'notes.md').write_text(notes)
+          # Release notes stay empty by the owner's rule.
+          (root / 'notes.md').write_text('')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('tag=v' + version + '\n')
               output.write('asset=' + str(asset) + '\n')

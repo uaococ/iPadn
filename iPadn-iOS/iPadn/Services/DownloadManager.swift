@@ -1,6 +1,5 @@
 import Foundation
 import Combine
-import Network
 import UserNotifications
 import UIKit
 
@@ -149,17 +148,9 @@ final class DownloadManager: NSObject, ObservableObject {
     private var notifications = true
     private var compatibleDownloadMode = false
     private var fallbackForegroundIDs = Set<UUID>()
-    /// Settings: download only over Wi-Fi; install each finished download.
-    private var wifiOnly = false
+    /// Setting: install each finished download.
     private var autoInstall = false
     private var deletePackageAfterInstall = false
-    private var pathMonitor: NWPathMonitor?
-    /// The network in use is cellular (no Wi-Fi or wired connection).
-    private var onCellular = false
-    /// "Download Anyway" until Wi-Fi is back.
-    private var cellularAllowed = false
-    /// Downloads wait for Wi-Fi: the setting is on and only cellular is available.
-    @Published private(set) var waitingForWiFi = false
     /// External completed package handed into the same
     /// automatic-install pipeline (silent native install or install sheet).
     struct ExternalAutoInstallTarget: Identifiable {
@@ -592,16 +583,6 @@ final class DownloadManager: NSObject, ObservableObject {
             waitingInstalls = []
             _ = cancelAutoInstall(nil)
         }
-        wifiOnly = settings.wifiOnlyDownloads
-        if wifiOnly {
-            startPathMonitor()
-        } else if let monitor = pathMonitor {
-            monitor.cancel()
-            pathMonitor = nil
-            onCellular = false
-            cellularAllowed = false
-        }
-        applyNetworkRule()
         updateBackgroundTask()
         schedule()
         DownloadActivity.shared.attach(
@@ -610,41 +591,6 @@ final class DownloadManager: NSObject, ObservableObject {
             preferContinuedTask: settings.downloadLiveActivityStyle != "percent"
         )
         updateInstallKeepAlive()
-    }
-
-    private func startPathMonitor() {
-        guard pathMonitor == nil else { return }
-        let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
-            let cellular = path.status == .satisfied && path.usesInterfaceType(.cellular)
-                && !path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.wiredEthernet)
-            Task { @MainActor in
-                guard let self else { return }
-                if !cellular { self.cellularAllowed = false }
-                guard cellular != self.onCellular else { return }
-                self.onCellular = cellular
-                self.applyNetworkRule()
-                self.schedule()
-            }
-        }
-        monitor.start(queue: DispatchQueue(label: "iPadn.network-path", qos: .utility))
-        pathMonitor = monitor
-    }
-
-    /// On cellular with Wi-Fi only on, running downloads go back to the queue
-    /// (keeping their progress) and continue once Wi-Fi is back.
-    private func applyNetworkRule() {
-        let blocked = wifiOnly && onCellular && !cellularAllowed
-        if waitingForWiFi != blocked { waitingForWiFi = blocked }
-        guard blocked else { return }
-        for job in jobs where job.status == .running { pause(job.id, requeue: true) }
-    }
-
-    /// Downloads over cellular this time, until Wi-Fi is back.
-    func downloadOverCellular() {
-        cellularAllowed = true
-        applyNetworkRule()
-        schedule()
     }
 
     private func restore() async {
@@ -926,7 +872,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     private func schedule() {
-        guard !restoring, storageError == nil, removingIDs.isEmpty, !waitingForWiFi else { return }
+        guard !restoring, storageError == nil, removingIDs.isEmpty else { return }
         let running = jobs.filter { $0.status == .running || $0.status == .pausing }.count
         let count = max(0, maxConcurrent - running)
         for job in jobs.filter({ $0.status == .queued }).prefix(count) { start(job.id) }
@@ -938,12 +884,8 @@ final class DownloadManager: NSObject, ObservableObject {
         let usingBackground = (active === session)
         let task: URLSessionDownloadTask
         let rawResume = try? Data(contentsOf: LocalResources.resumeURL(id))
-        let cellularOverride = wifiOnly && onCellular && cellularAllowed
         let resumeCompatible: Bool = {
             guard let rawResume, !rawResume.isEmpty else { return false }
-            // Resume blobs captured under Wi-Fi-only preserve allowsCellularAccess = false;
-            // skip them when the user explicitly allowed cellular access so the transfer starts.
-            if cellularOverride { return false }
             // Background URLSession resume blobs contain NSURLSessionResumeInfoBackgroundIdentifier
             // and cannot be fed into an ephemeral/foreground session; conversely, foreground resume
             // blobs lack it and fail when fed into a background session.
@@ -966,7 +908,7 @@ final class DownloadManager: NSObject, ObservableObject {
             var request = URLRequest(url: url)
             request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
             // Also holds while iPadn is suspended and cannot watch the network.
-            request.allowsCellularAccess = !wifiOnly || cellularAllowed
+            request.allowsCellularAccess = true
             task = active.downloadTask(with: request)
         }
         clearAutoInstallOutcome()
@@ -1716,7 +1658,7 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         var working = next.map { rowProgress[$0.id]?.applying(to: $0) ?? $0 }
         var tasksToResume: [URLSessionDownloadTask] = []
-        if !restoring, storageError == nil, removingIDs.isEmpty, !waitingForWiFi {
+        if !restoring, storageError == nil, removingIDs.isEmpty {
             let running = working.filter { $0.status == .running || $0.status == .pausing }.count
             var remainingSlots = max(0, maxConcurrent - running)
             if remainingSlots > 0 {
@@ -1727,7 +1669,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     let active = activeSession(for: id)
                     var request = URLRequest(url: url)
                     request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-                    request.allowsCellularAccess = !wifiOnly || cellularAllowed
+                    request.allowsCellularAccess = true
                     let task = active.downloadTask(with: request)
                     task.taskDescription = id.uuidString
                     tasks[id] = task
