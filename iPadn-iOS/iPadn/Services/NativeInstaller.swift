@@ -336,13 +336,53 @@ enum NativeInstaller {
         return SecCertificateCreateWithData(nil, der as CFData)
     }
 
-    private static func certificateValidity(_ cert: SecCertificate) -> (Date, Date)? {
-        let keys = [kSecOIDX509V1ValidityNotBefore, kSecOIDX509V1ValidityNotAfter] as CFArray
-        guard let values = SecCertificateCopyValues(cert, keys, nil) as? [String: Any],
-              let before = (values[kSecOIDX509V1ValidityNotBefore as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? Date,
-              let after = (values[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? Date
+    /// Validity window parsed from the certificate DER itself
+    /// (iOS has no SecCertificateCopyValues): Certificate SEQ ->
+    /// TBSCertificate SEQ -> [0] version? serial, signature, issuer,
+    /// validity SEQ { notBefore, notAfter } (UTCTime/GeneralizedTime).
+    private static func certificateValidity(_ data: Data) -> (Date, Date)? {
+        guard let der = pemDecoded(data) else { return nil }
+        let bytes = [UInt8](der)
+        func readLength(_ i: inout Int) -> Int? {
+            guard i < bytes.count else { return nil }
+            let first = Int(bytes[i]); i += 1
+            if first < 0x80 { return first }
+            let count = first & 0x7f
+            guard count > 0, count <= 4, i + count <= bytes.count else { return nil }
+            var value = 0
+            for _ in 0..<count { value = (value << 8) | Int(bytes[i]); i += 1 }
+            return value
+        }
+        func element(_ i: inout Int) -> (tag: UInt8, content: Range<Int>)? {
+            guard i < bytes.count else { return nil }
+            let tag = bytes[i]; i += 1
+            guard let length = readLength(&i), i + length <= bytes.count else { return nil }
+            let range = i..<(i + length); i += length
+            return (tag, range)
+        }
+        func time(_ range: Range<Int>, generalized: Bool) -> Date? {
+            guard let text = String(bytes: bytes[range], encoding: .ascii) else { return nil }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = generalized ? "yyyyMMddHHmmss'Z'" : "yyMMddHHmmss'Z'"
+            return formatter.date(from: text)
+        }
+        var i = 0
+        guard let cert = element(&i), cert.tag == 0x30 else { return nil }
+        i = cert.content.lowerBound
+        guard let tbs = element(&i), tbs.tag == 0x30 else { return nil }
+        i = tbs.content.lowerBound
+        var field = element(&i)
+        if field?.tag == 0xa0 { field = element(&i) }  // version
+        guard field != nil, element(&i) != nil, element(&i) != nil,
+              let validity = element(&i), validity.tag == 0x30 else { return nil }
+        i = validity.content.lowerBound
+        guard let before = element(&i), let after = element(&i),
+              let start = time(before.content, generalized: before.tag == 0x18),
+              let end = time(after.content, generalized: after.tag == 0x18)
         else { return nil }
-        return (before, after)
+        return (start, end)
     }
 
     /// Real private-key parse: RSA/EC, PKCS#1/PKCS#8/SEC1, PEM or DER.
@@ -440,7 +480,7 @@ enum NativeInstaller {
                 return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
             }
             if key == "HostCertificate" { hostCert = cert }
-            guard let (before, after) = certificateValidity(cert) else {
+            guard let (before, after) = certificateValidity(plist[key] as! Data) else {
                 return .invalid(AppText.text("经典配对文件的") + " " + key + " " + AppText.text("无法使用，请重新从电脑导出。"))
             }
             if now < before || now > after {
