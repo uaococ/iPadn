@@ -44,24 +44,28 @@ enum UX {
     }
 
     /// Type scale from the same example: row/body 16, value 15,
-    /// section 14, note 13, capsule 12. `relativeTo` keeps Dynamic
+    /// section 14, note 13, capsule 12. UIFontMetrics keeps Dynamic
     /// Type scaling; large titles and the tab bar stay system-sized.
     enum Fonts {
-        static let body = Font.system(size: 16, relativeTo: .body)
-        static let bodyMedium = Font.system(size: 16, relativeTo: .body).weight(.medium)
-        static let bodySemibold = Font.system(size: 16, relativeTo: .body).weight(.semibold)
-        static let value = Font.system(size: 15, relativeTo: .subheadline)
-        static let valueMedium = Font.system(size: 15, relativeTo: .subheadline).weight(.medium)
-        static let valueSemibold = Font.system(size: 15, relativeTo: .subheadline).weight(.semibold)
-        static let valueBold = Font.system(size: 15, relativeTo: .subheadline).weight(.bold)
-        static let section = Font.system(size: 14, relativeTo: .footnote)
-        static let note = Font.system(size: 13, relativeTo: .footnote)
-        static let noteMedium = Font.system(size: 13, relativeTo: .footnote).weight(.medium)
-        static let noteSemibold = Font.system(size: 13, relativeTo: .footnote).weight(.semibold)
-        static let capsule = Font.system(size: 12, relativeTo: .caption)
-        static let capsuleMedium = Font.system(size: 12, relativeTo: .caption).weight(.medium)
-        static let capsuleSemibold = Font.system(size: 12, relativeTo: .caption).weight(.semibold)
-        static let capsuleBold = Font.system(size: 12, relativeTo: .caption).weight(.bold)
+        private static func scaled(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> Font {
+            Font(UIFontMetrics(forTextStyle: style).scaledFont(
+                for: UIFont.systemFont(ofSize: size, weight: weight)))
+        }
+        static var body: Font { scaled(16, .regular, .body) }
+        static var bodyMedium: Font { scaled(16, .medium, .body) }
+        static var bodySemibold: Font { scaled(16, .semibold, .body) }
+        static var value: Font { scaled(15, .regular, .subheadline) }
+        static var valueMedium: Font { scaled(15, .medium, .subheadline) }
+        static var valueSemibold: Font { scaled(15, .semibold, .subheadline) }
+        static var valueBold: Font { scaled(15, .bold, .subheadline) }
+        static var section: Font { scaled(14, .regular, .footnote) }
+        static var note: Font { scaled(13, .regular, .footnote) }
+        static var noteMedium: Font { scaled(13, .medium, .footnote) }
+        static var noteSemibold: Font { scaled(13, .semibold, .footnote) }
+        static var capsule: Font { scaled(12, .regular, .caption1) }
+        static var capsuleMedium: Font { scaled(12, .medium, .caption1) }
+        static var capsuleSemibold: Font { scaled(12, .semibold, .caption1) }
+        static var capsuleBold: Font { scaled(12, .bold, .caption1) }
     }
 
     enum Semantic {
@@ -1945,7 +1949,7 @@ struct RowLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 12) {
             configuration.icon
-                .font(.system(size: 16, relativeTo: .body).weight(.light))
+                .font(.system(size: 16, weight: .light))
                 .foregroundStyle(UX.Palette.rowIcon)
                 .frame(width: 24, alignment: .center)
             configuration.title
