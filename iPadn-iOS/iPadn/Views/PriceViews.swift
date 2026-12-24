@@ -101,7 +101,7 @@ struct RegionPriceView: View {
             Section {
                 if list.isEmpty {
                     if inAppsLoading {
-                        HStack(spacing: 10) { ProgressView(); Text("正在读取内购项目…").foregroundStyle(.secondary) }
+                        HStack(spacing: 10) { ProgressView(); Text("正在读取内购项目…").foregroundStyle(UX.Palette.secondaryText) }
                     } else if inApps.isEmpty {
                         InlineIssue(message: AppText.text("暂无法获取内购项目，请稍后重试。")) {
                             UX.tapLight()
@@ -109,16 +109,16 @@ struct RegionPriceView: View {
                         }
                     } else {
                         Text(blocked.isEmpty ? "App Store 没有列出这个应用的内购项目。" : "暂无法获取内购项目。")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
                 ForEach(list) { group in InAppGroupRow(group: group, rates: rates, name: inAppNames[group.name] ?? group.name) }
                 if !blocked.isEmpty && !inAppsLoading {
                     Label {
                         Text("当前网络打开\(blocked.map { StoreRegions.name($0) }.joined(separator: AppText.text("、")))的 App Store 页面时会被跳转至中国区，因此无法获取这些地区的内购价格。可在代理工具中让 apps.apple.com 走代理后重试。")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText)
                     } icon: {
-                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                        Image(systemName: "info.circle").foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
             } header: {
@@ -187,10 +187,10 @@ struct RegionPriceRow: View {
             Text(StoreRegions.flag(item.country)).font(.title2).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(StoreRegions.name(item.country)).font(.body)
+                    Text(StoreRegions.name(item.country)).font(UX.Fonts.body)
                     if cheapest { TagBadge(text: "最低", tint: .green) }
                 }
-                Text(local).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                Text(local).font(UX.Fonts.value.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 8)
             if let converted {
@@ -227,7 +227,7 @@ struct InAppGroupRow: View {
                             Text(StoreRegions.name(entry.country))
                             if index == 0 && group.entries.count > 1 && converted(entry) != nil { TagBadge(text: "最低", tint: .green) }
                         }
-                        Text(entry.item.text).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(entry.item.text).font(UX.Fonts.value.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     if let converted = converted(entry) { Text(converted).font(.body.monospacedDigit()) }
@@ -237,16 +237,16 @@ struct InAppGroupRow: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary).lineLimit(2)
+                    Text(name).foregroundStyle(UX.Palette.primaryText).lineLimit(2)
                     Text(group.tiers > 1 ? "第 \(group.tier + 1) 档 · \(group.entries.count) 个地区" : "\(group.entries.count) 个地区")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
                 }
                 Spacer(minLength: 8)
                 if let cheapest = group.entries.first {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(converted(cheapest) ?? cheapest.item.text).font(.body.monospacedDigit().weight(.medium)).foregroundStyle(.primary)
+                        Text(converted(cheapest) ?? cheapest.item.text).font(.body.monospacedDigit().weight(.medium)).foregroundStyle(UX.Palette.primaryText)
                         Text(StoreRegions.flag(cheapest.country) + " " + StoreRegions.name(cheapest.country))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
             }
@@ -320,7 +320,7 @@ struct RegionSelectionView: View {
                                     editMode = editMode == .active ? .inactive : .active
                                 }
                             }
-                            .font(.subheadline.weight(.semibold))
+                            .font(UX.Fonts.valueSemibold)
                             .textCase(nil)
                             .buttonStyle(.borderless)
                         }
@@ -336,7 +336,7 @@ struct RegionSelectionView: View {
             } else {
                 Section {
                     if searchMatches.isEmpty {
-                        Text("无匹配地区").foregroundStyle(.secondary)
+                        Text("无匹配地区").foregroundStyle(UX.Palette.secondaryText)
                     } else {
                         ForEach(searchMatches, id: \.self) { code in
                             row(code, selected: selection.contains(code))
@@ -378,12 +378,12 @@ struct RegionSelectionView: View {
         } label: {
             HStack(spacing: 12) {
                 Text(StoreRegions.flag(code)).accessibilityHidden(true)
-                Text(StoreRegions.name(code)).foregroundStyle(.primary)
+                Text(StoreRegions.name(code)).foregroundStyle(UX.Palette.primaryText)
                 Text(verbatim: code)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(UX.Palette.secondaryText)
                 Spacer()
-                if selected { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(.tint) }
+                if selected { Image(systemName: "checkmark").font(UX.Fonts.bodySemibold).foregroundStyle(.tint) }
             }
             .contentShape(Rectangle())
         }

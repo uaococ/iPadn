@@ -566,20 +566,20 @@ struct AppRow<Accessory: View>: View {
         HStack(spacing: 12) {
             AppIcon(url: app.iconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
-                Text(app.name.isEmpty ? app.bundleID : AppShortName.of(app.name)).font(.body.weight(.medium)).lineLimit(2)
+                Text(app.name.isEmpty ? app.bundleID : AppShortName.of(app.name)).font(UX.Fonts.bodyMedium).lineLimit(2)
                 // No category line (item 118): rows read name, then
                 // version · size, unless a caller passes a subtitle.
                 let detail = subtitle ?? ""
                 if !detail.isEmpty {
                     // Scrolls once in place when the row is too narrow, like download cards.
-                    MarqueeText(text: detail).foregroundStyle(.secondary)
+                    MarqueeText(text: detail).foregroundStyle(UX.Palette.secondaryText)
                 }
                 // Item 134: version · size unified across lists —
                 // search-page size (.caption), download-page colour
                 // (.secondary).
                 let facts = [(subtitle == nil || footer != nil) && !app.version.isEmpty ? AppVersionLabel.of(app.version) : "", app.size > 0 ? app.size.byteLabel : ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
-                if !facts.isEmpty { Text(facts).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !facts.isEmpty { Text(facts).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1) }
                 if app.isDelisted || badge != nil {
                     HStack(spacing: 6) {
                         if app.isDelisted {
@@ -593,7 +593,7 @@ struct AppRow<Accessory: View>: View {
                     }
                 }
                 if let footer, !footer.isEmpty {
-                    Text(footer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(footer).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1192,7 +1192,7 @@ struct RootView: View {
             }
             .id(activeTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemGroupedBackground))
+            .background(UX.Palette.pageBackground)
             .environment(\.iPadTopBarActive, showsTopBar)
         }
         .onAppear {
@@ -1313,7 +1313,7 @@ struct IPadTopTabBarStrip: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(item.title)
-                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                            .font(isSelected ? UX.Fonts.valueSemibold : UX.Fonts.valueMedium)
                             .foregroundStyle(isSelected ? .primary : .secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
@@ -1447,14 +1447,14 @@ private struct RootNoticeOverlay: View {
                     if let notice = notices.undoNotice {
                         HStack(spacing: 8) {
                             UndoCountdown(start: notice.created, duration: UndoNotice.duration)
-                            Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                            Text(message).font(UX.Fonts.valueMedium).foregroundStyle(UX.Palette.primaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .compatibleNumericTransition()
                             Button("撤销") {
                                 UX.tapLight()
                                 withAnimation(UX.motion(reduceMotion)) { onUndo() }
                             }
-                            .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                            .font(UX.Fonts.valueSemibold).frame(minWidth: 44, minHeight: 44)
                             .compatibleInteractionShape(Rectangle())
                             .accessibilityIdentifier("notice.undo")
                         }
@@ -1465,8 +1465,8 @@ private struct RootNoticeOverlay: View {
                         // Match 1.8.0: the whole compact notice dismisses on tap.
                         Button { notices.infoMessage = nil } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(UX.Semantic.positiveText)
+                                Text(message).font(UX.Fonts.valueMedium).foregroundStyle(UX.Palette.primaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .contentTransition(.opacity)
                             }
@@ -1482,7 +1482,7 @@ private struct RootNoticeOverlay: View {
                 // keeping rapid toast transitions locked at 120Hz.
                 .background {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground).opacity(0.97))
+                        .fill(UX.Palette.card.opacity(0.97))
                         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -1684,7 +1684,7 @@ struct UndoCountdown: View {
                 let seconds = Int(left.rounded(.up))
                 Text("\(seconds)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(UX.Palette.primaryText)
                     .compatibleCountdownTransition()
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: seconds)
             }
@@ -2306,15 +2306,15 @@ private struct SheetNoticeOverlay: View {
             if let message = notices.infoMessage {
                 Button { notices.infoMessage = nil } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(message).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(UX.Semantic.positiveText)
+                        Text(message).font(UX.Fonts.valueMedium).foregroundStyle(UX.Palette.primaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.opacity)
                     }
                     .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .background(Color(.secondarySystemGroupedBackground).opacity(0.97),
+                .background(UX.Palette.card.opacity(0.97),
                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))

@@ -96,7 +96,7 @@ struct InstallationSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("免确认安装")
                         Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
                 .accessibilityIdentifier("settings.auto-install")
@@ -104,7 +104,7 @@ struct InstallationSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("原生安装完成后自动删除安装包")
                         Text("仅在原生安装明确成功后自动清理对应下载安装包，节省空间；网页安装与解密导出包不会自动删除。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
                 .accessibilityIdentifier("settings.delete-after-install")
@@ -122,7 +122,7 @@ struct InstallationSettingsView: View {
                                 .contentShape(Rectangle())
                             if method.wrappedValue == row.value {
                                 Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
+                                    .font(UX.Fonts.bodySemibold)
                                     .foregroundStyle(UX.tint)
                             }
                         }
@@ -189,7 +189,7 @@ struct InstallationSettingsView: View {
                             DisclosureChevron()
                         }
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(UX.Palette.primaryText)
                     .accessibilityIdentifier("installation.help")
                 }
                 if pairing.phase != .idle, !showingPairingGuide {
@@ -234,7 +234,7 @@ struct InstallationSettingsView: View {
                             certificateBadge
                         }
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(UX.Palette.primaryText)
                     .accessibilityIdentifier("installation.certificate-status")
                 } header: { Text("本机证书") } footer: {
                     VStack(alignment: .leading, spacing: 6) {
@@ -363,7 +363,7 @@ struct InstallationSettingsView: View {
                             Section { SecureField("证书密码（可留空）", text: $password) } footer: {
                                 Text("仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。")
                             }
-                            if let issue { Section { Text(issue).foregroundStyle(.secondary) } }
+                            if let issue { Section { Text(issue).foregroundStyle(UX.Palette.secondaryText) } }
                         }.navigationTitle("导入证书").navigationBarTitleDisplayMode(.inline)
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) { Button("取消") { activeSheet = nil; password = ""; issue = nil } }
@@ -441,20 +441,20 @@ struct InstallationSettingsView: View {
             case .checking:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("检测中…").font(.footnote).foregroundStyle(.secondary)
+                    Text("检测中…").font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
                 }
             case .ok, .warning, .neutral:
                 HStack(spacing: 5) {
                     if kind != .neutral {
                         Image(systemName: kind == .ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.semibold))
+                            .font(UX.Fonts.capsuleSemibold)
                     }
-                    Text(text).font(.caption.weight(.semibold))
+                    Text(text).font(UX.Fonts.capsuleSemibold)
                 }
-                .foregroundStyle(kind == .ok ? Color.green : kind == .warning ? Color.orange : Color.secondary)
+                .foregroundStyle(kind == .ok ? UX.Semantic.positiveText : kind == .warning ? UX.Semantic.warningText : UX.Palette.secondaryText)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background((kind == .ok ? Color.green : kind == .warning ? Color.orange : Color.secondary)
+                .background((kind == .ok ? UX.Semantic.positiveText : kind == .warning ? UX.Semantic.warningText : UX.Palette.secondaryText)
                     .opacity(kind == .warning ? 0.16 : 0.14), in: Capsule())
             }
             }
@@ -714,7 +714,7 @@ private struct PairingStatusRow: View {
                 Label("设备已连接，正在开始配对…", systemImage: "iphone.radiowaves.left.and.right")
                     .fixedSize(horizontal: false, vertical: true)
             case .code(let code):
-                Text("在「设置」中输入配对码").font(.subheadline).foregroundStyle(.secondary)
+                Text("在「设置」中输入配对码").font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText)
                 Text(code).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit().tracking(6)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .textSelection(.enabled).frame(maxWidth: .infinity)
@@ -728,7 +728,7 @@ private struct PairingStatusRow: View {
                 EmptyView()
             }
         }
-        .font(.subheadline)
+        .font(UX.Fonts.value)
         .padding(.vertical, 4)
         .accessibilityIdentifier("installation.pairing-status")
     }
@@ -796,17 +796,17 @@ private struct PairingGuideView: View {
                     .frame(width: 26, height: 26)
                 if done {
                     Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
+                        .font(UX.Fonts.capsuleBold)
                         .foregroundStyle(UX.onAccent)
                 } else {
                     Text("\(number)")
-                        .font(.caption.weight(.bold))
+                        .font(UX.Fonts.capsuleBold)
                         .foregroundStyle(current ? UX.onAccent : Color(.label).opacity(0.75))
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(current ? .semibold : .regular))
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
+                Text(detail).font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
             }
         }
         .padding(.vertical, 2)
@@ -849,8 +849,8 @@ private struct NativeInstallHelpSheet: View {
                 }
                 Section("原生安装说明") {
                     Text("通过系统自带的安装服务直接安装，效果与用电脑安装相同：App Store 可识别并正常更新，可直接覆盖同应用且保留数据，安装包不会离开这台设备。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.value)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let helpURL {
@@ -860,11 +860,11 @@ private struct NativeInstallHelpSheet: View {
                                 Text("在线安装文档")
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
+                                    .font(UX.Fonts.noteSemibold)
+                                    .foregroundStyle(UX.Palette.tertiaryText)
                             }
                         }
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(UX.Palette.primaryText)
                     }
                 }
             }
@@ -882,11 +882,11 @@ private struct NativeInstallHelpSheet: View {
     private func helpTopic(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.body.weight(.medium))
-                .foregroundStyle(.primary)
+                .font(UX.Fonts.bodyMedium)
+                .foregroundStyle(UX.Palette.primaryText)
             Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(UX.Fonts.value)
+                .foregroundStyle(UX.Palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

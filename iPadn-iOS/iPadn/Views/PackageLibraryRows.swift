@@ -23,7 +23,7 @@ struct PackageLibraryRow: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(verbatim: name)
-                                    .font(.body.weight(.medium))
+                                    .font(UX.Fonts.bodyMedium)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if let badge, !badge.isEmpty {
                                     TagBadge(text: LocalizedStringKey(badge), tint: badgeTint, flexibleWidth: true)
@@ -32,7 +32,7 @@ struct PackageLibraryRow: View {
                             if let trailingNote, !trailingNote.isEmpty {
                                 Text(verbatim: trailingNote)
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                     .lineLimit(1)
                             }
                         }
@@ -46,7 +46,7 @@ struct PackageLibraryRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(verbatim: name)
-                                .font(.body.weight(.medium))
+                                .font(UX.Fonts.bodyMedium)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let badge, !badge.isEmpty {
@@ -57,7 +57,7 @@ struct PackageLibraryRow: View {
                                 Spacer(minLength: 4)
                                 Text(verbatim: trailingNote)
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                     .lineLimit(1)
                                     .fixedSize()
                             }
@@ -82,7 +82,7 @@ struct PackageLibraryRow: View {
                 if !metadata.isEmpty {
                     Text(verbatim: metadata)
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -99,7 +99,7 @@ struct PackageLibraryRow: View {
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.footnote)
+        .font(UX.Fonts.note)
     }
 }
 
@@ -118,18 +118,18 @@ struct DecryptLiveSummary: View {
                             AppIcon(url: icon, size: 48)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: AppShortName.of(PackageStage.displayName(service.sourceName)))
-                                    .font(.body.weight(.medium))
+                                    .font(UX.Fonts.bodyMedium)
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     Text(verbatim: PackageStage.title(service.step))
-                                        .font(.footnote)
+                                        .font(UX.Fonts.note)
                                         .foregroundStyle(UX.tint)
                                 }
                             }
                             Spacer(minLength: 8)
                             Text("约 \(Int(service.fraction * 100))%")
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(1)
                                 .fixedSize()
                         }
@@ -141,13 +141,13 @@ struct DecryptLiveSummary: View {
                             Text(verbatim: ui.isCancelling
                                  ? AppText.text("将在当前操作安全结束后停止。")
                                  : PackageStage.shortDetail(service.detail))
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.note.monospacedDigit())
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                             if ui.canCancel {
                                 Text("取消")
-                                    .font(.caption.weight(.semibold))
+                                    .font(UX.Fonts.capsuleSemibold)
                                     .foregroundStyle(UX.Semantic.dangerText)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 5)

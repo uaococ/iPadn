@@ -20,16 +20,60 @@ enum UX {
         static let skeleton: CGFloat = 4
     }
 
+    /// Colours sampled from the owner's example settings page
+    /// (2026-12-24): page #F4F4F6, card white, title near-black,
+    /// value/section #58585E, note #73737B, row icon #38383E.
+    /// Light values are the sample; dark keeps system grouped tones.
+    enum Palette {
+        private static func sampled(_ light: UIColor, _ dark: UIColor) -> Color {
+            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+        }
+        static let pageBackground = sampled(
+            UIColor(red: 0.957, green: 0.957, blue: 0.965, alpha: 1), .systemGroupedBackground)
+        static let card = sampled(.white, .secondarySystemGroupedBackground)
+        static let primaryText = sampled(
+            UIColor(red: 0.063, green: 0.063, blue: 0.075, alpha: 1), .label)
+        static let secondaryText = sampled(
+            UIColor(red: 0.345, green: 0.345, blue: 0.369, alpha: 1), .secondaryLabel)
+        static let tertiaryText = sampled(
+            UIColor(red: 0.451, green: 0.451, blue: 0.482, alpha: 1), .tertiaryLabel)
+        static let separator = sampled(
+            UIColor(red: 0.890, green: 0.890, blue: 0.910, alpha: 1), .separator)
+        static let rowIcon = sampled(
+            UIColor(red: 0.220, green: 0.220, blue: 0.243, alpha: 1), .label)
+    }
+
+    /// Type scale from the same example: row/body 16, value 15,
+    /// section 14, note 13, capsule 12. `relativeTo` keeps Dynamic
+    /// Type scaling; large titles and the tab bar stay system-sized.
+    enum Fonts {
+        static let body = Font.system(size: 16, relativeTo: .body)
+        static let bodyMedium = Font.system(size: 16, relativeTo: .body).weight(.medium)
+        static let bodySemibold = Font.system(size: 16, relativeTo: .body).weight(.semibold)
+        static let value = Font.system(size: 15, relativeTo: .subheadline)
+        static let valueMedium = Font.system(size: 15, relativeTo: .subheadline).weight(.medium)
+        static let valueSemibold = Font.system(size: 15, relativeTo: .subheadline).weight(.semibold)
+        static let valueBold = Font.system(size: 15, relativeTo: .subheadline).weight(.bold)
+        static let section = Font.system(size: 14, relativeTo: .footnote)
+        static let note = Font.system(size: 13, relativeTo: .footnote)
+        static let noteMedium = Font.system(size: 13, relativeTo: .footnote).weight(.medium)
+        static let noteSemibold = Font.system(size: 13, relativeTo: .footnote).weight(.semibold)
+        static let capsule = Font.system(size: 12, relativeTo: .caption)
+        static let capsuleMedium = Font.system(size: 12, relativeTo: .caption).weight(.medium)
+        static let capsuleSemibold = Font.system(size: 12, relativeTo: .caption).weight(.semibold)
+        static let capsuleBold = Font.system(size: 12, relativeTo: .caption).weight(.bold)
+    }
+
     enum Semantic {
         static let positiveText = Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? .systemGreen
-                : UIColor(red: 0.078, green: 0.478, blue: 0.212, alpha: 1)
+                : UIColor(red: 0.122, green: 0.478, blue: 0.239, alpha: 1)
         })
         static let warningText = Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? .systemOrange
-                : UIColor(red: 0.722, green: 0.353, blue: 0.0, alpha: 1)
+                : UIColor(red: 0.698, green: 0.369, blue: 0.0, alpha: 1)
         })
         static let dangerText = Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
@@ -129,7 +173,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(UX.Fonts.bodySemibold)
             .foregroundStyle(configuration.role == .destructive ? Color.white : UX.onAccent)
             .padding(.horizontal, 16).padding(.vertical, 14)
             .background((configuration.role == .destructive ? Color.red : UX.buttonTint).opacity(configuration.isPressed ? 0.8 : 1),
@@ -162,8 +206,8 @@ struct DisclosureChevron: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .font(UX.Fonts.noteSemibold)
+            .foregroundStyle(UX.Palette.tertiaryText)
             .frame(width: 12, alignment: .center)
             .rotationEffect(.degrees(rotated ? 90 : 0))
             .animation(UX.Motion.interactive(reduceMotion), value: rotated)
@@ -213,7 +257,7 @@ private struct CapsuleAppearanceModifier: ViewModifier {
         let down = pressed && !suppressesPress
         content
             .environment(\.isEnabled, enabled || suppressesPress)
-            .font(.subheadline.weight(.bold))
+            .font(UX.Fonts.valueBold)
             .lineLimit(1)
             // Capsule labels ("Download", "Get") must never be clipped.
             .fixedSize(horizontal: true, vertical: false)
@@ -548,7 +592,7 @@ struct AppStoreActionButton: View {
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: activeMuted)
 
                 Text(LocalizedStringKey(activeTitle))
-                    .font(.subheadline.weight(.bold))
+                    .font(UX.Fonts.valueBold)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.75 : 1.0)
@@ -605,7 +649,7 @@ struct AppStoreActionButton: View {
         .animation(morphAnimation, value: processingRing)
         .background {
             Text(LocalizedStringKey(activeTitle))
-                .font(.subheadline.weight(.bold))
+                .font(UX.Fonts.valueBold)
                 .lineLimit(1)
                 .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.75 : 1.0)
                 .fixedSize(horizontal: true, vertical: false)
@@ -981,13 +1025,13 @@ struct EmptyState: View {
                 // Fixed icon box: symbols have different glyph heights
                 // at the same font size, and the card must not change
                 // height from page to page.
-                Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
+                Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(UX.Palette.secondaryText)
                     .frame(height: 52)
                     .padding(.bottom, 6)
             }
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             if let message {
-                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(message).font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let actionTitle, let action {
@@ -1003,9 +1047,9 @@ struct InlineIssue: View {
     var retry: (() -> Void)? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.title3)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(UX.Semantic.warningText).font(.title3)
             VStack(alignment: .leading, spacing: 8) {
-                Text(message).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(UX.Fonts.value).fixedSize(horizontal: false, vertical: true)
                 if let retry { Button("重试", action: retry).buttonStyle(CapsuleButtonStyle()) }
             }
         }.padding(.vertical, 6)
@@ -1085,17 +1129,17 @@ struct SearchInput: View {
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(UX.Palette.secondaryText)
             TextField(placeholder, text: $text).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search).focused($focused)
                 .onSubmit { focused = false; if !trimmed.isEmpty { submit?() } }
                 .accessibilityLabel(placeholder)
             if !text.isEmpty {
-                Button { text = ""; clear?() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 32, height: 32) }
+                Button { text = ""; clear?() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(UX.Palette.tertiaryText).frame(width: 32, height: 32) }
                     .buttonStyle(.borderless).accessibilityLabel("清空输入")
             }
             if submit != nil && !capsule {
-                Button { focused = false; submit?() } label: { Text("搜索").font(.subheadline.weight(.semibold)) }
+                Button { focused = false; submit?() } label: { Text("搜索").font(UX.Fonts.valueSemibold) }
                     .buttonStyle(.borderless)
                     .disabled(trimmed.isEmpty)
                     .accessibilityLabel("搜索应用").accessibilityIdentifier("search.submit")
@@ -1121,7 +1165,7 @@ struct RefreshButton: View {
     var body: some View {
         ZStack(alignment: .trailing) {
             Button("刷新") { if !busy { action() } }
-                .font(.body).textCase(nil)
+                .font(UX.Fonts.body).textCase(nil)
                 .opacity(showsSpinner ? 0 : 1)
             if showsSpinner { ProgressView().controlSize(.small).transition(.opacity) }
         }
@@ -1151,7 +1195,7 @@ struct RootTabBar: ViewModifier {
                         Color.clear.frame(width: 1, height: 1)
                             .accessibilityHidden(true)
                     } else {
-                        Text(title).font(.headline)
+                        Text(title).font(UX.Fonts.bodySemibold)
                             .opacity(headerScrolledAway ? 1 : 0)
                             .animation(.easeInOut(duration: 0.18), value: headerScrolledAway)
                             .accessibilityHidden(!headerScrolledAway)
@@ -1220,7 +1264,7 @@ struct SegmentedBar<Option: Hashable>: View {
                     withTransaction(transaction) { onSelect(option.value) }
                 } label: {
                     Text(option.title)
-                        .font(.subheadline)
+                        .font(UX.Fonts.value)
                         .foregroundStyle(selected ? Color.primary.opacity(0.62) : Color.secondary)
                         .textCase(nil)
                         .padding(.horizontal, 12)
@@ -1229,7 +1273,7 @@ struct SegmentedBar<Option: Hashable>: View {
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(Color(.secondarySystemGroupedBackground))
+                                    .fill(UX.Palette.card)
                                     .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
                             }
                         }
@@ -1287,7 +1331,7 @@ struct TaskStatusPill: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .font(.caption.weight(.semibold))
+        .font(UX.Fonts.capsuleSemibold)
         .foregroundStyle(color)
         .accessibilityElement(children: .combine)
     }
@@ -1344,7 +1388,7 @@ struct PlatformGlyph: View {
     var body: some View {
         Image(systemName: Self.symbol(for: platform))
             .font(.system(size: size, weight: .medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(UX.Palette.secondaryText)
             .accessibilityLabel(Self.displayName(for: platform))
     }
 }
@@ -1575,7 +1619,7 @@ struct InfoStripItem: View {
     var valueColor: Color = .secondary
     var body: some View {
         VStack(spacing: 4) {
-            Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+            Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
             Group {
                 if let symbol {
                     Image(systemName: symbol).font(.title3.weight(.semibold))
@@ -1585,7 +1629,7 @@ struct InfoStripItem: View {
             }
             .foregroundStyle(valueColor)
             .frame(height: 26)
-            Text(detail ?? (symbol == nil ? " " : value)).font(.caption).foregroundStyle(.secondary)
+            Text(detail ?? (symbol == nil ? " " : value)).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
@@ -1633,7 +1677,7 @@ struct VerificationCodeField: View {
                         .font(.title.monospacedDigit().weight(.semibold))
                         .foregroundStyle(disabled ? .secondary : .primary)
                         .frame(width: 44, height: 56)
-                        .background(Color(.secondarySystemGroupedBackground),
+                        .background(UX.Palette.card,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(current ? UX.tint : Color(.separator), lineWidth: current ? 2 : 0.5))
@@ -1896,10 +1940,24 @@ private struct VerificationCodeInputField: UIViewRepresentable {
     }
 }
 
+/// Row labels in the example's manner: 16pt title, deep-gray thin icon.
+struct RowLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.icon
+                .font(.system(size: 16, relativeTo: .body).weight(.light))
+                .foregroundStyle(UX.Palette.rowIcon)
+                .frame(width: 24, alignment: .center)
+            configuration.title
+        }
+    }
+}
+
 struct ToolPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped).scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground)).scrollDismissesKeyboard(.immediately)
+            .labelStyle(RowLabelStyle())
+            .background(UX.Palette.pageBackground).scrollDismissesKeyboard(.immediately)
             .compatibleListSectionSpacing(20)
             .compatibleVerticalContentMargin(.bottom, 20)
     }
@@ -1916,7 +1974,7 @@ private struct StandaloneCardModifier: ViewModifier {
         content
             .padding(.horizontal, 20).padding(.vertical, contentVerticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground),
+            .background(UX.Palette.card,
                         in: RoundedRectangle(cornerRadius: UX.Radius.listCard, style: .continuous))
             .padding(.vertical, 2)
             .listRowInsets(EdgeInsets())
@@ -2308,11 +2366,11 @@ struct MenuChip: UIViewRepresentable {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                Text(verbatim: title).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
+                Image(systemName: symbol).font(UX.Fonts.noteMedium).foregroundStyle(UX.Palette.secondaryText)
+                Text(verbatim: title).font(UX.Fonts.value).foregroundStyle(UX.Palette.primaryText).lineLimit(1)
             }
             .padding(.horizontal, 14).frame(minHeight: 38)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+            .background(UX.Palette.card, in: Capsule())
             .opacity(pressed ? 0.72 : 1)
             .scaleEffect(pressed && !reduceMotion ? 0.94 : 1)
             .animation(reduceMotion ? nil : .compatibleSnappy(duration: 0.14), value: pressed)

@@ -165,7 +165,7 @@ struct DownloadsView: View {
         .compatibleNavigationDestination(item: $viewingStoreApp) { app in
             AppDetailView(app: app)
         }
-        .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(.subheadline) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
+        .overlay { if actionBusy { HStack { ProgressView(); Text("正在处理…").font(UX.Fonts.value) }.padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false) } }
     }
     /// Row-header count: how many items, then how many have updates.
     private func headerSummary(totalCount: Int, updates: [UUID: StoreApp]) -> String {
@@ -216,10 +216,10 @@ struct DownloadsView: View {
     private var importButton: some View {
         Button { showingImportPicker = true } label: {
             Image(systemName: "plus")
-                .font(.subheadline.weight(.semibold))
+                .font(UX.Fonts.valueSemibold)
                 .foregroundStyle(Color.primary.opacity(0.62))
                 .frame(width: 28, height: 28)
-                .background(Color(.secondarySystemGroupedBackground), in: Circle())
+                .background(UX.Palette.card, in: Circle())
                 .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
                 .contentShape(Circle())
         }
@@ -294,7 +294,7 @@ struct DownloadsView: View {
                                 Text(autoInstall.hasProgress || !autoInstall.canCancel
                                      ? AppText.text("正在自动安装 \(autoInstall.name)（\(Int((autoInstall.fraction * 100).rounded()))%）")
                                      : AppText.text("正在准备自动安装 \(autoInstall.name)"))
-                                    .font(.subheadline.weight(.medium))
+                                    .font(UX.Fonts.valueMedium)
                                     .monospacedDigit()
                                     .lineLimit(1)
                                 Text(autoInstall.stage == .installing || !autoInstall.canCancel
@@ -302,8 +302,8 @@ struct DownloadsView: View {
                                      : autoInstall.stage == .uploading
                                      ? AppText.text("正在传输安装包，可随时取消")
                                      : AppText.text("正在连接本机安装服务，可随时取消"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.capsule)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                             }
                             Spacer(minLength: 8)
                             if autoInstall.canCancel {
@@ -430,7 +430,7 @@ struct DownloadsView: View {
                             // One update has its own button on the row.
                             if updates.count > 1 {
                                 Button("全部更新") { downloadAllUpdates() }
-                                    .font(.body.weight(.semibold)).textCase(nil).buttonStyle(.borderless)
+                                    .font(UX.Fonts.bodySemibold).textCase(nil).buttonStyle(.borderless)
                                     .disabled(actionBusy)
                                     .accessibilityIdentifier("downloads.update-all")
                             }
@@ -577,8 +577,8 @@ struct DownloadTaskRow: View {
     /// "已保留此版本" line under the card.
     private var keptPinIcon: some View {
         Image(systemName: "pin.fill")
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(kept ? Color.green : Color.secondary)
+            .font(UX.Fonts.noteMedium)
+            .foregroundStyle(kept ? UX.Semantic.positiveText : UX.Palette.secondaryText)
             .frame(minWidth: 16)
             .accessibilityLabel(kept ? "已保留此版本，不再提醒更新" : "未保留此版本")
             .accessibilityIdentifier("download.kept." + job.app.id)
@@ -590,7 +590,7 @@ struct DownloadTaskRow: View {
         return HStack(alignment: .center, spacing: 12) {
             AppIcon(url: displayedApp.iconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
-                Text(AppShortName.of(displayedApp.name)).font(.body.weight(.medium)).lineLimit(2)
+                Text(AppShortName.of(displayedApp.name)).font(UX.Fonts.bodyMedium).lineLimit(2)
                 HStack(spacing: 6) {
                     keptPinIcon
                     if !versionText.isEmpty || !sizeText.isEmpty {
@@ -615,7 +615,7 @@ struct DownloadTaskRow: View {
                             }
                         }
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("download.size." + job.app.id)
                     }
@@ -641,7 +641,7 @@ struct DownloadTaskRow: View {
             let pct = Int((install.fraction * 100).rounded())
             Text(install.hasProgress ? "\(AppText.text("正在安装")) \(pct)%" : AppText.text("正在安装"))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(UX.Palette.secondaryText)
                 .lineLimit(1)
         } else {
             statusLineContent
@@ -657,14 +657,14 @@ struct DownloadTaskRow: View {
                 Text([progressText, speed > 0 ? "\(Int64(min(speed, Double(Int64.max / 2))).byteLabel)/s" : "",
                       etaText(metric?.remaining(expected: job.expected, at: now))]
                     .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
             }
         case .paused, .pausing:
             Text([job.status.title, progressText].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
         case .processing:
             Text(manager.processingDetail[job.id] ?? job.status.title)
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
+                .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(2)
         case .completed:
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 3) {
@@ -686,8 +686,8 @@ struct DownloadTaskRow: View {
                 Image(systemName: "lock.fill").imageScale(.small).accessibilityHidden(true)
                 Text("已加密")
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.primary)
+            .font(UX.Fonts.capsuleMedium)
+            .foregroundStyle(UX.Palette.primaryText)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
             if decrypted {
@@ -695,8 +695,8 @@ struct DownloadTaskRow: View {
                     Image(systemName: "checkmark.circle.fill").imageScale(.small).accessibilityHidden(true)
                     Text("已有解密产物")
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.green)
+                .font(UX.Fonts.capsuleMedium)
+                .foregroundStyle(UX.Semantic.positiveText)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityElement(children: .combine)
             }
@@ -707,14 +707,14 @@ struct DownloadTaskRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.green)
+            .font(UX.Fonts.capsuleMedium)
+            .foregroundStyle(UX.Semantic.positiveText)
             .accessibilityElement(children: .combine)
         default:
             if detecting {
                 Text(AppText.text("正在检查…"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsuleMedium)
+                    .foregroundStyle(UX.Palette.secondaryText)
                     .fixedSize(horizontal: true, vertical: false)
             } else {
                 EmptyView()
@@ -861,7 +861,7 @@ struct DownloadTaskRow: View {
                 // Its own button: the heading above is already one.
                 Button(action: updating) {
                     Label("有新版本 \(update.version)，点按下载", systemImage: "arrow.down.circle.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(UX.tint).lineLimit(1)
+                        .font(UX.Fonts.capsuleSemibold).foregroundStyle(UX.tint).lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(RevealRowButtonStyle())
@@ -874,7 +874,7 @@ struct DownloadTaskRow: View {
                     Image(systemName: "exclamationmark.circle.fill")
                     Text(error).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.caption).foregroundStyle(.red)
+                .font(UX.Fonts.capsule).foregroundStyle(UX.Semantic.dangerText)
                 .transition(.opacity)
             }
         }

@@ -44,7 +44,7 @@ struct PackageInfoView: View {
                         HStack(spacing: 6) {
                             PlatformGlyph(platform: info.platformKey, size: 14)
                             Text(verbatim: PlatformGlyph.displayName(for: info.platformKey))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     row("Bundle ID", info.bundleID, monospaced: true)
@@ -76,7 +76,7 @@ struct PackageInfoView: View {
                                 if !meta.isEmpty {
                                     Text(verbatim: meta)
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(UX.Palette.secondaryText)
                                         .lineLimit(1)
                                 }
                             }
@@ -98,13 +98,13 @@ struct PackageInfoView: View {
                 let permissions = PackageInfoService.groupedPermissions(info.permissions)
                 Section {
                     if permissions.isEmpty {
-                        Text("这个安装包没有声明需要用户授权的权限。").foregroundStyle(.secondary)
+                        Text("这个安装包没有声明需要用户授权的权限。").foregroundStyle(UX.Palette.secondaryText)
                     }
                     ForEach(permissions, id: \.name) { permission in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: permission.name)
                             ForEach(permission.reasons, id: \.self) { reason in
-                                Text(verbatim: reason).font(.footnote).foregroundStyle(.secondary)
+                                Text(verbatim: reason).font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -141,7 +141,7 @@ struct PackageInfoView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("URL Scheme")
                             Text(verbatim: info.urlSchemes.joined(separator: "\n"))
-                                .font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                .font(.system(size: 13, design: .monospaced)).foregroundStyle(UX.Palette.secondaryText).textSelection(.enabled)
                         }
                         .padding(.vertical, 2)
                     }
@@ -160,8 +160,8 @@ struct PackageInfoView: View {
                     .accessibilityIdentifier("package-info.extract-icon")
                     if let iconError {
                         Text(verbatim: iconError)
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Semantic.warningText)
                     }
                     if !info.sizeBreakdown.isEmpty {
                         NavigationLink {
@@ -170,7 +170,7 @@ struct PackageInfoView: View {
                             LabeledContent {
                                 Text(verbatim: info.uncompressedSize.byteLabel)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                             } label: {
                                 Label("体积占用分布", systemImage: "chart.pie")
                             }
@@ -200,7 +200,7 @@ struct PackageInfoView: View {
                                         Text(verbatim: AppText.text("与版本 \(other.app.version.isEmpty ? "–" : other.app.version) 对比"))
                                             .monospacedDigit()
                                         if let id = other.app.externalVersionID, !id.isEmpty {
-                                            Text(verbatim: AppText.text("版本 ID \(id)")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                            Text(verbatim: AppText.text("版本 ID \(id)")).font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
                                         }
                                     }
                                 }
@@ -214,7 +214,7 @@ struct PackageInfoView: View {
             } else if let issue {
                 Section { InlineIssue(message: issue) }
             } else {
-                Section { HStack(spacing: 10) { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
+                Section { HStack(spacing: 10) { ProgressView(); Text("正在读取…").foregroundStyle(UX.Palette.secondaryText) } }
             }
         }
         .toolPage().navigationTitle("安装包信息").navigationBarTitleDisplayMode(.inline)
@@ -294,7 +294,7 @@ struct PackageInfoView: View {
         if !value.isEmpty {
             LabeledContent(title) {
                 Text(verbatim: value).font(small ? .caption.monospacedDigit() : monospaced ? .footnote.monospaced() : .body.monospacedDigit())
-                    .foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).minimumScaleFactor(small ? 1.0 : 0.7)
+                    .foregroundStyle(UX.Palette.secondaryText).textSelection(.enabled).lineLimit(1).minimumScaleFactor(small ? 1.0 : 0.7)
             }
         }
     }
@@ -318,7 +318,7 @@ struct PackageBuildInfoRows: View {
                     LabeledContent("编译 SDK") {
                         Text(verbatim: info.sdk)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .textSelection(.enabled)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
@@ -329,7 +329,7 @@ struct PackageBuildInfoRows: View {
                     LabeledContent("Xcode 版本") {
                         Text(verbatim: info.xcode)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .textSelection(.enabled)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
@@ -364,10 +364,10 @@ private struct PackageSizeBreakdownView: View {
         List {
             Section {
                 LabeledContent("安装包体积（压缩后）") {
-                    Text(verbatim: info.packageSize.byteLabel).monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: info.packageSize.byteLabel).monospacedDigit().foregroundStyle(UX.Palette.secondaryText)
                 }
                 LabeledContent("解包后总大小") {
-                    Text(verbatim: info.uncompressedSize.byteLabel).monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: info.uncompressedSize.byteLabel).monospacedDigit().foregroundStyle(UX.Palette.secondaryText)
                 }
             } header: {
                 Text("总览")
@@ -380,11 +380,11 @@ private struct PackageSizeBreakdownView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(verbatim: category.title)
-                                .font(.body.weight(.medium))
+                                .font(UX.Fonts.bodyMedium)
                             Spacer(minLength: 8)
                             Text(verbatim: "\(category.uncompressedBytes.byteLabel) (\(percent)%)")
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.note.monospacedDigit())
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
@@ -398,7 +398,7 @@ private struct PackageSizeBreakdownView: View {
                         .frame(height: 6)
                         Text("\(category.fileCount) 个文件 · 压缩后 \(category.compressedBytes.byteLabel)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                     }
                     .padding(.vertical, 2)
                 }
@@ -410,17 +410,17 @@ private struct PackageSizeBreakdownView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(verbatim: (item.path as NSString).lastPathComponent)
-                                    .font(.body)
+                                    .font(UX.Fonts.body)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Spacer(minLength: 8)
                                 Text(verbatim: item.uncompressedBytes.byteLabel)
                                     .font(.footnote.weight(.medium).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                             }
                             Text(verbatim: item.path)
                                 .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(2)
                                 .truncationMode(.middle)
                         }
@@ -472,7 +472,7 @@ private struct PackageRawPlistView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .background(UX.Palette.pageBackground)
         .toolPage()
         .navigationTitle("Info.plist")
         .navigationBarTitleDisplayMode(.inline)

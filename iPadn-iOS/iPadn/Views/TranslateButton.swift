@@ -168,7 +168,7 @@ private struct TranslationLanguageResources: View {
                 ProgressView().accessibilityLabel("正在加载…")
             } else if languages.isEmpty {
                 Text("不支持这组语言")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(UX.Palette.secondaryText)
                     .accessibilityIdentifier("settings.translation.status")
             } else {
                 Picker("原文语言", selection: $source) {
@@ -221,7 +221,7 @@ private struct TranslationResourcePreparation: View {
                 @unknown default: Text("不支持这组语言")
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(UX.Palette.secondaryText)
             .accessibilityIdentifier("settings.translation.status")
             Spacer()
             if busy { ProgressView().accessibilityLabel("正在准备…") }

@@ -282,13 +282,13 @@ struct AppDetailView: View {
                     CardSection {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.subheadline)
+                                .font(UX.Fonts.value)
                                 .foregroundStyle(UX.Semantic.warningText)
                                 .padding(.top, 2)
                                 .accessibilityHidden(true)
                             Text("当前最新版需 \(osLabel) \(app.minimumOS) 或更高版本（本机为 \(osLabel) \(UIDevice.current.systemVersion)），建议从下方历史版本选择兼容旧版下载。")
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.note.monospacedDigit())
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .padding(.bottom, 24)
@@ -298,7 +298,7 @@ struct AppDetailView: View {
                     let displayed = translatedDescription ?? app.description
                     let truncated = fullDescriptionHeight - collapsedDescriptionHeight > 2
                     CardSection {
-                        Text(displayed).font(.subheadline)
+                        Text(displayed).font(UX.Fonts.value)
                             .lineLimit(showDescription ? nil : 4).textSelection(.enabled)
                             .compatibleOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                                 if abs(collapsedDescriptionHeight - height) > 0.5 {
@@ -306,7 +306,7 @@ struct AppDetailView: View {
                                 }
                             }
                             .background {
-                                Text(displayed).font(.subheadline)
+                                Text(displayed).font(UX.Fonts.value)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .hidden()
                                     .accessibilityHidden(true)
@@ -329,7 +329,7 @@ struct AppDetailView: View {
                                         .accessibilityIdentifier("detail.description.translate")
                                 }
                             }
-                            .font(.subheadline).buttonStyle(.borderless)
+                            .font(UX.Fonts.value).buttonStyle(.borderless)
                         }
                     } header: { sectionTitle("简介") }
                     .compatibleOnChange(of: translatedDescription) { value in
@@ -341,7 +341,7 @@ struct AppDetailView: View {
                     CardSection {
                         if store.isFavorite(app) { PriceHistorySection(app: app) }
                         else {
-                            Text("关注后会记录价格变化，降价或限免时提醒你。").font(.subheadline).foregroundStyle(.secondary)
+                            Text("关注后会记录价格变化，降价或限免时提醒你。").font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText)
                         }
                         if !inAppPrices.isEmpty {
                             inAppPurchasesContent
@@ -379,9 +379,9 @@ struct AppDetailView: View {
                     LabeledContent("商店地区", value: store.settings.store.country)
                     if !app.bundleID.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("Bundle ID").foregroundStyle(.primary)
+                            Text("Bundle ID").foregroundStyle(UX.Palette.primaryText)
                             Spacer(minLength: 8)
-                            Text(app.bundleID).font(.footnote.monospaced()).foregroundStyle(.secondary)
+                            Text(app.bundleID).font(.system(size: 13, design: .monospaced)).foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(1).minimumScaleFactor(0.5).multilineTextAlignment(.trailing)
                         }
                         .contentShape(Rectangle())
@@ -502,7 +502,7 @@ struct AppDetailView: View {
     static let releaseDateFormat = Date.FormatStyle.dateTime.year().month().day()
     static let versionRowInsets = EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20)
     private func sectionTitle(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
+        Text(text).font(.title3.weight(.bold)).foregroundStyle(UX.Palette.primaryText).textCase(nil)
     }
 
     private var canClaimLicenseOnly: Bool {
@@ -563,15 +563,15 @@ struct AppDetailView: View {
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(app.version.isEmpty ? "版本待查询" : AppVersionLabel.of(app.version))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.note.monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(1)
                             .accessibilityIdentifier("app.version")
                         Text("·")
-                            .font(.footnote)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                             .accessibilityHidden(true)
                         copyAppIDButton
                         Spacer(minLength: 0)
@@ -643,8 +643,8 @@ struct AppDetailView: View {
                     .truncationMode(.tail)
                 CopyFeedbackIcon(copied: copiedAppID, font: .caption, idleColor: .secondary)
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(UX.Fonts.note)
+            .foregroundStyle(UX.Palette.secondaryText)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -711,17 +711,17 @@ struct AppDetailView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "person.crop.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.value)
+                            .foregroundStyle(UX.Palette.secondaryText)
                         Text("使用 \(account.id)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -732,11 +732,11 @@ struct AppDetailView: View {
             } else {
                 HStack(spacing: 8) {
                     Image(systemName: "person.crop.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.value)
+                        .foregroundStyle(UX.Palette.secondaryText)
                     Text("使用 \(account.id)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.note)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
@@ -773,12 +773,12 @@ struct AppDetailView: View {
             ?? AppText.text("已购于 \(ownerName)")
         HStack(spacing: 10) {
             Image(systemName: "person.crop.circle.badge.checkmark")
-                .font(.subheadline)
+                .font(UX.Fonts.value)
                 .foregroundStyle(UX.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: label)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
+                    .font(UX.Fonts.note)
+                    .foregroundStyle(UX.Palette.primaryText)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let activeAccount {
@@ -794,7 +794,7 @@ struct AppDetailView: View {
                                     .font(.system(size: 9, weight: .semibold))
                             }
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .contentShape(Rectangle())
                         }
                         .accessibilityLabel(AppText.text("当前账号 \(activeAccount.id)，点按切换账号"))
@@ -803,7 +803,7 @@ struct AppDetailView: View {
                     } else {
                         Text("使用 \(activeAccount.id)")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -818,7 +818,7 @@ struct AppDetailView: View {
                     store.settings.store.country = code
                 }
             }
-            .font(.caption.weight(.semibold))
+            .font(UX.Fonts.capsuleSemibold)
             .buttonStyle(.borderless)
             .fixedSize()
         }
@@ -829,18 +829,18 @@ struct AppDetailView: View {
     private var inAppPurchasesContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("App 内购买项目")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(UX.Fonts.noteSemibold)
+                .foregroundStyle(UX.Palette.secondaryText)
             ForEach(Array(inAppPrices.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(verbatim: item.name)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
+                        .font(UX.Fonts.value)
+                        .foregroundStyle(UX.Palette.primaryText)
                         .lineLimit(2)
                     Spacer(minLength: 8)
                     Text(verbatim: item.text)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.value.monospacedDigit())
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .fixedSize()
                 }
             }
@@ -927,7 +927,7 @@ struct AppDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .background(
-            Color(.secondarySystemGroupedBackground),
+            UX.Palette.card,
             in: CompatibleCardShape(top: first ? cornerRadius : 0, bottom: last ? cornerRadius : 0)
         )
         .padding(.horizontal, CardSection<EmptyView, EmptyView>.pageMargin)
@@ -971,7 +971,7 @@ struct AppDetailView: View {
         }
         if let versionNote {
             versionCardRow(first: versionError == nil) {
-                Label(versionNote, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                Label(versionNote, systemImage: "info.circle").font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
             }
         }
         if versions.count > 6 {
@@ -1034,7 +1034,7 @@ struct AppDetailView: View {
         if showsEmptyState {
             versionCardRow(last: !showsLoadMore && !showsExpandToggle) {
                 Text(dateQuery.range != nil && dateQuery.incomplete ? LocalizedStringKey("尚未找到匹配版本，结果不完整。") : LocalizedStringKey("没有匹配的版本。"))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText)
             }
         }
         if showsLoadMore {
@@ -1061,14 +1061,14 @@ struct AppDetailView: View {
                         Spacer()
                         Image(systemName: "chevron.right").rotationEffect(.degrees(showAllVersions ? 90 : 0))
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(UX.Fonts.valueMedium)
                     .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("detail.versions.toggle")
             }
         }
         if showsNoHistory {
-            versionCardRow(last: true) { Text("暂无历史版本").font(.subheadline).foregroundStyle(.secondary) }
+            versionCardRow(last: true) { Text("暂无历史版本").font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText) }
         }
         Color.clear.frame(height: 24)
     }
@@ -1086,12 +1086,12 @@ struct AppDetailView: View {
                     }
                     dateActionRow
                     Text("首次查询需逐个读取版本日期，可取消；只为显示的结果加载图标。包内日期可能与商店发布日期不同。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 10)
             } label: {
-                Text("按日期范围筛选").font(.subheadline.weight(.medium))
+                Text("按日期范围筛选").font(UX.Fonts.valueMedium)
             }
             if let range = dateQuery.range { dateStatus(range) }
         }
@@ -1113,12 +1113,12 @@ struct AppDetailView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 // A wide date beside a large label would otherwise be clipped.
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.subheadline)
+                    Text(title).font(UX.Fonts.value)
                     picker
                 }
             } else {
                 HStack(spacing: 12) {
-                    Text(title).font(.subheadline)
+                    Text(title).font(UX.Fonts.value)
                     Spacer(minLength: 8)
                     picker
                 }
@@ -1130,7 +1130,7 @@ struct AppDetailView: View {
     private var dateActionRow: some View {
         let search = Button { startDateQuery() } label: {
             Text("查询")
-                .font(.subheadline.weight(.semibold))
+                .font(UX.Fonts.valueSemibold)
                 .foregroundStyle(UX.tint)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 32)
@@ -1159,12 +1159,12 @@ struct AppDetailView: View {
     @ViewBuilder private var dateSecondaryActions: some View {
         if dateQuery.running {
             Button("取消查询") { dateQuery.cancel() }
-                .font(.subheadline)
+                .font(UX.Fonts.value)
                 .accessibilityIdentifier("detail.versions.date.cancel")
         }
         if dateQuery.range != nil {
             Button("清除筛选") { dateQuery.clear(); versionPageLimit = 60 }
-                .font(.subheadline)
+                .font(UX.Fonts.value)
                 .accessibilityIdentifier("detail.versions.date.clear")
         }
     }
@@ -1175,7 +1175,7 @@ struct AppDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("查询范围：\(range.start.formatted(date: .abbreviated, time: .omitted)) — \(range.endExclusive.addingTimeInterval(-1).formatted(date: .abbreviated, time: .omitted))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if dateQuery.running { ProgressView().controlSize(.small) }
@@ -1186,13 +1186,13 @@ struct AppDetailView: View {
             if dateQuery.incomplete {
                 Label("结果尚不完整：\(dateQuery.unknown) 个日期未知，\(dateQuery.total - dateQuery.checked) 个尚未检查。",
                       systemImage: "exclamationmark.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if dateQuery.stoppedForAccount {
                 Label("账号验证失效，查询已停止。请重新登录后重试。",
                       systemImage: "person.crop.circle.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1418,7 +1418,7 @@ struct CardSection<Content: View, Header: View>: View {
             if plain { content } else {
                 _VariadicView.Tree(CardRows()) { content }
                     .labeledContentStyle(CardLabeledContentStyle())
-                    .background(Color(.secondarySystemGroupedBackground),
+                    .background(UX.Palette.card,
                                 in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                     .padding(.horizontal, Self.pageMargin)
             }
@@ -1458,9 +1458,9 @@ private struct CardRows: _VariadicView_UnaryViewRoot {
 private struct CardLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            configuration.label.foregroundStyle(.primary)
+            configuration.label.foregroundStyle(UX.Palette.primaryText)
             Spacer(minLength: 12)
-            configuration.content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            configuration.content.foregroundStyle(UX.Palette.secondaryText).multilineTextAlignment(.trailing)
         }
     }
 }
@@ -1475,10 +1475,10 @@ private struct DeveloperAppsStrip: View {
                     NavigationLink { AppDetailView(app: app) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             AppIcon(url: app.iconURL, size: 76)
-                            Text(app.name).font(.caption.weight(.medium)).foregroundStyle(.primary)
+                            Text(app.name).font(UX.Fonts.capsuleMedium).foregroundStyle(UX.Palette.primaryText)
                                 .lineLimit(2).multilineTextAlignment(.leading)
                             if !app.displayCategory.isEmpty {
-                                Text(app.displayCategory).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(app.displayCategory).font(.caption2).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                             }
                         }
                         .frame(width: 84, alignment: .leading)
@@ -1662,20 +1662,20 @@ private struct VersionRowView: View {
                 }
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) { factsContent(date: date, size: size, readingSize: readingSize) }
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
                     VStack(alignment: .leading, spacing: 4) { idNotesContent() }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 12) { factsContent(date: date, size: size, readingSize: readingSize) }
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
                     HStack(alignment: .firstTextBaseline, spacing: 8) { idNotesContent() }
                 }
                 if let note, !note.text.isEmpty {
-                    Text(translatedNote ?? note.text).font(.footnote).foregroundStyle(.secondary)
+                    Text(translatedNote ?? note.text).font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     if TranslateButton.offered(for: note.text, translation: translatedNote) {
                         TranslateButton(text: note.text, translation: Binding(
                             get: { translatedNote }, set: { onTranslateNote($0) }))
-                            .font(.caption.weight(.medium)).buttonStyle(.borderless)
+                            .font(UX.Fonts.capsuleMedium).buttonStyle(.borderless)
                             .accessibilityIdentifier("detail.version.translate." + version.id)
                     }
                 }
@@ -1702,7 +1702,7 @@ private struct VersionRowView: View {
     private func headerContent(name: String, known: Bool, reading: Bool) -> some View {
         HStack(spacing: 6) {
             Text(known ? AppVersionLabel.of(name) : reading ? "v0.0.0" : "未知版本")
-                .font(.body.weight(.semibold))
+                .font(UX.Fonts.bodySemibold)
                 .redacted(reason: reading ? .placeholder : [])
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
@@ -1746,7 +1746,7 @@ private struct VersionRowView: View {
     @ViewBuilder
     private func idNotesContent() -> some View {
         Text("版本 ID \(version.id)")
-            .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+            .font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.tertiaryText)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1.0 : 0.85)
             .fixedSize(horizontal: false, vertical: true)

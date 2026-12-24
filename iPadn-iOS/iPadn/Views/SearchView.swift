@@ -45,15 +45,15 @@ struct SearchView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "magnifyingglass")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.value)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                 Text(verbatim: hint)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(UX.Palette.primaryText)
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
                                 Image(systemName: "arrow.up.left")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.tertiary)
+                                    .font(UX.Fonts.capsuleMedium)
+                                    .foregroundStyle(UX.Palette.tertiaryText)
                             }
                             .contentShape(Rectangle())
                         }
@@ -78,7 +78,7 @@ struct SearchView: View {
                 Section {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("正在搜索").foregroundStyle(.secondary)
+                        Text("正在搜索").foregroundStyle(UX.Palette.secondaryText)
                     }
                     .frame(maxWidth: .infinity, minHeight: 420)
                     .listRowBackground(Color.clear)
@@ -227,14 +227,14 @@ struct SearchView: View {
                             if abs(recentHeaderWidth - nextWidth) > 0.5 { recentHeaderWidth = nextWidth }
                         }
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("最近搜索").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil)
+                        Text("最近搜索").font(.title3.weight(.bold)).foregroundStyle(UX.Palette.primaryText).textCase(nil)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         // Delete means delete: no confirmation (item 96).
                         Button("清除") {
                             withAnimation(UX.motion(reduceMotion)) { store.clearHistory() }
                         }
-                        .font(.body)
+                        .font(UX.Fonts.body)
                         .textCase(nil)
                         .fixedSize()
                     }
@@ -271,7 +271,7 @@ struct SearchView: View {
                 }
             } header: {
                 HStack {
-                    Text("关注").font(.title3.weight(.bold)).foregroundStyle(.primary).textCase(nil).padding(.leading, 8)
+                    Text("关注").font(.title3.weight(.bold)).foregroundStyle(UX.Palette.primaryText).textCase(nil).padding(.leading, 8)
                     Spacer()
                     if store.watchChecking { ProgressView().controlSize(.small) }
                 }
@@ -695,7 +695,7 @@ struct AccountAvatar: View {
         ZStack {
             if account == nil {
                 Circle().fill(Color(.tertiarySystemFill))
-                Image(systemName: "person.fill").font(.system(size: size * 0.5)).foregroundStyle(.secondary)
+                Image(systemName: "person.fill").font(.system(size: size * 0.5)).foregroundStyle(UX.Palette.secondaryText)
             } else if let customImage {
                 Image(uiImage: customImage)
                     .resizable()

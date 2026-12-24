@@ -118,6 +118,8 @@ struct iPadnApp: App {
     var body: some Scene {
         WindowGroup {
             appContent
+                .environment(\.font, UX.Fonts.body)
+                .environment(\.defaultMinListRowHeight, 46)
                 .modifier(FairPlayAccessibilityProbe())
                 .environmentObject(store)
                 .environmentObject(store.tabs)

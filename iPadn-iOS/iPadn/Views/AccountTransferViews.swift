@@ -37,12 +37,12 @@ struct BackupExportSheet: View {
                     LabeledContent("Apple 账号") {
                         Text(accountSummary)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(UX.Palette.secondaryText)
                     }
                     LabeledContent("设备标识") {
                         Text(deviceGUID)
-                            .font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 13, design: .monospaced))
+                            .foregroundStyle(UX.Palette.secondaryText)
                     }
                 } header: {
                     Text("完整备份内容")
@@ -76,8 +76,8 @@ struct BackupExportSheet: View {
                             showPassword.toggle()
                         } label: {
                             Image(systemName: showPassword ? "eye.slash" : "eye")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.value)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .frame(minWidth: 36, minHeight: 36)
                                 .contentShape(Rectangle())
                         }
@@ -104,13 +104,13 @@ struct BackupExportSheet: View {
                     }
                     if passwordsMismatch {
                         Text("两次输入的密码不一致")
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Semantic.dangerText)
                     }
                     if let localError {
                         Text(localError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Semantic.dangerText)
                     }
                 } header: {
                     Text("文件保护（可选）")
@@ -223,8 +223,8 @@ struct EncryptedBackupPasswordSheet: View {
                             showPassword.toggle()
                         } label: {
                             Image(systemName: showPassword ? "eye.slash" : "eye")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.value)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .frame(minWidth: 36, minHeight: 36)
                                 .contentShape(Rectangle())
                         }
@@ -233,8 +233,8 @@ struct EncryptedBackupPasswordSheet: View {
                     }
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Semantic.dangerText)
                     }
                 } header: {
                     Text("输入解锁密码")
@@ -308,15 +308,15 @@ struct UnifiedBackupImportSheet: View {
                     if let guid = preview.deviceGUID {
                         LabeledContent("备份设备标识") {
                             Text(guid)
-                                .font(.footnote.monospaced())
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     if preview.createdDate != nil {
                         LabeledContent("导出时间") {
                             Text(preview.created.formatted(date: .abbreviated, time: .shortened))
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                 } header: {
@@ -366,11 +366,11 @@ struct UnifiedBackupImportSheet: View {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.name.isEmpty ? entry.id : entry.name)
-                                        .font(.body)
+                                        .font(UX.Fonts.body)
                                         .lineLimit(1)
                                     Text(entry.id)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(UX.Fonts.capsule)
+                                        .foregroundStyle(UX.Palette.secondaryText)
                                         .lineLimit(1)
                                     let regionPart = StoreService.country(forStorefront: entry.storeFront)
                                         .map { AppText.text("商店地区：\($0)") }
@@ -379,7 +379,7 @@ struct UnifiedBackupImportSheet: View {
                                         : AppText.text("无凭据 · 需重新登录")
                                     Text(verbatim: [regionPart, credPart].compactMap { $0 }.joined(separator: " · "))
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(UX.Palette.secondaryText)
                                         .lineLimit(2)
                                 }
                                 Spacer(minLength: 8)

@@ -294,8 +294,8 @@ struct PurchasedView: View {
                                     Spacer()
                                     ProgressView().controlSize(.small)
                                     Text("加载更多（已显示 \(displayed.count) / \(visible.count)）")
-                                        .font(.footnote.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .font(UX.Fonts.note.monospacedDigit())
+                                        .foregroundStyle(UX.Palette.secondaryText)
                                     Spacer()
                                 }
                                 .padding(.vertical, 6)

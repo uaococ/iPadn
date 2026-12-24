@@ -152,7 +152,7 @@ private struct AccountsListContent: View {
                             top: CardSection<EmptyView, EmptyView>.cornerRadius,
                             bottom: accountsExpanded ? 0 : CardSection<EmptyView, EmptyView>.cornerRadius
                         )
-                        .fill(Color(.secondarySystemGroupedBackground))
+                        .fill(UX.Palette.card)
                         // Expand: square the bottom corners instantly so the incoming rows
                         // meet a flush edge (no ~1s notch at the seam). Collapse: wait until
                         // the rows below have left before rounding the corners back.
@@ -172,9 +172,9 @@ private struct AccountsListContent: View {
                             accountListRow(account, isFirst: false)
                         }
                         Button { store.accountNav.push(.login); UX.feedback() } label: { Label("添加账号", systemImage: "plus") }
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(UX.Palette.primaryText)
                         Button { signingOut = true } label: { Label("退出登录", systemImage: "minus") }
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(UX.Palette.primaryText)
                             .actionConfirmation(isPresented: $signingOut, title: "退出当前账号？", message: "账号仍会保留，可随时切换回来。", confirmTitle: "退出登录") {
                                 apple.select(nil)
                             }
@@ -195,7 +195,7 @@ private struct AccountsListContent: View {
                             top: CardSection<EmptyView, EmptyView>.cornerRadius,
                             bottom: CardSection<EmptyView, EmptyView>.cornerRadius
                         )
-                        .fill(Color(.secondarySystemGroupedBackground))
+                        .fill(UX.Palette.card)
                     )
                 }
             }
@@ -211,11 +211,11 @@ private struct AccountsListContent: View {
                         } label: {
                             HStack(spacing: 10) {
                                 Label("已保存的账号", systemImage: "person.2")
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(UX.Palette.primaryText)
                                 Spacer(minLength: 8)
                                 Text("\(apple.accounts.count)")
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.value.monospacedDigit())
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                 DisclosureChevron(rotated: accountsExpanded)
                             }
                             .contentShape(Rectangle())
@@ -229,7 +229,7 @@ private struct AccountsListContent: View {
                         }
                     }
                     Button { store.accountNav.push(.login); UX.feedback() } label: { Label("添加账号", systemImage: "plus") }
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(UX.Palette.primaryText)
                 } header: { Text("账号") } footer: {
                     Text(apple.accounts.contains(where: \.needsReauthentication)
                          ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
@@ -288,8 +288,8 @@ private struct AccountsListContent: View {
             }
             Section {
                 Text(verbatim: "iPadn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(UX.Fonts.note)
+                    .foregroundStyle(UX.Palette.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .listRowBackground(Color.clear)
             }
@@ -346,10 +346,10 @@ private struct AccountsListContent: View {
                     VStack(spacing: 12) {
                         ProgressView("正在加载图片…")
                         Button("取消") { cancelAvatarLoad() }
-                            .font(.subheadline)
+                            .font(UX.Fonts.value)
                     }
                     .padding(20)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(UX.Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
                 }
             }
@@ -385,12 +385,12 @@ private struct AccountsListContent: View {
                     let displayName = account.displayName(order: nameOrder)
                     let textLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
                     Text(displayName)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(UX.Palette.primaryText)
                         .lineLimit(textLimit)
                     if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
                         Text(account.id)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(textLimit)
                     }
                     if let country = StoreService.country(forStorefront: account.storeFront) {
@@ -398,19 +398,19 @@ private struct AccountsListContent: View {
                         if !credit.isEmpty {
                             Text("商店地区：\(country) · 余额：\(credit)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(textLimit)
                         } else {
                             Text("商店地区：\(country)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(textLimit)
                         }
                     }
                     if account.needsReauthentication {
                         Text("需重新登录以恢复下载凭据")
                             .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(UX.Semantic.warningText)
                             .lineLimit(textLimit)
                     }
                 }
@@ -420,11 +420,11 @@ private struct AccountsListContent: View {
                 } else if account.needsReauthentication {
                     TagBadge(text: "重新登录", tint: .orange)
                     Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(UX.Fonts.noteSemibold)
+                        .foregroundStyle(UX.Palette.tertiaryText)
                 } else if isActive {
                     Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                        .font(UX.Fonts.bodySemibold)
                         .foregroundStyle(.tint)
                         .accessibilityLabel("当前账号")
                 }
@@ -745,7 +745,7 @@ private struct AccountContextPreview: View {
                 HStack(spacing: 6) {
                     Text(displayName)
                         .font(isActive ? .title3.weight(.semibold) : .headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(UX.Palette.primaryText)
                         .lineLimit(1)
                     if isActive {
                         TagBadge(text: "当前账号", tint: UX.tint)
@@ -754,19 +754,19 @@ private struct AccountContextPreview: View {
                 if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
                     Text(account.id)
                         .font(isActive ? .subheadline : .footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(1)
                 }
                 if let country {
                     if !credit.isEmpty {
                         Text("商店地区：\(country) · 余额：\(credit)")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                             .lineLimit(1)
                     } else {
                         Text("商店地区：\(country)")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                             .lineLimit(1)
                     }
                 }
@@ -777,7 +777,7 @@ private struct AccountContextPreview: View {
         .padding(.vertical, isActive ? 16 : 14)
         .frame(width: Self.preferredCardWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(UX.Palette.card)
     }
 }
 
@@ -797,20 +797,20 @@ private struct ActiveAccountHeaderDetails: View {
                     .lineLimit(textLimit)
                 if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
                     Text(account.id)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.value)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(textLimit)
                 }
                 if let country = StoreService.country(forStorefront: account.storeFront) {
                     let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if !credit.isEmpty {
                         Text("商店地区：\(country) · 余额：\(credit)")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                     } else {
                         Text("商店地区：\(country)")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.capsule)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                     }
                 }
             }
@@ -848,7 +848,7 @@ private struct AccountRemovingOverlay: View {
                 Color.black.opacity(0.08).ignoresSafeArea()
                 ProgressView("正在移除账号…")
                     .padding(20)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(UX.Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             }
         }
@@ -881,14 +881,14 @@ struct VerificationStep: View {
             Text("双重认证").font(.title.weight(.bold))
             Text(sent ? "如“\(account)”的账号和密码正确，受信任设备会收到登录请求；在设备上点按「允许」后请输入显示的 6 位验证码。若未收到提示，请核对账号密码或在系统设置中手动获取验证码。"
                  : "正在请求 Apple 向“\(account)”的受信任设备发送验证码…")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             VerificationCodeField(code: $code, disabled: busy || dismissPending || !sent) { _ in submit() }
                 .padding(.vertical, 6)
             if busy {
-                HStack(spacing: 8) { ProgressView(); Text("正在验证…").font(.subheadline).foregroundStyle(.secondary) }
+                HStack(spacing: 8) { ProgressView(); Text("正在验证…").font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText) }
             } else if let issue {
-                Text(issue).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                Text(issue).font(UX.Fonts.note).foregroundStyle(UX.Semantic.dangerText).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(action: submit) { Text(submitTitle).frame(maxWidth: .infinity) }
@@ -902,13 +902,13 @@ struct VerificationStep: View {
                         resendAvailableAt = Date().addingTimeInterval(30)
                         resend()
                     }
-                    .font(.subheadline).disabled(busy || !sent || wait > 0)
+                    .font(UX.Fonts.value).disabled(busy || !sent || wait > 0)
                     .accessibilityIdentifier("apple.verification.resend")
                 }
             }
-            Button("没有收到验证码？") { showingHelp = true }.font(.subheadline)
+            Button("没有收到验证码？") { showingHelp = true }.font(UX.Fonts.value)
             if let changeAccount {
-                Button("修改账号或密码", action: changeAccount).font(.subheadline).disabled(busy)
+                Button("修改账号或密码", action: changeAccount).font(UX.Fonts.value).disabled(busy)
             }
         }
         .alert("获取验证码", isPresented: $showingHelp) {
@@ -963,7 +963,7 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(UX.Palette.pageBackground.ignoresSafeArea())
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .toolbar {
@@ -980,7 +980,7 @@ struct LoginView: View {
                 Text(initialAccountID == nil ? "登录 Apple 账户" : "重新登录").font(.title.weight(.bold))
                 Text(initialAccountID == nil ? "用于同步已购项目和下载你拥有许可的应用。"
                      : "当前登录已失效，请输入此账号现在使用的密码。")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText).multilineTextAlignment(.center)
             }.padding(.top, 12)
             VStack(spacing: 0) {
                 TextField("邮箱或电话号码", text: $email)
@@ -1007,8 +1007,8 @@ struct LoginView: View {
                         showPassword.toggle()
                     } label: {
                         Image(systemName: showPassword ? "eye.slash" : "eye")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.value)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -1018,9 +1018,9 @@ struct LoginView: View {
                 .padding(.leading, 16).padding(.trailing, 4).frame(minHeight: 50)
             }
             .disabled(busy)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(UX.Palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             if let failure {
-                Label(failure, systemImage: "exclamationmark.circle.fill").font(.footnote).foregroundStyle(.red)
+                Label(failure, systemImage: "exclamationmark.circle.fill").font(UX.Fonts.note).foregroundStyle(UX.Semantic.dangerText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(action: submit) {
@@ -1031,7 +1031,7 @@ struct LoginView: View {
             }
             .buttonStyle(PrimaryButtonStyle()).disabled(!canSubmit)
             Label("你的账号信息仅保存在这台设备上。", systemImage: "lock.fill")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText).multilineTextAlignment(.center)
         }
         .onAppear { if email.isEmpty { focus = .email } else if password.isEmpty { focus = .password } }
     }
@@ -1111,7 +1111,7 @@ struct ExistingAccountVerificationView: View {
                                  dismissPending: dismissPending, resend: requestCode, submit: verify)
                     .frame(maxWidth: 460).padding(24).frame(maxWidth: .infinity)
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .background(UX.Palette.pageBackground.ignoresSafeArea())
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismissPending = true; dismiss() }.disabled(busy) }

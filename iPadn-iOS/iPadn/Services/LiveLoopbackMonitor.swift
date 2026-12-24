@@ -8,8 +8,8 @@ import Network
 /// loopback route). iPadn has no built-in VPN loopback. Neither channel
 /// is reported connected on a bare TCP handshake: direct requires
 /// lockdownd to answer a real `QueryType`, and the loopback requires a
-/// full RSD lookup through the remote pairing, because a proxy/VPN TUN
-/// without a loopback route still accepts `10.7.0.1` connections itself.
+/// random token echoed back verbatim, because a proxy/VPN TUN without
+/// a loopback route still accepts `10.7.0.1` connections itself.
 @MainActor
 final class LiveLoopbackMonitor: ObservableObject {
     static let shared = LiveLoopbackMonitor()
@@ -32,7 +32,10 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     private var pathMonitor: NWPathMonitor?
     private let monitorQueue = DispatchQueue(label: "app.local.iPadn.loopback-path-monitor")
-    private var liveProbeTask: Task<Void, Never>?
+    private var directProbeTask: Task<Void, Never>?
+    private var loopbackProbeTask: Task<Void, Never>?
+    private var probeGeneration = 0
+    private var probeRunning = false
     private var monitorRefCount = 0
 
     private init() {}
@@ -65,47 +68,71 @@ final class LiveLoopbackMonitor: ObservableObject {
         guard monitorRefCount == 0 else { return }
         pathMonitor?.cancel()
         pathMonitor = nil
-        liveProbeTask?.cancel()
-        liveProbeTask = nil
+        directProbeTask?.cancel()
+        loopbackProbeTask?.cancel()
+        directProbeTask = nil
+        loopbackProbeTask = nil
+        probeRunning = false
     }
 
     /// Starts a fresh live check: both rows go back to checking at once
     /// (never keep showing the previous result) and both channels are
     /// probed again, so re-entering the page always shows current state.
     func beginLiveCheck() {
-        directState = .checking
-        loopbackState = .checking
+        directProbeTask?.cancel()
+        loopbackProbeTask?.cancel()
+        probeRunning = false
         scheduleLiveLoopbackRefresh(delayNanoseconds: 0)
     }
 
+    /// Path changes ask for a refresh, but a round already running is
+    /// never cancelled and restarted by jitter: it runs to a settled
+    /// result for both rows first (BariStore landed semantics).
     func scheduleLiveLoopbackRefresh(delayNanoseconds: UInt64 = 0) {
-        liveProbeTask?.cancel()
-        liveProbeTask = Task { @MainActor [weak self] in
+        guard !probeRunning else { return }
+        probeRunning = true
+        probeGeneration += 1
+        let generation = probeGeneration
+        directState = .checking
+        loopbackState = .checking
+        Task { @MainActor [weak self] in
             if delayNanoseconds > 0 {
                 try? await Task.sleep(nanoseconds: delayNanoseconds)
             }
-            guard let self, !Task.isCancelled else { return }
-            await self.refreshLiveLoopback()
+            guard let self, generation == self.probeGeneration else { return }
+            self.runProbeRound(generation: generation)
         }
     }
 
-    /// Probes the two channels independently and in parallel; each row
-    /// settles on its own verified result.
-    func refreshLiveLoopback() async {
+    /// Both channels probe in parallel and each row settles the moment
+    /// its own lane finishes; failure, timeout or cancellation lands
+    /// on disconnected, never a stuck checking spinner.
+    private func runProbeRound(generation: Int) {
         guard NativeInstaller.isSystemVersionSupported else {
             directState = .disconnected
             loopbackState = .disconnected
+            probeRunning = false
             return
         }
-        async let cellular = Task.detached(priority: .utility) { NativeInstaller.isCellularOnlyActive() }.value
-        async let direct = NativeInstaller.probeClassicDirectLockdownIfPaired()
-        async let loopback = NativeInstaller.probeLoopbackVerified()
-        let (directTarget, loopbackOK, cellularOnly) = await (direct, loopback, cellular)
-        guard !Task.isCancelled else { return }
-        if isCellularOnly != cellularOnly {
-            isCellularOnly = cellularOnly
+        isCellularOnly = NativeInstaller.isCellularOnlyActive()
+        var settled = 0
+        func laneSettled() {
+            settled += 1
+            if settled == 2, generation == probeGeneration {
+                probeRunning = false
+            }
         }
-        directState = directTarget.map { .connected(viaHotspot: $0.isHotspot) } ?? .disconnected
-        loopbackState = loopbackOK ? .connected : .disconnected
+        directProbeTask = Task { @MainActor [weak self] in
+            let target = await NativeInstaller.probeClassicDirectLockdownIfPaired()
+            guard let self, generation == self.probeGeneration else { return }
+            self.directState = Task.isCancelled ? .disconnected : target.map { .connected(viaHotspot: $0.isHotspot) } ?? .disconnected
+            laneSettled()
+        }
+        loopbackProbeTask = Task { @MainActor [weak self] in
+            let ok = await NativeInstaller.probeLoopbackEcho()
+            guard let self, generation == self.probeGeneration else { return }
+            self.loopbackState = ok && !Task.isCancelled ? .connected : .disconnected
+            laneSettled()
+        }
     }
 }

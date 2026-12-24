@@ -850,7 +850,7 @@ private struct RevealDeleteModifier: ViewModifier {
             // instead of rasterizing a custom UIBezierPath CAShapeLayer mask per row.
             let standaloneShape = RoundedRectangle(cornerRadius: UX.Radius.listCard, style: .continuous)
             base
-                .background(Color(.secondarySystemGroupedBackground), in: standaloneShape)
+                .background(UX.Palette.card, in: standaloneShape)
                 .overlay {
                     if restored && !reduceMotion {
                         Color.primary.opacity(0.035)
@@ -864,7 +864,7 @@ private struct RevealDeleteModifier: ViewModifier {
         } else {
             let shape = cardShape(rounding: rounding)
             base
-                .background(Color(.secondarySystemGroupedBackground), in: shape)
+                .background(UX.Palette.card, in: shape)
                 .overlay {
                     if restored && !reduceMotion {
                         Color.primary.opacity(0.035)
@@ -903,7 +903,7 @@ private struct RevealDeleteModifier: ViewModifier {
                     Button(role: primary.role, action: commit) {
                         Group {
                             if style == .compact {
-                                Text(title).font(.subheadline).foregroundStyle(.white)
+                                Text(title).font(UX.Fonts.value).foregroundStyle(.white)
                                     .frame(width: max(actionSize, driver.actionWidth), height: compactHeight)
                                     .background(primary.tint, in: Capsule())
                             } else {
@@ -912,7 +912,7 @@ private struct RevealDeleteModifier: ViewModifier {
                                         .frame(width: actionSize, height: actionSize)
                                         .frame(width: driver.actionWidth, height: actionSize)
                                         .background(primary.tint, in: Capsule())
-                                    Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(title).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                                 }
                             }
                         }
@@ -931,7 +931,7 @@ private struct RevealDeleteModifier: ViewModifier {
                     // Join the resting accounts to the native Add Account row.
                     // The same reference spring rounds and detaches only the
                     // row being dragged; the remaining group stays intact.
-                    cardShape(rounding: 0).fill(Color(.secondarySystemGroupedBackground))
+                    cardShape(rounding: 0).fill(UX.Palette.card)
                         .overlay(alignment: .bottom) {
                             if let separatorInset {
                                 Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
@@ -1021,7 +1021,7 @@ private struct RevealDeleteModifier: ViewModifier {
                     .frame(width: actionSize, height: actionSize)
                     .frame(width: frame.width, height: actionSize)
                     .background(item.tint, in: Capsule())
-                Text(item.title).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                Text(item.title).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1).fixedSize()
             }
             .scaleEffect(reduceMotion ? 1 : frame.scale)
             .opacity(reduceMotion ? 1 : frame.opacity)

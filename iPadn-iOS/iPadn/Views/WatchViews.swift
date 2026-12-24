@@ -67,7 +67,7 @@ struct PriceHistorySection: View {
         }
         if let record = store.watch[WatchRecord.key(id: app.id, country: shown)] {
             if record.delisted {
-                Text("当前地区已下架，获取过的账号仍可下载。").font(.subheadline).foregroundStyle(.secondary)
+                Text("当前地区已下架，获取过的账号仍可下载。").font(UX.Fonts.value).foregroundStyle(UX.Palette.secondaryText)
             }
             if let price = record.price {
                 LabeledContent("当前价格") {
@@ -89,12 +89,12 @@ struct PriceHistorySection: View {
                     .cardRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 20))
             } else {
                 Text("从 \(record.started.formatted(date: .abbreviated, time: .omitted)) 开始记录，价格有变化后会在这里显示走势。")
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(UX.Fonts.note.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
             }
         } else if store.watchChecking {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("正在读取价格…").foregroundStyle(.secondary)
+                Text("正在读取价格…").foregroundStyle(UX.Palette.secondaryText)
             }
         } else {
             InlineIssue(message: AppText.text("暂时无法读取价格，请稍后重试。")) {
@@ -128,8 +128,8 @@ private struct TargetPriceRow: View {
                 Text("目标价")
                 Spacer()
                 Text(verbatim: currencySymbol)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(UX.Fonts.value.monospacedDigit())
+                    .foregroundStyle(UX.Palette.secondaryText)
                 TextField("不限（任意降价）", text: $text)
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     .focused($focused).frame(maxWidth: 132)
@@ -145,8 +145,8 @@ private struct TargetPriceRow: View {
                         }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                            .font(UX.Fonts.value)
+                            .foregroundStyle(UX.Palette.tertiaryText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清除目标价")
@@ -154,12 +154,12 @@ private struct TargetPriceRow: View {
             }
             if let invalidHint {
                 Text(verbatim: invalidHint)
-                    .font(.caption)
+                    .font(UX.Fonts.capsule)
                     .foregroundStyle(UX.Semantic.warningText)
             }
             Text(record.target == nil ? "不填则每次降价提醒；设价后降至目标价或限免时提醒。"
                  : "降到 \(WatchService.format(record.target ?? 0, currency: record.currency)) 或以下时提醒；限免仍会提醒。")
-                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                .font(UX.Fonts.note.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {

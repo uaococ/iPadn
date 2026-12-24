@@ -15,7 +15,7 @@ struct CredentialsView: View {
         Form {
             Section {
                 LabeledContent("设备标识") {
-                    Text(apple.guid).font(.body.monospaced()).textSelection(.enabled)
+                    Text(apple.guid).font(.system(size: 16, design: .monospaced).monospacedDigit()).textSelection(.enabled)
                 }
                 Button {
                     copy(apple.guid, key: "guid", secret: false)
@@ -32,12 +32,12 @@ struct CredentialsView: View {
                 Text("Apple 用设备标识识别正在下载的设备。修改后，已登录的账号可能需要重新登录；Apple 也会限制一个账号同时使用的设备数量。")
             }
             if apple.accounts.isEmpty {
-                Section { Text("还没有登录 Apple 账号。").foregroundStyle(.secondary) }
+                Section { Text("还没有登录 Apple 账号。").foregroundStyle(UX.Palette.secondaryText) }
             }
             ForEach(apple.accounts) { account in
                 Section {
                     if !account.dsid.isEmpty {
-                        LabeledContent("DSID") { Text(account.dsid).font(.body.monospaced()).textSelection(.enabled) }
+                        LabeledContent("DSID") { Text(account.dsid).font(.system(size: 16, design: .monospaced).monospacedDigit()).textSelection(.enabled) }
                     }
                     if !account.storeFront.isEmpty {
                         LabeledContent("商店代码") {
@@ -46,7 +46,7 @@ struct CredentialsView: View {
                     }
                     LabeledContent("令牌") {
                         Text(revealed.contains(account.id) ? account.passwordToken : String(repeating: "•", count: 12))
-                            .font(.footnote.monospaced()).lineLimit(revealed.contains(account.id) ? nil : 1)
+                            .font(.system(size: 13, design: .monospaced)).lineLimit(revealed.contains(account.id) ? nil : 1)
                             .textSelection(.enabled)
                     }
                     Button(revealed.contains(account.id) ? "隐藏令牌" : "显示令牌",
@@ -198,7 +198,7 @@ struct PackageContentsView: View {
                                 HStack {
                                     Label(item.name, systemImage: Self.symbol(item.name)).lineLimit(1)
                                     Spacer(minLength: 8)
-                                    Text(Int64(clamping: item.size).byteLabel).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Text(Int64(clamping: item.size).byteLabel).font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText)
                                 }
                             }
                         }
@@ -207,7 +207,7 @@ struct PackageContentsView: View {
                     Text(query.isEmpty ? "\(shown.count) 项" : "找到 \(shown.count) 个文件")
                 }
             } else {
-                Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
+                Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(UX.Palette.secondaryText) } }
             }
         }
         .toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -247,7 +247,7 @@ private struct PackageFileView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("路径") { Text(item.path).font(.footnote.monospaced()).textSelection(.enabled) }
+                LabeledContent("路径") { Text(item.path).font(.system(size: 13, design: .monospaced)).textSelection(.enabled) }
                 LabeledContent("大小", value: Int64(clamping: item.size).byteLabel)
                 LabeledContent("压缩后", value: Int64(clamping: item.compressedSize).byteLabel)
                 if let modified = item.modified { LabeledContent("修改时间", value: modified.formatted(date: .abbreviated, time: .shortened)) }

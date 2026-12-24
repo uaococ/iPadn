@@ -40,7 +40,7 @@ struct PackageRepackagerView: View {
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: summary?.displayName ?? displayName)
-                            .font(.headline)
+                            .font(UX.Fonts.bodySemibold)
                             .lineLimit(1)
                         if let summary {
                             let meta = [
@@ -49,13 +49,13 @@ struct PackageRepackagerView: View {
                             ].filter { !$0.isEmpty }.joined(separator: " · ")
                             if !meta.isEmpty {
                                 Text(verbatim: meta)
-                                    .font(.footnote.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.note.monospacedDigit())
+                                    .foregroundStyle(UX.Palette.secondaryText)
                             }
                             if !summary.bundleID.isEmpty {
                                 Text(verbatim: summary.bundleID)
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                     .lineLimit(1)
                             }
                         }
@@ -75,7 +75,7 @@ struct PackageRepackagerView: View {
                                  ? AppText.text("共 \(summary.extensionCount) 个扩展（约 \(summary.extensionBytes.byteLabel)），可节省免费个人签名 App ID 配额")
                                  : AppText.text("当前安装包不包含应用扩展"))
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running || summary.extensionCount == 0)
@@ -88,7 +88,7 @@ struct PackageRepackagerView: View {
                                  ? AppText.text("约 \(summary.watchOrClipBytes.byteLabel)，移除后可缩减包体积")
                                  : AppText.text("当前安装包不包含 Watch 或 App Clip"))
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running || !summary.hasWatchOrClip)
@@ -100,8 +100,8 @@ struct PackageRepackagerView: View {
                             Text(summary.fileSharingEnabled
                                  ? AppText.text("此包已开启，勾选后将同时启用就地文档访问")
                                  : AppText.text("写入 UIFileSharingEnabled，自签安装后可在系统「文件」中访问文稿目录"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.capsule)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running)
@@ -117,8 +117,8 @@ struct PackageRepackagerView: View {
                             Text(summary.liquidGlassDisabled
                                  ? AppText.text("此包已声明 UIDesignRequiresCompatibility")
                                  : AppText.text("写入 UIDesignRequiresCompatibility，修复旧版界面在 iOS 26/27 的毛玻璃错位"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.capsule)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running)
@@ -130,8 +130,8 @@ struct PackageRepackagerView: View {
                             Text(summary.hasSupportedDevices
                                  ? AppText.text("移除设备白名单限制，便于在更多机型或 iPad 上安装")
                                  : AppText.text("当前安装包未设置机型限制"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.capsule)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running || !summary.hasSupportedDevices)
@@ -143,8 +143,8 @@ struct PackageRepackagerView: View {
                             Text(summary.requiresFullScreen
                                  ? AppText.text("将 UIRequiresFullScreen 改为 false，解锁 iPad 分屏与台前调度")
                                  : AppText.text("写入 UIRequiresFullScreen = false，确保允许 iPad 分屏"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.capsule)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running)
@@ -156,8 +156,8 @@ struct PackageRepackagerView: View {
                             Text(summary.highRefreshEnabled
                                  ? AppText.text("此包已声明 ProMotion 高刷新率")
                                  : AppText.text("写入 CADisableMinimumFrameDurationOnPhone，在支持 ProMotion 的设备上启用高刷"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(UX.Fonts.capsule)
+                                .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .disabled(running)
@@ -188,7 +188,7 @@ struct PackageRepackagerView: View {
                                 customIconPreview = nil
                                 options.customIconData = nil
                             }
-                            .font(.subheadline)
+                            .font(UX.Fonts.value)
                             .buttonStyle(.borderless)
                             .disabled(running || loadingPickedIcon)
                         }
@@ -200,7 +200,7 @@ struct PackageRepackagerView: View {
                     }
                     LabeledContent("Bundle ID") {
                         TextField(summary.bundleID, text: $options.customBundleID)
-                            .font(.footnote.monospaced())
+                            .font(.system(size: 13, design: .monospaced))
                             .multilineTextAlignment(.trailing)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -244,13 +244,13 @@ struct PackageRepackagerView: View {
                             ProgressView(value: progressValue)
                             HStack {
                                 Text(verbatim: progressText.isEmpty ? AppText.text("正在处理…") : progressText)
-                                    .font(.footnote.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.note.monospacedDigit())
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                 Spacer()
                                 Button("取消", role: .destructive) {
                                     workTask?.cancel()
                                 }
-                                .font(.footnote)
+                                .font(UX.Fonts.note)
                             }
                         }
                         .padding(.vertical, 4)
@@ -280,8 +280,8 @@ struct PackageRepackagerView: View {
                     Section {
                         LabeledContent("新文件名") {
                             Text(verbatim: result.outputFilename)
-                                .font(.footnote.monospaced())
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(UX.Palette.secondaryText)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
@@ -289,14 +289,14 @@ struct PackageRepackagerView: View {
                             let saved = result.sourceBytes - result.outputBytes
                             let delta = saved > 0 ? " (-\(saved.byteLabel))" : ""
                             Text(verbatim: "\(result.outputBytes.byteLabel)\(delta)")
-                                .font(.footnote.monospacedDigit())
+                                .font(UX.Fonts.note.monospacedDigit())
                                 .foregroundStyle(saved > 0 ? UX.Semantic.positiveText : .secondary)
                         }
                         if result.removedEntryCount > 0 {
                             LabeledContent("已移除条目") {
                                 Text(verbatim: "\(result.removedEntryCount)")
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                             }
                         }
                         Button {
@@ -322,7 +322,7 @@ struct PackageRepackagerView: View {
                 Section {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("正在分析安装包…").foregroundStyle(.secondary)
+                        Text("正在分析安装包…").foregroundStyle(UX.Palette.secondaryText)
                     }
                 }
             }

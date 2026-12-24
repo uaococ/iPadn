@@ -146,12 +146,12 @@ struct SettingsView: View {
                     NavigationLink(value: AccountRoute.versionSource(source.id)) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(source.name).foregroundStyle(.primary)
-                                Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(source.name).foregroundStyle(UX.Palette.primaryText)
+                                Text(source.urlTemplate).font(.caption2).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                                 if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
                             }
                             Spacer()
-                            Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
+                            Text(source.enabled ? "已启用" : "已停用").font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
                     .accessibilityIdentifier("settings.source." + source.name)
@@ -439,16 +439,16 @@ struct SourceCheckLabel: View {
         Group {
             switch state {
             case .checking:
-                Label("正在检测…", systemImage: "clock").foregroundStyle(.secondary)
+                Label("正在检测…", systemImage: "clock").foregroundStyle(UX.Palette.secondaryText)
             case .available(let versions, let seconds):
                 Label("可用 · \(versions) 个版本 · \(String(format: "%.1f", seconds)) 秒", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(UX.Semantic.positiveText)
             case .unavailable(let reason):
                 Label("不可用：\(reason)", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).lineLimit(2)
+                    .foregroundStyle(UX.Semantic.warningText).lineLimit(2)
             }
         }
-        .font(.caption)
+        .font(UX.Fonts.capsule)
         .accessibilityIdentifier("settings.sourceCheckResult")
     }
 }
@@ -470,7 +470,7 @@ struct VersionSourceEditor: View {
                 Text("[{\"external_identifier\":\"123\",\"bundle_version\":\"1.0\"}]")
                     .font(.caption.monospaced()).textSelection(.enabled)
                 Text("若返回 {\"data\":[…]}，列表容器键填写 data。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
             }
         }.navigationTitle(source.name).navigationBarTitleDisplayMode(.inline)
     }

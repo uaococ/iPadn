@@ -14,7 +14,7 @@ struct PackageCompareView: View {
                 HStack {
                     Text(verbatim: older.version.isEmpty ? "–" : older.version).font(.headline.monospacedDigit())
                     Spacer()
-                    Image(systemName: "arrow.forward").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.forward").foregroundStyle(UX.Palette.secondaryText)
                     Spacer()
                     Text(verbatim: newer.version.isEmpty ? "–" : newer.version).font(.headline.monospacedDigit())
                 }
@@ -24,13 +24,13 @@ struct PackageCompareView: View {
             }
             if let comparison {
                 if comparison.unchanged {
-                    Section { Text("两个安装包声明的内容相同。").foregroundStyle(.secondary) }
+                    Section { Text("两个安装包声明的内容相同。").foregroundStyle(UX.Palette.secondaryText) }
                 }
                 if !comparison.basics.isEmpty {
                     Section("基本信息") {
                         ForEach(comparison.basics) { change in
                             LabeledContent(change.title) {
-                                Text(verbatim: "\(change.old) → \(change.new)").foregroundStyle(.secondary)
+                                Text(verbatim: "\(change.old) → \(change.new)").foregroundStyle(UX.Palette.secondaryText)
                                     .multilineTextAlignment(.trailing).textSelection(.enabled)
                             }
                         }
@@ -47,7 +47,7 @@ struct PackageCompareView: View {
             } else if let issue {
                 Section { InlineIssue(message: issue) }
             } else {
-                Section { HStack(spacing: 10) { ProgressView(); Text("正在读取…").foregroundStyle(.secondary) } }
+                Section { HStack(spacing: 10) { ProgressView(); Text("正在读取…").foregroundStyle(UX.Palette.secondaryText) } }
             }
         }
         .toolPage().navigationTitle("版本对比").navigationBarTitleDisplayMode(.inline)

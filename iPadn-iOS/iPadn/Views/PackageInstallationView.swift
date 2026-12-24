@@ -144,15 +144,15 @@ struct PackageInstallationView: View {
                     // the app card and the update-blocking toggle card.
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.body)
-                            .foregroundStyle(.orange)
+                            .font(UX.Fonts.body)
+                            .foregroundStyle(UX.Semantic.warningText)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("代理软件自更新提醒")
-                                .font(.subheadline.weight(.semibold))
+                                .font(UX.Fonts.valueSemibold)
                                 .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
                             Text("若当前正用 \(AppShortName.of(job.app.name)) 提供本机回环，覆盖更新会中断回环并导致安装失败。请先改用 LocalDevVPN 或其他回环工具，再安装。")
-                                .font(.footnote)
+                                .font(UX.Fonts.note)
                                 .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -178,7 +178,7 @@ struct PackageInstallationView: View {
                     }
                     .padding(.horizontal, 20)
                     .frame(height: 56)
-                    .background(native ? Color(.secondarySystemGroupedBackground) : Color.clear,
+                    .background(native ? UX.Palette.card : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
                 // Item 128: no white card around the capsule; it spans
@@ -194,14 +194,14 @@ struct PackageInstallationView: View {
                 if let viaHotspot = directReadyHotspot {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.green)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Semantic.positiveText)
                             .accessibilityHidden(true)
                         Text(viaHotspot
                              ? "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
                              : "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -211,12 +211,12 @@ struct PackageInstallationView: View {
                 if showsCellularHotspotGuide {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "personalhotspot")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Semantic.warningText)
                             .accessibilityHidden(true)
                         Text("当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.note)
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -235,29 +235,29 @@ struct PackageInstallationView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("正在清除冲突任务并准备重装…")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(UX.Fonts.value)
+                            .foregroundStyle(UX.Palette.secondaryText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if let message {
                     Label(message, systemImage: "checkmark.circle.fill")
-                        .font(.subheadline).foregroundStyle(.primary)
+                        .font(UX.Fonts.value).foregroundStyle(UX.Palette.primaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let conflict = code46Conflict, showsCode46Recovery {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.body)
-                                .foregroundStyle(.orange)
+                                .font(UX.Fonts.body)
+                                .foregroundStyle(UX.Semantic.warningText)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(code46Headline(for: conflict))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .font(UX.Fonts.valueSemibold)
+                                    .foregroundStyle(UX.Palette.primaryText)
                                 Text(code46Summary(for: conflict))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .font(UX.Fonts.note)
+                                    .foregroundStyle(UX.Palette.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -287,7 +287,7 @@ struct PackageInstallationView: View {
                         }
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
-                    .background(Color(.secondarySystemGroupedBackground),
+                    .background(UX.Palette.card,
                                 in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .accessibilityIdentifier("installation.code46-recovery")
                 }
@@ -313,7 +313,7 @@ struct PackageInstallationView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16).padding(.top, 12)
-            .background(Color(.systemGroupedBackground))
+            .background(UX.Palette.pageBackground)
             .navigationTitle(actionTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") {
                 cancelInstallation(silent: true)
@@ -349,17 +349,17 @@ struct PackageInstallationView: View {
         HStack(alignment: .center, spacing: 12) {
             AppIcon(url: resolvedIconURL, size: 54)
             VStack(alignment: .leading, spacing: 3) {
-                Text(AppShortName.of(job.app.name)).font(.body.weight(.medium)).lineLimit(2)
+                Text(AppShortName.of(job.app.name)).font(UX.Fonts.bodyMedium).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 let facts = [job.userFacingVersion.isEmpty ? "" : AppVersionLabel.of(job.userFacingVersion),
                              job.app.size > 0 ? job.app.size.byteLabel : ""]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 if !facts.isEmpty {
-                    Text(facts).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(facts).font(.caption.monospacedDigit()).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                 }
                 if !boundAccount.isEmpty {
                     Text("绑定账号：\(boundAccount)")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -383,7 +383,7 @@ struct PackageInstallationView: View {
             .accessibilityIdentifier("installation.request")
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
-        .background(Color(.secondarySystemGroupedBackground),
+        .background(UX.Palette.card,
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     private func cancelInstallation(silent: Bool = false) {
@@ -669,11 +669,11 @@ private struct NativeProgressRow: View {
                 Label("系统正在安装 \(Int(fraction * 100))%", systemImage: "gearshape.2")
                 ProgressView(value: fraction).tint(UX.tint).animation(.linear(duration: 0.3), value: fraction)
                 Text("已进入系统安装阶段，请等待完成，期间无法取消。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.subheadline)
+        .font(UX.Fonts.value)
         .accessibilityIdentifier("installation.native-progress")
     }
 }
@@ -694,7 +694,7 @@ private struct InstallProgressRow: View {
                 Label(note ?? AppText.text("请在系统弹窗中确认安装。"), systemImage: "hand.tap")
             }
         }
-        .font(.subheadline)
+        .font(UX.Fonts.value)
         .accessibilityIdentifier("installation.progress")
     }
 }

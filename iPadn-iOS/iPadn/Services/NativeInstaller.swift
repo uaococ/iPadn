@@ -1301,122 +1301,148 @@ enum NativeInstaller {
     /// sent, so only a verified reply may report the channel connected.
     /// This does not verify the classic pairing; the connection diagnostic
     /// and real operations do that with a full lookup.
-    static func probeClassicDirectLockdown(timeout: TimeInterval = 1.5) async -> DirectLockdownTarget? {
+    static func probeClassicDirectLockdown(timeout: TimeInterval = 3) async -> DirectLockdownTarget? {
         guard !Task.isCancelled else { return nil }
         return await Task.detached(priority: .utility) {
             guard let target = directLockdownInterface() else { return nil }
-            let deadline = Date().addingTimeInterval(timeout)
-
-            var sin6 = sockaddr_in6()
-            sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
-            sin6.sin6_family = sa_family_t(AF_INET6)
-            sin6.sin6_port = lockdownPort.bigEndian
-            let mapped = "::ffff:\(target.ipv4)"
-            let parsed = withUnsafeMutableBytes(of: &sin6.sin6_addr) {
-                inet_pton(AF_INET6, mapped, $0.baseAddress)
-            }
-            guard parsed == 1 else { return nil }
-
-            let fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP)
-            guard fd >= 0 else { return nil }
-            defer { close(fd) }
-
-            var one: Int32 = 1
-            _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            let flags = fcntl(fd, F_GETFL, 0)
-            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
-
-            func waitReady(_ events: Int32) -> Bool {
-                while true {
-                    let remaining = deadline.timeIntervalSinceNow
-                    guard remaining > 0 else { return false }
-                    var pfd = pollfd(fd: fd, events: Int16(events), revents: 0)
-                    let ready = poll(&pfd, 1, Int32(max(1, remaining * 1000)))
-                    if ready > 0 {
-                        return (Int32(pfd.revents) & (events | POLLERR | POLLHUP)) != 0
-                    }
-                    if ready < 0 && errno == EINTR { continue }
-                    return false
+            // BariStore dial order (ucoooa, 2026-12-24): plain first,
+            // retried twice, then one lo0-bound dial. Wi-Fi answers on
+            // the first dial, so retries only cost time when the plain
+            // route is broken (hotspot/VPN routing).
+            for bound in [false, false, false, true] {
+                if dialClassicDirect(target: target, bound: bound, timeout: timeout) {
+                    return target
                 }
             }
+            return nil
+        }.value
+    }
 
-            let connectResult = withUnsafePointer(to: &sin6) {
+    /// One direct dial: connect `::ffff:<ip>:62078`, send `QueryType`,
+    /// require lockdownd's framed reply. `bound` pins the socket to
+    /// lo0 with the interface address as source (local delivery when
+    /// routing would otherwise send the packet out as cellular/VPN).
+    private static func dialClassicDirect(target: DirectLockdownTarget, bound: Bool, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var sin6 = sockaddr_in6()
+        sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        sin6.sin6_family = sa_family_t(AF_INET6)
+        sin6.sin6_port = lockdownPort.bigEndian
+        let mapped = "::ffff:\(target.ipv4)"
+        let parsed = withUnsafeMutableBytes(of: &sin6.sin6_addr) {
+            inet_pton(AF_INET6, mapped, $0.baseAddress)
+        }
+        guard parsed == 1 else { return false }
+
+        let fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+
+        var one: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        if bound {
+            var ifIndex = if_nametoindex("lo0")
+            _ = setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &ifIndex, socklen_t(MemoryLayout<UInt32>.size))
+            var source = sin6
+            source.sin6_port = 0
+            let bindResult = withUnsafePointer(to: &source) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    Darwin.connect(fd, sa, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                    Darwin.bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in6>.size))
                 }
             }
-            if connectResult != 0 {
-                guard errno == EINPROGRESS, waitReady(POLLOUT) else { return nil }
-                var soError: Int32 = 0
-                var length = socklen_t(MemoryLayout<Int32>.size)
-                guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &length) == 0, soError == 0 else {
-                    return nil
+            guard bindResult == 0 else { return false }
+        }
+        let flags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+
+        func waitReady(_ events: Int32) -> Bool {
+            while true {
+                let remaining = deadline.timeIntervalSinceNow
+                guard remaining > 0 else { return false }
+                var pfd = pollfd(fd: fd, events: Int16(events), revents: 0)
+                let ready = poll(&pfd, 1, Int32(max(1, remaining * 1000)))
+                if ready > 0 {
+                    return (Int32(pfd.revents) & (events | POLLERR | POLLHUP)) != 0
                 }
+                if ready < 0 && errno == EINTR { continue }
+                return false
             }
+        }
 
-            // Lockdown framing: 4-byte big-endian length + XML plist.
-            guard let body = try? PropertyListSerialization.data(
-                fromPropertyList: ["Label": "iPadn", "Request": "QueryType"],
-                format: .xml, options: 0
-            ) else { return nil }
-            var frame = Data()
-            var frameLength = UInt32(body.count).bigEndian
-            withUnsafeBytes(of: &frameLength) { frame.append(contentsOf: $0) }
-            frame.append(body)
+        let connectResult = withUnsafePointer(to: &sin6) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                Darwin.connect(fd, sa, socklen_t(MemoryLayout<sockaddr_in6>.size))
+            }
+        }
+        if connectResult != 0 {
+            guard errno == EINPROGRESS, waitReady(POLLOUT) else { return false }
+            var soError: Int32 = 0
+            var length = socklen_t(MemoryLayout<Int32>.size)
+            guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &length) == 0, soError == 0 else {
+                return false
+            }
+        }
 
-            var sent = 0
-            while sent < frame.count {
-                let written = frame.withUnsafeBytes { buffer in
-                    Darwin.send(fd, buffer.baseAddress!.advanced(by: sent), frame.count - sent, 0)
-                }
-                if written > 0 {
-                    sent += written
-                } else if written < 0 && errno == EINTR {
+        guard let body = try? PropertyListSerialization.data(
+            fromPropertyList: ["Label": "iPadn", "Request": "QueryType"],
+            format: .xml, options: 0
+        ) else { return false }
+        var frame = Data()
+        var frameLength = UInt32(body.count).bigEndian
+        withUnsafeBytes(of: &frameLength) { frame.append(contentsOf: $0) }
+        frame.append(body)
+
+        var sent = 0
+        while sent < frame.count {
+            let written = frame.withUnsafeBytes { buffer in
+                Darwin.send(fd, buffer.baseAddress!.advanced(by: sent), frame.count - sent, 0)
+            }
+            if written > 0 {
+                sent += written
+            } else if written < 0 && errno == EINTR {
+                continue
+            } else if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                guard waitReady(POLLOUT) else { return false }
+            } else {
+                return false
+            }
+        }
+
+        func readExactly(_ count: Int) -> Data? {
+            var data = Data()
+            data.reserveCapacity(count)
+            var chunk = [UInt8](repeating: 0, count: min(count, 4096))
+            while data.count < count {
+                let wanted = min(chunk.count, count - data.count)
+                let received = Darwin.recv(fd, &chunk, wanted, 0)
+                if received > 0 {
+                    data.append(contentsOf: chunk[..<received])
+                } else if received < 0 && errno == EINTR {
                     continue
-                } else if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    guard waitReady(POLLOUT) else { return nil }
+                } else if received < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    guard waitReady(POLLIN) else { return nil }
                 } else {
                     return nil
                 }
             }
+            return data
+        }
 
-            func readExactly(_ count: Int) -> Data? {
-                var data = Data()
-                data.reserveCapacity(count)
-                var chunk = [UInt8](repeating: 0, count: min(count, 4096))
-                while data.count < count {
-                    let wanted = min(chunk.count, count - data.count)
-                    let received = Darwin.recv(fd, &chunk, wanted, 0)
-                    if received > 0 {
-                        data.append(contentsOf: chunk[..<received])
-                    } else if received < 0 && errno == EINTR {
-                        continue
-                    } else if received < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
-                        guard waitReady(POLLIN) else { return nil }
-                    } else {
-                        return nil
-                    }
-                }
-                return data
-            }
-
-            guard let header = readExactly(4) else { return nil }
-            let replyLength = (UInt32(header[0]) << 24) | (UInt32(header[1]) << 16)
-                | (UInt32(header[2]) << 8) | UInt32(header[3])
-            guard replyLength > 0, replyLength <= 1024 * 1024,
-                  let reply = readExactly(Int(replyLength)),
-                  let plist = try? PropertyListSerialization.propertyList(from: reply, options: [], format: nil) as? [String: Any]
-            else { return nil }
-            let type = plist["Type"] as? String ?? ""
-            let request = plist["Request"] as? String ?? ""
-            guard type.contains("lockdown") || request == "QueryType" else { return nil }
-            return target
-        }.value
+        guard let header = readExactly(4) else { return false }
+        let replyLength = (UInt32(header[0]) << 24) | (UInt32(header[1]) << 16)
+            | (UInt32(header[2]) << 8) | UInt32(header[3])
+        guard replyLength > 0, replyLength <= 1024 * 1024,
+              let reply = readExactly(Int(replyLength)),
+              let plist = try? PropertyListSerialization.propertyList(from: reply, options: [], format: nil) as? [String: Any]
+        else { return false }
+        let type = plist["Type"] as? String ?? ""
+        let request = plist["Request"] as? String ?? ""
+        return type.contains("lockdown") || request == "QueryType"
     }
 
     /// `probeClassicDirectLockdown` gated on a classic pairing being
     /// present, for the live status capsule.
-    static func probeClassicDirectLockdownIfPaired(timeout: TimeInterval = 1.0) async -> DirectLockdownTarget? {
+    static func probeClassicDirectLockdownIfPaired(timeout: TimeInterval = 3) async -> DirectLockdownTarget? {
         guard hasClassicPairingFile else { return nil }
         return await probeClassicDirectLockdown(timeout: timeout)
     }
@@ -1470,34 +1496,134 @@ enum NativeInstaller {
     /// before falling back to a full 2.2s Bonjour discovery so mDNS jitter never
     /// causes false-negative "Disconnected" flips.
 
-    /// Verified loopback check for the status rows: a bare TCP connect to
-    /// `10.7.0.1` proves nothing, because a proxy/VPN TUN without any
-    /// loopback route still accepts the connection and answers the
-    /// handshake itself (the hotspot + VPN false positive). Only a full
-    /// RSD lookup through the remote pairing — the device itself
-    /// answering over the tunnel — counts as connected. A pairing the
-    /// device actively rejects also proves the channel reached it; a
-    /// transport failure (timeout, reset, no route) does not. Without a
-    /// remote pairing there is no credential to handshake with, so the
-    /// channel cannot be verified and reports disconnected.
-    static func probeLoopbackVerified() async -> Bool {
-        guard hasRemotePairingFile, isSystemVersionSupported else { return false }
-        // Cheap TCP gate first so a plainly absent loopback fails fast
-        // instead of waiting out the full lookup's retries.
-        let tcp = await checkedLoopback()
-        guard tcp.reachable, !Task.isCancelled else { return false }
-        do {
-            _ = try await lookupOnRoute(
-                bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
-                route: .rsdLoopback
-            )
-            return true
-        } catch let failure as Failure {
-            return (failure.stage == "pairing" || failure.stage == "pairing_file")
-                && !isPairingTransportFailure(failure.detail)
-        } catch {
+    /// Loopback status check, BariStore-style echo probe: a random
+    /// token is sent to `10.7.0.1` both as a UDP datagram and over a
+    /// TCP connection to this app's own listener, in parallel; only
+    /// the token coming back verbatim proves a loopback tool reflected
+    /// the packet. A plain VPN TUN that merely accepts `10.7.0.1`
+    /// connections never echoes, so it cannot fake connected (the
+    /// hotspot + VPN false positive), and the answer lands in under a
+    /// second instead of the install-grade RSD lookup's long timeouts.
+    /// The full lookup still runs at install time, not for the row.
+    static func probeLoopbackEcho(wait: TimeInterval = 0.8) async -> Bool {
+        guard isSystemVersionSupported, !Task.isCancelled else { return false }
+        let token = Data("iPadn \(UInt64.random(in: .min ... .max))".utf8)
+        async let udp = Task.detached(priority: .utility) { udpEcho(token: token, wait: wait) }.value
+        async let tcp = Task.detached(priority: .utility) { tcpEcho(token: token, wait: wait) }.value
+        if await udp { return true }
+        return await tcp
+    }
+
+    private static func loopbackAddress(port: UInt16) -> sockaddr_in {
+        var sin = sockaddr_in()
+        sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        sin.sin_family = sa_family_t(AF_INET)
+        sin.sin_port = port.bigEndian
+        _ = "10.7.0.1".withCString { inet_pton(AF_INET, $0, &sin.sin_addr) }
+        return sin
+    }
+
+    private static func bindRandomPort(_ fd: Int32) -> UInt16? {
+        var sin = sockaddr_in()
+        sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        sin.sin_family = sa_family_t(AF_INET)
+        sin.sin_addr.s_addr = INADDR_ANY.bigEndian
+        let result = withUnsafePointer(to: &sin) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                Darwin.bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard result == 0 else { return nil }
+        var bound = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                getsockname(fd, sa, &length)
+            }
+        }
+        guard named == 0 else { return nil }
+        return UInt16(bigEndian: bound.sin_port)
+    }
+
+    private static func waitReadable(_ fd: Int32, deadline: Date) -> Bool {
+        while true {
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { return false }
+            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&pfd, 1, Int32(max(1, remaining * 1000)))
+            if ready > 0 { return (Int32(pfd.revents) & (POLLIN | POLLERR | POLLHUP)) != 0 }
+            if ready < 0 && errno == EINTR { continue }
             return false
         }
+    }
+
+    /// Datagram to `10.7.0.1:P` from port P comes back to the sender
+    /// when a loopback tool reflects every packet (LocalDevVPN style).
+    private static func udpEcho(token: Data, wait: TimeInterval) -> Bool {
+        let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        guard let port = bindRandomPort(fd) else { return false }
+        var target = loopbackAddress(port: port)
+        let connected = withUnsafePointer(to: &target) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                Darwin.connect(fd, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard connected == 0 else { return false }
+        let sent = token.withUnsafeBytes { Darwin.send(fd, $0.baseAddress, token.count, 0) }
+        guard sent == token.count else { return false }
+        let deadline = Date().addingTimeInterval(wait)
+        var received = Data()
+        var chunk = [UInt8](repeating: 0, count: 256)
+        while received.range(of: token) == nil {
+            guard waitReadable(fd, deadline: deadline) else { return false }
+            let count = Darwin.recv(fd, &chunk, chunk.count, 0)
+            guard count > 0 else { return false }
+            received.append(contentsOf: chunk[..<count])
+        }
+        return true
+    }
+
+    /// TCP connection to `10.7.0.1:P` reaches this app's own listener
+    /// on P when a proxy loopback reflects TCP alone (sing-box/mihomo
+    /// `loopback-address` style).
+    private static func tcpEcho(token: Data, wait: TimeInterval) -> Bool {
+        let server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard server >= 0 else { return false }
+        defer { close(server) }
+        guard let port = bindRandomPort(server), listen(server, 1) == 0 else { return false }
+        let deadline = Date().addingTimeInterval(wait)
+
+        let client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard client >= 0 else { return false }
+        defer { close(client) }
+        var timeout = timeval(tv_sec: Int(wait), tv_usec: Int32((wait - Double(Int(wait))) * 1_000_000))
+        _ = setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        _ = setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var target = loopbackAddress(port: port)
+        let connected = withUnsafePointer(to: &target) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                Darwin.connect(client, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard connected == 0 else { return false }
+        let sent = token.withUnsafeBytes { Darwin.send(client, $0.baseAddress, token.count, 0) }
+        guard sent == token.count else { return false }
+
+        guard waitReadable(server, deadline: deadline) else { return false }
+        let conn = accept(server, nil, nil)
+        guard conn >= 0 else { return false }
+        defer { close(conn) }
+        var received = Data()
+        var chunk = [UInt8](repeating: 0, count: 256)
+        while received.range(of: token) == nil {
+            guard waitReadable(conn, deadline: deadline) else { return false }
+            let count = Darwin.recv(conn, &chunk, chunk.count, 0)
+            guard count > 0 else { return false }
+            received.append(contentsOf: chunk[..<count])
+        }
+        return true
     }
 
     private static func checkedLoopback() async -> (reachable: Bool, port: UInt16, fromDiscovery: Bool, rejectedRemotePeerCount: Int) {

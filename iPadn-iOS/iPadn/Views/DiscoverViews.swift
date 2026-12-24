@@ -125,7 +125,7 @@ struct GrossingChartSection: View {
                     // like 正在搜索 (item 119); no skeleton card.
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("正在刷新").foregroundStyle(.secondary)
+                        Text("正在刷新").foregroundStyle(UX.Palette.secondaryText)
                     }
                     .frame(maxWidth: .infinity, minHeight: 420)
                     .listRowBackground(Color.clear)

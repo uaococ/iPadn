@@ -18,11 +18,11 @@ struct LiveContainerTip: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("在 LiveContainer 中使用")
-                        .font(.subheadline.weight(.semibold))
+                        .font(UX.Fonts.valueSemibold)
                     // The option keeps LiveContainer's own name in each language.
                     Text("在 LiveContainer 里长按 iPadn，打开设置中的「\(AppText.text("修复文件导入"))」。之后才能导入、导出安装包和诊断日志，一键安装也能弹出系统安装窗口。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(UX.Fonts.value)
+                        .foregroundStyle(UX.Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

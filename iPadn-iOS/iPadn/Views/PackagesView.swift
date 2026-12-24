@@ -344,8 +344,8 @@ struct PackagesView: View {
             }
             ForEach(importFailures) { job in
                 Text(verbatim: job.error ?? AppText.text("安装包未能添加"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(UX.Fonts.note)
+                    .foregroundStyle(UX.Palette.secondaryText)
             }
         }
     }
@@ -360,7 +360,7 @@ struct PackagesView: View {
                 }
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(UX.Palette.tertiaryText)
                     .frame(minWidth: 32, minHeight: 32)
             }
             .buttonStyle(.plain)
@@ -563,8 +563,8 @@ struct UnlinkedPackageView: View {
     var body: some View {
         List {
             Section {
-                Text(verbatim: url.lastPathComponent).font(.body.weight(.medium)).textSelection(.enabled)
-                Text("缺少处理记录，尚未确认校验结果。").foregroundStyle(.secondary)
+                Text(verbatim: url.lastPathComponent).font(UX.Fonts.bodyMedium).textSelection(.enabled)
+                Text("缺少处理记录，尚未确认校验结果。").foregroundStyle(UX.Palette.secondaryText)
             }
             Section {
                 NavigationLink { PackageInfoView(file: url) } label: { Label("安装包信息", systemImage: "info.circle") }
