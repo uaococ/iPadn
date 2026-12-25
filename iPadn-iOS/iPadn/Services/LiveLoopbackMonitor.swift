@@ -1,26 +1,30 @@
 import Foundation
 import Network
 
-/// Live probe of the native-install pairings and channels, reported
-/// separately per lane (BariStore pairing page): classic pairing,
-/// Wi-Fi direct channel, remote pairing and local loopback channel
-/// are four parallel lanes, each landing on its own. The direct
-/// probe runs once per round and is shared: the channel row settles
-/// the moment it lands, and classic verification reuses the same
-/// host and dial instead of dialling again. The channel is probed
-/// for real even with no classic pairing file imported.
+/// Live probe of the native-install pairings and channels
+/// (BariStore pairing page), three simple lanes:
+///
+/// - Classic + direct lane, in order: probe the Wi-Fi direct
+///   channel and publish its row the moment the probe lands, then
+///   verify the classic pairing over that same host and dial
+///   (no second probe). The channel is probed for real even with
+///   no classic pairing file imported.
+/// - Loopback lane: echo token, settles the loopback row.
+/// - Remote lane: stored-file validation, then a bounded verify
+///   when the loopback echoes.
+///
+/// Lanes run side by side and each row settles as its lane lands.
 /// Only a check that really passed is green; a file that could not
 /// be checked is grey unverified, a refused check or no file orange.
 ///
 /// Trigger rules (fixed 2026-12-25, the page used to sit on
 /// "checking" until tapped): entering the page starts one round and
-/// every further entry trigger joins that round instead of
-/// invalidating it. Only a real change — pairing import/removal or
-/// a channel tap — forces its own lane to recheck, and only that
-/// lane goes back to checking; lanes that already landed keep
-/// showing their result. Path-monitor callbacks recheck only when
-/// the network signature actually changed, debounced, and never
-/// discard a running round.
+/// further entry triggers join it instead of invalidating it. Only
+/// a real change — pairing import/removal or a channel tap — forces
+/// its lane to recheck, and only that lane's rows go back to
+/// checking. Path-monitor callbacks recheck only when the network
+/// signature actually changed, debounced, and never discard a
+/// running round.
 @MainActor
 final class LiveLoopbackMonitor: ObservableObject {
     static let shared = LiveLoopbackMonitor()
@@ -39,14 +43,12 @@ final class LiveLoopbackMonitor: ObservableObject {
         case disconnected
     }
 
-    /// One independent check lane per row.
     enum Lane: Hashable {
-        case classic
-        case direct
+        case classicDirect
         case loopback
         case remote
 
-        static let all: Set<Lane> = [.classic, .direct, .loopback, .remote]
+        static let all: Set<Lane> = [.classicDirect, .loopback, .remote]
     }
 
     @Published private(set) var classicState: PairingState = .checking
@@ -70,10 +72,6 @@ final class LiveLoopbackMonitor: ObservableObject {
     private var runningLanes: Set<Lane> = []
     private var pendingLanes: Set<Lane> = []
     private var laneTasks: [Lane: Task<Void, Never>] = [:]
-    /// The round's single direct probe, shared by the direct lane
-    /// (which publishes the channel row) and the classic lane
-    /// (which verifies over the same host and dial).
-    private var sharedDirectProbe: Task<NativeInstaller.DirectLockdownTarget?, Never>?
 
     /// Last network signature the path monitor reported; the first
     /// callback only records it (page entry already checks), later
@@ -133,8 +131,6 @@ final class LiveLoopbackMonitor: ObservableObject {
             laneTasks[lane]?.cancel()
         }
         laneTasks.removeAll()
-        sharedDirectProbe?.cancel()
-        sharedDirectProbe = nil
         runningLanes.removeAll()
         pendingLanes.removeAll()
     }
@@ -151,15 +147,14 @@ final class LiveLoopbackMonitor: ObservableObject {
     /// A pairing file was imported or removed: both pairing lanes
     /// recheck for real. A lane still running has its result made
     /// stale (it may describe the old file) and reruns when it ends;
-    /// the loopback channel lane is untouched.
+    /// the loopback lane is untouched.
     func recheckAfterPairingChange() {
-        forceLanes([.classic, .remote])
+        forceLanes([.classicDirect, .remote])
     }
 
-    /// Channel row tap: recheck that channel and the pairing whose
-    /// verdict depends on it, sharing one fresh probe.
+    /// Channel row tap: recheck that channel's lane.
     func recheckChannel(_ lane: Lane) {
-        forceLanes(lane == .loopback ? [.loopback, .remote] : [.direct, .classic])
+        forceLanes(lane == .loopback ? [.loopback, .remote] : [.classicDirect])
     }
 
     private func pathChanged(_ signature: PathSignature) {
@@ -205,23 +200,6 @@ final class LiveLoopbackMonitor: ObservableObject {
     private func startLanes(_ lanes: Set<Lane>) {
         guard !lanes.isEmpty else { return }
         isCellularOnly = NativeInstaller.isCellularOnlyActive()
-        // One direct probe per round, shared by both lanes that need
-        // it. A classic-only recheck (pairing import/removal) reuses
-        // the probe that already proved the channel instead of
-        // dialling again; anything else probes fresh.
-        var directProbe: Task<NativeInstaller.DirectLockdownTarget?, Never>?
-        if lanes.contains(.classic) || lanes.contains(.direct) {
-            if !lanes.contains(.direct), directState == .connected,
-               let shared = sharedDirectProbe {
-                directProbe = shared
-            } else {
-                let probe = Task.detached(priority: .utility) {
-                    await NativeInstaller.probeClassicDirectLockdown()
-                }
-                sharedDirectProbe = probe
-                directProbe = probe
-            }
-        }
         for lane in lanes {
             resetStates(for: lane)
             guard NativeInstaller.isSystemVersionSupported else {
@@ -232,7 +210,7 @@ final class LiveLoopbackMonitor: ObservableObject {
             let generation = laneGeneration[lane, default: 0]
             runningLanes.insert(lane)
             laneTasks[lane] = Task { @MainActor [weak self] in
-                await self?.runLane(lane, generation: generation, directProbe: directProbe)
+                await self?.runLane(lane, generation: generation)
                 self?.laneSettled(lane)
             }
         }
@@ -246,9 +224,8 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     private func resetStates(for lane: Lane) {
         switch lane {
-        case .classic:
+        case .classicDirect:
             classicState = .checking
-        case .direct:
             directState = .checking
         case .loopback:
             loopbackState = .checking
@@ -259,9 +236,8 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     private func settleUnsupported(_ lane: Lane) {
         switch lane {
-        case .classic:
+        case .classicDirect:
             classicState = NativeInstaller.hasClassicPairingFile ? .unverified : .none
-        case .direct:
             directState = .disconnected
         case .loopback:
             loopbackState = .disconnected
@@ -276,47 +252,33 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     // MARK: - Lanes
 
-    private func runLane(
-        _ lane: Lane, generation: Int,
-        directProbe: Task<NativeInstaller.DirectLockdownTarget?, Never>?
-    ) async {
+    private func runLane(_ lane: Lane, generation: Int) async {
         switch lane {
-        case .classic: await runClassicLane(generation: generation, directProbe: directProbe)
-        case .direct: await runDirectLane(generation: generation, directProbe: directProbe)
+        case .classicDirect: await runClassicDirectLane(generation: generation)
         case .loopback: await runLoopbackLane(generation: generation)
         case .remote: await runRemoteLane(generation: generation)
         }
     }
 
-    /// The shared probe alone settles the channel row, the moment it
-    /// lands — no pairing file needed, no waiting for verification.
-    private func runDirectLane(
-        generation: Int,
-        directProbe: Task<NativeInstaller.DirectLockdownTarget?, Never>?
-    ) async {
-        let target = await directProbe?.value ?? nil
-        guard isCurrent(.direct, generation) else { return }
+    /// Direct channel first, classic verification after, one dial:
+    /// the probe settles the channel row as soon as it lands, then
+    /// the session verdict reuses that same host and dial. With no
+    /// classic file the channel still shows its real state and the
+    /// pairing row settles as none.
+    private func runClassicDirectLane(generation: Int) async {
+        let target = await NativeInstaller.probeClassicDirectLockdown()
+        guard isCurrent(.classicDirect, generation) else { return }
         if let target {
             directState = .connected
             directViaHotspot = target.isHotspot
         } else {
             directState = .disconnected
         }
-    }
 
-    /// Stored-file validation, then a session-only verdict
-    /// (BariStore) over the round's shared direct probe — same host,
-    /// same dial, no second probe — before the pairing row may go
-    /// green. The channel row is the direct lane's business; this
-    /// lane never touches it.
-    private func runClassicLane(
-        generation: Int,
-        directProbe: Task<NativeInstaller.DirectLockdownTarget?, Never>?
-    ) async {
         let validation = await Task.detached(priority: .utility) {
             NativeInstaller.storedPairingValidation(.classic)
         }.value
-        guard isCurrent(.classic, generation) else { return }
+        guard isCurrent(.classicDirect, generation) else { return }
         switch validation {
         case nil:
             classicIssue = nil
@@ -326,14 +288,12 @@ final class LiveLoopbackMonitor: ObservableObject {
             classicState = .failed
         case .valid:
             classicIssue = nil
-            guard let target = await directProbe?.value ?? nil else {
-                guard isCurrent(.classic, generation) else { return }
+            guard let target else {
                 classicState = .unverified
                 return
             }
-            guard isCurrent(.classic, generation) else { return }
             let outcome = await NativeInstaller.verifyClassicPairing(target: target)
-            guard isCurrent(.classic, generation) else { return }
+            guard isCurrent(.classicDirect, generation) else { return }
             classicState = outcome == .verified ? .verified
                 : outcome == .failed ? .failed : .unverified
         }
