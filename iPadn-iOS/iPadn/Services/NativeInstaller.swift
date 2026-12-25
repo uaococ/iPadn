@@ -228,6 +228,7 @@ enum NativeInstaller {
     private static let pairCancelFunction = symbol("iPadnNativePairCancel", as: CancelFunction.self)
     private static let listFunction = symbol("iPadnNativeList", as: LookupFunction.self)
     private static let uninstallFunction = symbol("iPadnNativeUninstall", as: LookupFunction.self)
+    private static let verifyClassicSessionFunction = symbol("iPadnNativeVerifyClassicSession", as: LookupFunction.self)
 
     /// This build can list the apps installed on the device.
     static var listingIsAvailable: Bool { isAvailable && listFunction != nil }
@@ -1960,22 +1961,47 @@ enum NativeInstaller {
         case verified, unverified, failed
     }
 
-    /// Full classic session verdict (StartSession + TLS + heartbeat
-    /// first Marco in Rust, then installation_proxy lookup): the
-    /// pairing row is green only when this really passed. A busy
-    /// gate (install running) or a channel that never answers is
-    /// unverified, never failed; a pairing refusal is failed.
+    /// Classic pairing verdict, BariStore-style: build the lockdown
+    /// session only (dial, StartSession + TLS, heartbeat first
+    /// Marco answered in Rust), then close — no installation_proxy,
+    /// no app lookup, so the row lands in about a second on Wi-Fi.
+    /// Installing still runs the full lookup. Bounded at 12 s like
+    /// the remote verdict: a busy gate, a timeout or a channel that
+    /// never answers is unverified, never failed; an explicit
+    /// pairing refusal is failed.
     static func verifyClassicPairing(target: DirectLockdownTarget) async -> PairingVerifyOutcome {
-        gate.lock(); let busy = running; gate.unlock()
-        guard !busy else { return .unverified }
+        guard let verifyClassicSessionFunction else { return .unverified }
         let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot, boundLoopback: target.boundLoopback)
-        do {
-            _ = try await lookupOnRoute(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn", route: route)
-            return .verified
-        } catch let failure as Failure {
-            return ["pairing", "pairing_file"].contains(failure.stage) ? .failed : .unverified
-        } catch {
-            return .unverified
+        return await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
+            group.addTask {
+                guard let token = tryAcquireGate() else { return .unverified }
+                defer { end(token: token) }
+                do {
+                    let body = try request(
+                        bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
+                        package: nil, route: route, port: lockdownPort
+                    )
+                    _ = try await withTaskCancellationHandler {
+                        try await runBlocking {
+                            try decode(body.withCString { verifyClassicSessionFunction($0) })
+                        }
+                    } onCancel: {
+                        cancelIfActive(token)
+                    }
+                    return .verified
+                } catch let failure as Failure {
+                    return ["pairing", "pairing_file"].contains(failure.stage) ? .failed : .unverified
+                } catch {
+                    return .unverified
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? .unverified
         }
     }
 

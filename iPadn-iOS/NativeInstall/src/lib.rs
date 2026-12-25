@@ -850,6 +850,26 @@ pub unsafe extern "C" fn iPadnNativeLookup(request: *const c_char) -> *mut c_cha
     })
 }
 
+/// Classic pairing verdict only (BariStore): dial lockdownd, run
+/// `start_session` with the classic pair record and answer the
+/// heartbeat's first Marco, then close. No installation_proxy, no
+/// app lookup — installing still does the full lookup. The caller
+/// caps the wait and cancels through `iPadnNativeCancel`.
+///
+/// # Safety
+/// `request` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iPadnNativeVerifyClassicSession(request: *const c_char) -> *mut c_char {
+    CANCELLED.store(false, Ordering::SeqCst);
+    run(request, |request: Request| async move {
+        if request.transport.as_deref() != Some("lockdown") {
+            return Err(failure("request", "classic session verify needs lockdown transport"));
+        }
+        let _session = cancellable(Box::pin(connect_lockdown(&request))).await?;
+        Ok(json!({ "ok": true }))
+    })
+}
+
 /// Connects and reports every app the user installed.
 ///
 /// # Safety
