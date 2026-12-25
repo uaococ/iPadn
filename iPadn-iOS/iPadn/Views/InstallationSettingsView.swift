@@ -149,7 +149,7 @@ struct InstallationSettingsView: View {
                                has: hasClassicPairingFile, state: loopback.classicState,
                                identifier: "installation.pairing-classic")
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
-                               lane: .classicDirect, state: loopback.directState,
+                               state: loopback.directState,
                                identifier: "installation.direct-channel-status")
                 } header: { Text("原生安装") } footer: {
                     if let classicIssue = loopback.classicIssue {
@@ -161,7 +161,7 @@ struct InstallationSettingsView: View {
                                has: hasRemotePairingFile, state: loopback.remoteState,
                                identifier: "installation.pairing-remote")
                     channelRow(title: "本机回环通道", systemImage: "arrow.triangle.2.circlepath",
-                               lane: .loopback, state: loopback.loopbackState,
+                               state: loopback.loopbackState,
                                identifier: "installation.loopback-live-status")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
@@ -324,7 +324,7 @@ struct InstallationSettingsView: View {
                 // direct / external / disconnected without leaving the page.
                 refreshPairingState()
                 if NativeInstaller.isSystemVersionSupported {
-                    loopback.recheckAfterPairingChange()
+                    loopback.beginLiveCheck()
                 }
             }
             .compatibleOnChange(of: pairing.phase) { phase in
@@ -506,12 +506,11 @@ struct InstallationSettingsView: View {
     }
 
     /// Channel row grouped under its pairing; tapping rechecks
-    /// that channel's lane only.
+    /// every lane, all four capsules back to checking first.
     private func channelRow(title: LocalizedStringKey, systemImage: String,
-                            lane: LiveLoopbackMonitor.Lane,
                             state: LiveLoopbackMonitor.ChannelState,
                             identifier: String) -> some View {
-        Button { loopback.recheckChannel(lane) } label: {
+        Button { loopback.beginLiveCheck() } label: {
             HStack(spacing: 8) {
                 Label(title, systemImage: systemImage)
                     .lineLimit(1)
@@ -697,7 +696,7 @@ struct InstallationSettingsView: View {
     }
     /// Automatic channel check feeding the two channel rows: runs on
     /// entering the native page. Pairing import / removal and channel
-    /// taps check their own lane through the monitor directly.
+    /// taps recheck every lane through the monitor directly.
     private func checkConnection() {
         loopback.beginLiveCheck()
     }

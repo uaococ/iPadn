@@ -121,20 +121,13 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     // MARK: - Triggers
 
-    /// Page entry: check every lane.
+    /// Every trigger (page entry, channel row tap, pairing import
+    /// or removal) checks every lane again, BariStore style: all
+    /// four capsules go back to checking first, then each lane
+    /// settles its own capsule as it lands. No previous result is
+    /// kept on screen.
     func beginLiveCheck() {
         startLanes(Lane.all)
-    }
-
-    /// A pairing file was imported or removed: both pairing lanes
-    /// check again right away.
-    func recheckAfterPairingChange() {
-        startLanes([.classicDirect, .remote])
-    }
-
-    /// Channel row tap: check that channel's lane again.
-    func recheckChannel(_ lane: Lane) {
-        startLanes(lane == .loopback ? [.loopback, .remote] : [.classicDirect])
     }
 
     private func pathChanged(_ signature: PathSignature) {
@@ -151,7 +144,7 @@ final class LiveLoopbackMonitor: ObservableObject {
         pathDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             guard !Task.isCancelled, let self else { return }
-            self.startLanes(Lane.all)
+            self.beginLiveCheck()
         }
     }
 
@@ -159,8 +152,13 @@ final class LiveLoopbackMonitor: ObservableObject {
 
     private func startLanes(_ lanes: Set<Lane>) {
         isCellularOnly = NativeInstaller.isCellularOnlyActive()
+        // All four capsules back to checking up front, before any
+        // lane starts, so no stale result stays visible.
+        classicState = .checking
+        directState = .checking
+        remoteState = .checking
+        loopbackState = .checking
         for lane in lanes {
-            resetStates(for: lane)
             guard NativeInstaller.isSystemVersionSupported else {
                 settleUnsupported(lane)
                 continue
@@ -171,17 +169,6 @@ final class LiveLoopbackMonitor: ObservableObject {
         }
     }
 
-    private func resetStates(for lane: Lane) {
-        switch lane {
-        case .classicDirect:
-            classicState = .checking
-            directState = .checking
-        case .loopback:
-            loopbackState = .checking
-        case .remote:
-            remoteState = .checking
-        }
-    }
 
     private func settleUnsupported(_ lane: Lane) {
         switch lane {
