@@ -355,6 +355,7 @@ async fn open_classic_session(
         pairing,
         legacy,
         heartbeat,
+        developer_mode,
     })
 }
 
