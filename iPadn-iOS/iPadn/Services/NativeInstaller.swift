@@ -1357,6 +1357,11 @@ enum NativeInstaller {
 
     // MARK: Preflight Diagnostics
 
+    private static let cachedPortLock = NSLock()
+    private static var lastKnownLocalPort: UInt16?
+    private static let persistedPortKey = "ipadn.nativeInstaller.remotedPort"
+    private static let persistedBootTimeKey = "ipadn.nativeInstaller.remotedBootTime"
+
     private static func currentBootTimeSeconds() -> Int64? {
         var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
         var tv = timeval()

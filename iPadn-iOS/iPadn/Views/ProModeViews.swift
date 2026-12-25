@@ -78,7 +78,7 @@ struct CredentialsView: View {
         UIPasteboard.general.setItems([[UTType.plainText.identifier: value]], options: options)
         copiedKey = key
         UX.success()
-        store.infoMessage = AppText.text(notice)
+        store.infoMessage = notice
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             if copiedKey == key { copiedKey = nil }

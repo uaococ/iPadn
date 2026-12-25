@@ -216,6 +216,7 @@ final class DownloadActivity {
             manager.syncLiveActivityKeepAlive()
         }
         let current = activity as? Activity<DownloadActivityAttributes>
+        let shownSnapshots = allSnapshots.filter { shownKeys.contains($0.key) }
 
         if active.isEmpty {
             stopTimer()
@@ -322,7 +323,7 @@ final class DownloadActivity {
             await MainActor.run {
                 owner.requestInFlight = false
                 guard let created else { return }
-                guard owner.owner.activity == nil, !owner.hasContinuedProcessingTask else {
+                guard owner.activity == nil, !owner.hasContinuedProcessingTask else {
                     Task { await created.end(nil, dismissalPolicy: .immediate) }
                     return
                 }
@@ -543,7 +544,7 @@ final class DownloadActivity {
         finishingActivity = activity
         let task = BackgroundTime()
         let inBackground = UIApplication.shared.applicationState != .active
-        let shouldAlert = inBackground && [2, 5, 6, 8].contains(state.phase)
+        let shouldAlert = inBackground && [2, 8].contains(state.phase)
         let completionAlert = shouldAlert ? Self.alert(state) : nil
         activityLog.notice("LA finish phase \(state.phase) bg=\(inBackground) alert=\(shouldAlert)")
         finishingTask = Task { [weak self] in
@@ -692,6 +693,12 @@ final class DownloadActivity {
     @available(iOS 16.2, *)
     private static func staleDate(_ state: DownloadActivityAttributes.ContentState) -> Date? {
         return [0, 1, 3].contains(state.phase) ? Date().addingTimeInterval(180) : nil
+    }
+
+    @available(iOS 16.2, *)
+    private static func alert(_ state: DownloadActivityAttributes.ContentState) -> AlertConfiguration {
+        let title: LocalizedStringResource = state.phase == 8 ? "下载失败" : "下载完成"
+        return AlertConfiguration(title: title, body: LocalizedStringResource(String.LocalizationValue(state.name)), sound: .default)
     }
 
     private func startTimer() {
