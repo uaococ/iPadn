@@ -183,7 +183,7 @@ impl Drop for Session {
 impl Session {
     async fn open_installation_proxy(&mut self) -> Result<InstallationProxyClient, IdeviceError> {
         match self {
-            Session::Rsd { adapter, handshake } => {
+            Session::Rsd { adapter, handshake, .. } => {
                 InstallationProxyClient::connect_rsd(adapter, handshake).await
             }
             Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
@@ -203,7 +203,7 @@ impl Session {
 
     async fn open_afc(&mut self) -> Result<AfcClient, IdeviceError> {
         match self {
-            Session::Rsd { adapter, handshake } => AfcClient::connect_rsd(adapter, handshake).await,
+            Session::Rsd { adapter, handshake, .. } => AfcClient::connect_rsd(adapter, handshake).await,
             Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
                 let idev = open_lockdown_service(
                     lockdown,
