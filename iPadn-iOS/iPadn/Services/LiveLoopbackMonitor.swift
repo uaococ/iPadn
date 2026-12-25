@@ -56,6 +56,9 @@ final class LiveLoopbackMonitor: ObservableObject {
     /// card and never auto-dismissed while the file stays.
     @Published private(set) var classicIssue: String?
     @Published private(set) var remoteIssue: String?
+    /// Developer Mode as last asked over a live classic session;
+    /// nil = not asked / device did not say.
+    @Published private(set) var developerMode: Bool?
     @Published private(set) var isCellularOnly = false
     @Published private(set) var directViaHotspot = false
 
@@ -64,6 +67,10 @@ final class LiveLoopbackMonitor: ObservableObject {
     private var monitorRefCount = 0
 
     private var laneTasks: [Task<Void, Never>] = []
+    /// Single-flight per lane (ucoooa, 2026-12-25): a lane already
+    /// running is not started again; its result settles the row.
+    /// No stale-result discarding, no queued rechecks.
+    private var runningLanes: Set<Lane> = []
 
     /// Last network signature the path monitor reported; the first
     /// callback only records it (page entry already checks), later
@@ -117,6 +124,7 @@ final class LiveLoopbackMonitor: ObservableObject {
         pathDebounceTask = nil
         laneTasks.forEach { $0.cancel() }
         laneTasks.removeAll()
+        runningLanes.removeAll()
     }
 
     // MARK: - Triggers
@@ -158,13 +166,18 @@ final class LiveLoopbackMonitor: ObservableObject {
         directState = .checking
         remoteState = .checking
         loopbackState = .checking
+        classicIssue = nil
+        remoteIssue = nil
         for lane in lanes {
             guard NativeInstaller.isSystemVersionSupported else {
                 settleUnsupported(lane)
                 continue
             }
+            guard !runningLanes.contains(lane) else { continue }
+            runningLanes.insert(lane)
             laneTasks.append(Task { @MainActor [weak self] in
                 await self?.runLane(lane)
+                self?.runningLanes.remove(lane)
             })
         }
     }
@@ -223,8 +236,13 @@ final class LiveLoopbackMonitor: ObservableObject {
                 return
             }
             let outcome = await NativeInstaller.verifyClassicPairing(target: target)
-            classicState = outcome == .verified ? .verified
-                : outcome == .failed ? .failed : .unverified
+            switch outcome {
+            case .verified(let mode):
+                developerMode = mode
+                classicState = .verified
+            case .failed: classicState = .failed
+            case .unverified: classicState = .unverified
+            }
         }
     }
 
@@ -252,8 +270,11 @@ final class LiveLoopbackMonitor: ObservableObject {
             let looped = await NativeInstaller.probeLoopbackEcho()
             if looped {
                 let outcome = await NativeInstaller.verifyRemotePairing()
-                remoteState = outcome == .verified ? .verified
-                    : outcome == .failed ? .failed : .unverified
+                switch outcome {
+                case .verified: remoteState = .verified
+                case .failed: remoteState = .failed
+                case .unverified: remoteState = .unverified
+                }
             } else {
                 remoteState = .unverified
             }

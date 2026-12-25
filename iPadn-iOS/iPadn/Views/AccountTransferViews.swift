@@ -44,11 +44,11 @@ struct BackupExportSheet: View {
                             .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(UX.Palette.secondaryText)
                     }
-                } header: {
+                } header: { Group {
                     Text("完整备份内容")
-                } footer: {
+                }.font(UX.Fonts.section) } footer: { Group {
                     Text("包含设置、版本来源、关注与应用记录、最近搜索，以及 Apple 账号登录状态与设备信息；不包含已下载的安装包。")
-                }
+                }.font(UX.Fonts.note) }
 
                 Section {
                     HStack(spacing: 8) {
@@ -112,13 +112,13 @@ struct BackupExportSheet: View {
                             .font(UX.Fonts.capsule)
                             .foregroundStyle(UX.Semantic.dangerText)
                     }
-                } header: {
+                } header: { Group {
                     Text("文件保护（可选）")
-                } footer: {
+                }.font(UX.Fonts.section) } footer: { Group {
                     Text(password.isEmpty
                          ? "留空将直接导出未加密备份（包含账号登录信息），请仅保存在安全可信的位置。"
                          : "将使用你设置的密码加密整个备份文件，导入时需要输入此密码解锁。")
-                }
+                }.font(UX.Fonts.note) }
             }
             .disabled(exporting)
             .toolPage()
@@ -236,11 +236,11 @@ struct EncryptedBackupPasswordSheet: View {
                             .font(UX.Fonts.capsule)
                             .foregroundStyle(UX.Semantic.dangerText)
                     }
-                } header: {
+                } header: { Group {
                     Text("输入解锁密码")
-                } footer: {
+                }.font(UX.Fonts.section) } footer: { Group {
                     Text("此备份已加密，请输入导出时设置的密码以解锁并预览内容。")
-                }
+                }.font(UX.Fonts.note) }
             }
             .disabled(unlocking)
             .onAppear { focused = true }
@@ -319,21 +319,21 @@ struct UnifiedBackupImportSheet: View {
                                 .foregroundStyle(UX.Palette.secondaryText)
                         }
                     }
-                } header: {
+                } header: { Group {
                     Text("文件信息")
-                } footer: {
+                }.font(UX.Fonts.section) } footer: { Group {
                     Text(footerText)
-                }
+                }.font(UX.Fonts.note) }
 
                 if preview.deviceGUID != nil || preview.hasStoreProofs {
                     Section {
                         Toggle("恢复设备标识（GUID）与商店凭证", isOn: $restoreDeviceIdentity)
                             .accessibilityIdentifier("settings.backup.restore-device-identity")
-                    } header: {
+                    } header: { Group {
                         Text("设备与会话一致性")
-                    } footer: {
+                    }.font(UX.Fonts.section) } footer: { Group {
                         Text("建议保持开启。恢复后可直接使用备份中的 Cookie 与令牌下载或获取版本列表，无需逐个重新登录。")
-                    }
+                    }.font(UX.Fonts.note) }
                 }
 
                 if preview.duplicateAccountCount > 0 {
@@ -347,14 +347,14 @@ struct UnifiedBackupImportSheet: View {
                         }
                         .pickerStyle(.inline)
                         .accessibilityIdentifier("settings.backup.conflict-policy")
-                    } header: {
+                    } header: { Group {
                         Text("发现 \(preview.duplicateAccountCount) 个本机已存在账号")
                             .monospacedDigit()
-                    } footer: {
+                    }.font(UX.Fonts.section) } footer: { Group {
                         Text(preview.includesSensitiveCredentials
                              ? "选择仅新增时不会覆盖本机已登录账号；选择覆盖将使用备份中的登录信息替换已有账号。"
                              : "旧版仅含基础信息的备份不会覆盖本机已登录的账号状态。")
-                    }
+                    }.font(UX.Fonts.note) }
                 }
 
                 if !preview.accountEntries.isEmpty {
@@ -378,7 +378,7 @@ struct UnifiedBackupImportSheet: View {
                                         ? (entry.hasCookie ? AppText.text("含 Cookie · 令牌已就绪") : AppText.text("含令牌 · 会话已就绪"))
                                         : AppText.text("无凭据 · 需重新登录")
                                     Text(verbatim: [regionPart, credPart].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption2)
+                                        .font(UX.Fonts.capsule)
                                         .foregroundStyle(UX.Palette.secondaryText)
                                         .lineLimit(2)
                                 }
@@ -390,9 +390,9 @@ struct UnifiedBackupImportSheet: View {
                             }
                             .padding(.vertical, 2)
                         }
-                    } header: {
+                    } header: { Group {
                         Text("账号列表")
-                    }
+                    }.font(UX.Fonts.section) }
                 }
             }
             .toolPage()

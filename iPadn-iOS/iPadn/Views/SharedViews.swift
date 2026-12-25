@@ -893,20 +893,20 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var vectorTabBarUnavailable = false
     @State private var splitVisibility: NavigationSplitViewVisibility = .detailOnly
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
         let symbol: String
+        let selectedSymbol: String
         let kind: RevealAnimationKind
     }
 
-    private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", kind: .tabSearch)
-    private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let packagesDestination = Destination(id: .packages, title: "解密", symbol: "shippingbox.fill", kind: .tabPackages)
-    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag.fill", kind: .tabPurchased)
-    private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape.fill", kind: .tabAccount)
+    private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", selectedSymbol: "magnifyingglass", kind: .tabSearch)
+    private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle", selectedSymbol: "arrow.down.circle.fill", kind: .tabDownloads)
+    private let packagesDestination = Destination(id: .packages, title: "解密", symbol: "shippingbox", selectedSymbol: "shippingbox.fill", kind: .tabPackages)
+    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag", selectedSymbol: "bag.fill", kind: .tabPurchased)
+    private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape", selectedSymbol: "gearshape.fill", kind: .tabAccount)
 
     /// 已购 sits between 搜索 and 下载; 解密 sits between 下载 and 设置.
     private var destinations: [Destination] {
@@ -988,8 +988,8 @@ struct RootView: View {
                         selectedID: tabs.id,
                         reduceMotion: reduceMotion,
                         kinds: destinations.map(\.kind),
-                        enableVectorIcons: !vectorTabBarUnavailable,
-                        onVectorFallback: { vectorTabBarUnavailable = true },
+                        enableVectorIcons: false,
+                        onVectorFallback: {},
                         isRootVisible: {
                             // Root-page gate for the selected tab:
                             // 搜索 (item 89) and 已购 (item 124).
@@ -1139,20 +1139,20 @@ struct RootView: View {
     @available(iOS 18.0, *)
     @ViewBuilder private var iPadAdaptableTabView: some View {
         TabView(selection: tabSelectionBinding) {
-            Tab(searchDestination.title, systemImage: searchDestination.symbol, value: TabID.search) {
+            Tab(searchDestination.title, systemImage: tabs.id == searchDestination.id ? searchDestination.selectedSymbol : searchDestination.symbol, value: TabID.search) {
                 pageStack(.search)
             }
-            Tab(purchasedDestination.title, systemImage: purchasedDestination.symbol, value: TabID.purchased) {
+            Tab(purchasedDestination.title, systemImage: tabs.id == purchasedDestination.id ? purchasedDestination.selectedSymbol : purchasedDestination.symbol, value: TabID.purchased) {
                 pageStack(.purchased)
             }
-            Tab(downloadsDestination.title, systemImage: downloadsDestination.symbol, value: TabID.downloads) {
+            Tab(downloadsDestination.title, systemImage: tabs.id == downloadsDestination.id ? downloadsDestination.selectedSymbol : downloadsDestination.symbol, value: TabID.downloads) {
                 pageStack(.downloads)
             }
             .badge(downloadsBadge)
-            Tab(packagesDestination.title, systemImage: packagesDestination.symbol, value: TabID.packages) {
+            Tab(packagesDestination.title, systemImage: tabs.id == packagesDestination.id ? packagesDestination.selectedSymbol : packagesDestination.symbol, value: TabID.packages) {
                 pageStack(.packages)
             }
-            Tab(accountsDestination.title, systemImage: accountsDestination.symbol, value: TabID.accounts) {
+            Tab(accountsDestination.title, systemImage: tabs.id == accountsDestination.id ? accountsDestination.selectedSymbol : accountsDestination.symbol, value: TabID.accounts) {
                 pageStack(.accounts)
             }
         }
@@ -1167,7 +1167,7 @@ struct RootView: View {
             List(selection: sidebarSelectionBinding) {
                 Section {
                     ForEach(destinations, id: \.id) { item in
-                        Label(item.title, systemImage: item.symbol)
+                        Label(item.title, systemImage: tabs.id == item.id ? item.selectedSymbol : item.symbol)
                             .badge(item.id == .downloads ? downloadsBadge : 0)
                             .tag(item.id)
                     }
@@ -1232,12 +1232,10 @@ struct RootView: View {
                 .id("\(id.rawValue)-\(store.navResetRevision)")
         }
     }
+    /// Bottom bar: outline when unselected, filled when selected
+    /// (ucoooa, 2026-12-25). Settings is the standard gearshape.
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
-        if !vectorTabBarUnavailable, RevealAnimationLibrary.syncLoad(item.kind) != nil {
-            Label { Text(item.title) } icon: { Image(uiImage: TabVectorIconView.placeholderImage) }
-        } else {
-            Label(item.title, systemImage: item.symbol)
-        }
+        Label(item.title, systemImage: tabs.id == item.id ? item.selectedSymbol : item.symbol)
     }
     @ViewBuilder private func page(_ id: TabID) -> some View {
         switch id {

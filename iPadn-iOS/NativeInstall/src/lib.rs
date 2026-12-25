@@ -37,8 +37,8 @@ mod pairing;
 const STAGING_DIRECTORY: &str = "PublicStaging";
 const STAGED_PACKAGE: &str = "PublicStaging/ipadn-native.ipa";
 const UPLOAD_CHUNK: usize = 1024 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(6);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(30);
 const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REPLY: u32 = 64 * 1024 * 1024;
@@ -133,6 +133,7 @@ enum Session {
     Rsd {
         adapter: AdapterHandle,
         handshake: RsdHandshake,
+        developer_mode: Option<bool>,
     },
     Lockdown {
         ip: IpAddr,
@@ -141,7 +142,34 @@ enum Session {
         pairing: PairingFile,
         legacy: bool,
         heartbeat: Option<tokio::task::JoinHandle<()>>,
+        developer_mode: Option<bool>,
     },
+}
+
+impl Session {
+    fn developer_mode(&self) -> Option<bool> {
+        match self {
+            Session::Rsd { developer_mode, .. } => *developer_mode,
+            Session::Lockdown { developer_mode, .. } => *developer_mode,
+        }
+    }
+}
+
+/// Developer Mode as BariStore asks it: lockdown GetValue
+/// `com.apple.security.mac.amfi` / `DeveloperModeStatus`.
+/// None when the device does not say; never blocks on its own.
+async fn developer_mode(lockdown: &mut LockdownClient) -> Option<bool> {
+    let value = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        lockdown.get_value(
+            Some("DeveloperModeStatus"),
+            Some("com.apple.security.mac.amfi"),
+        ),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    value.as_boolean()
 }
 
 impl Drop for Session {
@@ -286,6 +314,7 @@ async fn open_classic_session(
         .await
         .map_err(|_| failure("pairing", "timed out"))?
         .map_err(fail("pairing"))?;
+    let developer_mode = developer_mode(&mut lockdown).await;
 
     // Heartbeat strict: the session is usable only when the
     // heartbeat service starts and its first Marco is answered
@@ -329,19 +358,43 @@ async fn open_classic_session(
     })
 }
 
+/// Remote pairing verdict only (BariStore): pair-verify over the
+/// loopback, no tunnel, no installation_proxy. Installing still
+/// opens the full tunnel through `connect_rsd`.
+async fn verify_remote_pairing(request: &Request) -> Result<(), Failure> {
+    let mut client = remote_pairing_client(request).await?;
+    let mut pairing = RpPairingFile::read_from_file(&request.pairing_file)
+        .await
+        .map_err(fail("pairing_file"))?;
+    tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        client.attempt_pair_verify().await?;
+        client.validate_pairing(&mut pairing).await
+    })
+    .await
+    .map_err(|_| failure("pairing", "timed out"))?
+    .map_err(fail("pairing"))
+}
+
+async fn remote_pairing_client(
+    request: &Request,
+) -> Result<RemotePairingClient<RpPairingSocket<tokio::net::TcpStream>>, Failure> {
+    let ip: IpAddr = request.host.parse().map_err(fail("request"))?;
+    let address = SocketAddr::new(ip, request.port);
+    let hostname = request.hostname.as_deref().unwrap_or("iPadn");
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address))
+        .await
+        .map_err(|_| failure("connect", "timed out"))?
+        .map_err(fail("connect"))?;
+    Ok(RemotePairingClient::new(RpPairingSocket::new(stream), hostname))
+}
+
 async fn connect_rsd(request: &Request) -> Result<Session, Failure> {
     let ip: IpAddr = request.host.parse().map_err(fail("request"))?;
     let address = SocketAddr::new(ip, request.port);
     let mut pairing = RpPairingFile::read_from_file(&request.pairing_file)
         .await
         .map_err(fail("pairing_file"))?;
-    let hostname = request.hostname.as_deref().unwrap_or("iPadn");
-
-    let stream = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address))
-        .await
-        .map_err(|_| failure("connect", "timed out"))?
-        .map_err(fail("connect"))?;
-    let mut client = RemotePairingClient::new(RpPairingSocket::new(stream), hostname);
+    let mut client = remote_pairing_client(request).await?;
 
     // Verify only. A rejected file must not start a new pairing: that would
     // raise a trust prompt and silently replace the user's file.
@@ -379,8 +432,12 @@ async fn open_tunnel(
     adapter.set_mss(mtu.clamp(576, 8192) - 60);
     let mut adapter = adapter.to_async_handle();
     let stream = Box::pin(adapter.connect(rsd_port)).await?;
-    let handshake = Box::pin(RsdHandshake::new(stream)).await?;
-    Ok(Session::Rsd { adapter, handshake })
+    let mut handshake = Box::pin(RsdHandshake::new(stream)).await?;
+    let developer_mode = match LockdownClient::connect_rsd(&mut adapter, &mut handshake).await {
+        Ok(mut lockdown) => developer_mode(&mut lockdown).await,
+        Err(_) => None,
+    };
+    Ok(Session::Rsd { adapter, handshake, developer_mode })
 }
 
 /// installation_proxy frames each plist with a big-endian length. The crate
@@ -614,6 +671,9 @@ async fn install(request: &Request, progress: Progress) -> Result<Json, Failure>
     let package = request.ipa.as_deref().ok_or_else(|| failure("request", "missing ipa"))?;
     progress.report(PHASE_CONNECT, 0, 1);
     let mut session = cancellable(Box::pin(connect(request))).await?;
+    if session.developer_mode() == Some(false) {
+        return Err(failure("developer_mode", "Developer Mode is off"));
+    }
     let before = cancellable(Box::pin(checked_lookup(&mut session, &request.bundle_id))).await?;
     progress.report(PHASE_CONNECT, 1, 1);
 
@@ -810,7 +870,23 @@ pub unsafe extern "C" fn iPadnNativeVerifyClassicSession(request: *const c_char)
         if request.transport.as_deref() != Some("lockdown") {
             return Err(failure("request", "classic session verify needs lockdown transport"));
         }
-        let _session = cancellable(Box::pin(connect_lockdown(&request))).await?;
+        let session = cancellable(Box::pin(connect_lockdown(&request))).await?;
+        Ok(json!({ "ok": true, "developer_mode": session.developer_mode() }))
+    })
+}
+
+/// Remote pairing verdict only: pair-verify, no tunnel.
+///
+/// # Safety
+/// `request` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iPadnNativeVerifyRemotePairing(request: *const c_char) -> *mut c_char {
+    CANCELLED.store(false, Ordering::SeqCst);
+    run(request, |request: Request| async move {
+        if request.transport.as_deref() == Some("lockdown") {
+            return Err(failure("request", "remote pairing verify needs rsd transport"));
+        }
+        cancellable(Box::pin(verify_remote_pairing(&request))).await?;
         Ok(json!({ "ok": true }))
     })
 }

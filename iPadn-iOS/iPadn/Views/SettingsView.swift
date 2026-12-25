@@ -81,11 +81,11 @@ struct SettingsView: View {
                         if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
                     }
                     .accessibilityIdentifier("settings.notifications.watch")
-            } header: {
+            } header: { Group {
                 Text("通知类别")
-            } footer: {
+            }.font(UX.Fonts.section) } footer: { Group {
                 Text("可按需单独开启或关闭各类本地通知。安装时启用「阻止 App Store 更新」的应用会自动静音该版本的新版本提醒。")
-            }
+            }.font(UX.Fonts.note) }
             Section {
                 Button {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -112,12 +112,28 @@ struct SettingsView: View {
                 Toggle("搜索时优先显示已下架应用", isOn: $store.settings.prioritizeDelistedSearchResults)
                     .accessibilityIdentifier("settings.prioritize-delisted-search")
                 Toggle("兼容下载模式", isOn: $store.settings.compatibleDownloadMode)
+                Toggle(isOn: $store.settings.autoInstall) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("免确认安装")
+                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
+                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
+                    }
+                }
+                .accessibilityIdentifier("settings.auto-install")
+                Toggle(isOn: $store.settings.deletePackageAfterInstall) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("原生安装完成后自动删除安装包")
+                        Text("仅在原生安装明确成功后自动清理对应下载安装包，节省空间；网页安装与解密导出包不会自动删除。")
+                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
+                    }
+                }
+                .accessibilityIdentifier("settings.delete-after-install")
                 if store.downloads.backgroundDownloadsUnavailable && !store.settings.compatibleDownloadMode && !InstallLog.insideLiveContainer {
                     Button(AppText.text("重新尝试后台下载")) { UX.feedback(); store.downloads.retryBackgroundDownloads(); store.infoMessage = AppText.text("下一个下载任务会重新尝试后台下载") }
                 }
-            } header: {
+            } header: { Group {
                 Text("下载")
-            } footer: {
+            }.font(UX.Fonts.section) } footer: { Group {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
                     Text("「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。")
@@ -130,15 +146,15 @@ struct SettingsView: View {
                         Text("如在企业证书重签或特定环境下遇到“无法创建文件”报错，请开启兼容下载模式（使用应用前台直接下载，下载时请保持应用在前台）。")
                     }
                 }
-            }
+            }.font(UX.Fonts.note) }
             }
             if page == .follow {
             Section {
                 Toggle("目标价提醒", isOn: $store.settings.targetPrices)
                     .accessibilityIdentifier("settings.target-prices")
-            } header: { Text("关注") } footer: {
+            } header: { Group { Text("关注") }.font(UX.Fonts.section) } footer: { Group {
                 Text("关注的应用有新版本、降价、限免或下架时通知你。后台检查的时间由系统决定，打开 iPadn 时也会检查。")
-            }
+            }.font(UX.Fonts.note) }
             }
             if page == .sources {
             ForEach($store.settings.versionSources) { $source in
@@ -147,7 +163,7 @@ struct SettingsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(source.name).foregroundStyle(UX.Palette.primaryText)
-                                Text(source.urlTemplate).font(.caption2).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
+                                Text(source.urlTemplate).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                                 if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
                             }
                             Spacer()
@@ -159,7 +175,7 @@ struct SettingsView: View {
                         let id = source.id
                         withAnimation { store.settings.versionSources.removeAll { $0.id == id } }
                     }
-                } header: { if source.id == store.settings.versionSources.first?.id { Text("历史版本来源") } }
+                } header: { Group { if source.id == store.settings.versionSources.first?.id { Text("历史版本来源") } }.font(UX.Fonts.section) }
             }
             Section {
                 Button { checkSources() } label: {
@@ -172,9 +188,9 @@ struct SettingsView: View {
                 .disabled(sourceChecks.values.contains(.checking) || store.settings.versionSources.isEmpty)
                 .accessibilityIdentifier("settings.sources.check")
                 Button("添加版本来源", systemImage: "plus") { activeSheet = .addSource }
-            } footer: {
+            } footer: { Group {
                 Text("用于查询应用的历史版本。检测会用微信的版本记录逐个请求每个来源，显示是否可用、返回的版本数和耗时。")
-            }
+            }.font(UX.Fonts.note) }
             }
             if page == .translation {
             TranslationSettingsSections()
@@ -195,9 +211,9 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("settings.import-backup")
                 Button("恢复默认设置", role: .destructive) { resetSettings = true }
-            } header: { Text("备份") } footer: {
+            } header: { Group { Text("备份") }.font(UX.Fonts.section) } footer: { Group {
                 Text("导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、自定义头像、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。")
-            }
+            }.font(UX.Fonts.note) }
             if UIDevice.current.userInterfaceIdiom == .pad || hasRegularCanvas || (sizeClass == .regular && verticalSizeClass == .regular) {
                 Section {
                     let navLabel: LocalizedStringKey = UIDevice.current.userInterfaceIdiom == .pad ? "iPad 导航栏" : "大屏导航栏"
@@ -207,7 +223,7 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("settings.ipad-navigation-style")
-                } header: { Text("维护") }
+                } header: { Group { Text("维护") }.font(UX.Fonts.section) }
             }
             }
         }

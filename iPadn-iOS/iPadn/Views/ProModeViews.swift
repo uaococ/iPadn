@@ -28,9 +28,9 @@ struct CredentialsView: View {
                 }
                 Button("修改设备标识", systemImage: "pencil") { draft = apple.guid; editing = true }
                     .accessibilityIdentifier("pro.edit-device")
-            } header: { Text("这台设备") } footer: {
+            } header: { Group { Text("这台设备") }.font(UX.Fonts.section) } footer: { Group {
                 Text("Apple 用设备标识识别正在下载的设备。修改后，已登录的账号可能需要重新登录；Apple 也会限制一个账号同时使用的设备数量。")
-            }
+            }.font(UX.Fonts.note) }
             if apple.accounts.isEmpty {
                 Section { Text("还没有登录 Apple 账号。").foregroundStyle(UX.Palette.secondaryText) }
             }
@@ -63,12 +63,12 @@ struct CredentialsView: View {
                         }
                     }
                         .disabled(account.passwordToken.isEmpty)
-                } header: { Text(account.id).textCase(nil) }
+                } header: { Group { Text(account.id).textCase(nil) }.font(UX.Fonts.section) }
             }
             if !apple.accounts.isEmpty {
-                Section {} footer: {
+                Section {} footer: { Group {
                     Text("令牌可以直接访问你的 Apple 账号，请勿分享给任何人。拷贝的令牌两分钟后会从剪贴板清除。")
-                }
+                }.font(UX.Fonts.note) }
             }
         }
         .toolPage().navigationTitle("账号与设备标识").navigationBarTitleDisplayMode(.inline)
@@ -203,9 +203,9 @@ struct PackageContentsView: View {
                             }
                         }
                     }
-                } header: {
+                } header: { Group {
                     Text(query.isEmpty ? "\(shown.count) 项" : "找到 \(shown.count) 个文件")
-                }
+                }.font(UX.Fonts.section) }
             } else {
                 Section { HStack { ProgressView(); Text("正在读取…").foregroundStyle(UX.Palette.secondaryText) } }
             }
@@ -266,7 +266,7 @@ private struct PackageFileView: View {
                 }
                 .disabled(busy)
                 .accessibilityIdentifier("pro.extract")
-            } footer: { Text("文件会复制到临时位置，不会改动安装包。") }
+            } footer: { Group { Text("文件会复制到临时位置，不会改动安装包。") }.font(UX.Fonts.note) }
         }
         .toolPage().navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $sharing) { ShareSheet(items: [$0.url]) }

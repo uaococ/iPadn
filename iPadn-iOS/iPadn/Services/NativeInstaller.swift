@@ -226,6 +226,7 @@ enum NativeInstaller {
     private static let listFunction = symbol("iPadnNativeList", as: LookupFunction.self)
     private static let uninstallFunction = symbol("iPadnNativeUninstall", as: LookupFunction.self)
     private static let verifyClassicSessionFunction = symbol("iPadnNativeVerifyClassicSession", as: LookupFunction.self)
+    private static let verifyRemotePairingFunction = symbol("iPadnNativeVerifyRemotePairing", as: LookupFunction.self)
 
     /// This build can list the apps installed on the device.
     static var listingIsAvailable: Bool { isAvailable && listFunction != nil }
@@ -829,6 +830,11 @@ enum NativeInstaller {
         let apps: [InstalledApp]?
         let removed: [String]?
         let failed: [UninstallFailure]?
+        let developerMode: Bool?
+        enum CodingKeys: String, CodingKey {
+            case ok, stage, message, upgraded, fallback, app, after, apps, removed, failed
+            case developerMode = "developer_mode"
+        }
     }
     private static func decode(_ pointer: UnsafeMutablePointer<CChar>?) throws -> Reply {
         guard let pointer else { throw Failure(stage: "reply", detail: "no reply") }
@@ -1321,6 +1327,8 @@ enum NativeInstaller {
     static func message(stage: String, detail: String, bundleID: String? = nil, route: TransportRoute? = nil) -> String {
         let lowered = detail.lowercased()
         switch stage {
+        case "developer_mode":
+            return AppText.text("开发者模式未开启，无法原生安装。请到「系统设置 › 隐私与安全性 › 开发者模式」开启并重启确认后再试。")
         case "classic_wifi":
             return AppText.text("免回环直连需要连接 Wi-Fi 或开启「个人热点」。请连接 Wi-Fi（无 Wi-Fi 时打开个人热点）后重试，或在「安装设置」中添加远程配对与本机回环。")
         case "connect" where route?.isDirect == true:
@@ -1488,19 +1496,16 @@ enum NativeInstaller {
         return resolved
     }
 
-    /// Returns the active local IPv4 interface eligible for loopback-free
-    /// IPv4-mapped IPv6 lockdown direct (`::ffff:<ip>:62078`), preferring
-    /// Wi-Fi (`en0`, must be up and running) and falling back to Personal
-    /// Hotspot (`bridge100`, e.g. `172.20.10.1`) when Wi-Fi has no address.
-    /// Link-local `169.254.*` addresses never qualify, and pure cellular
-    /// (`pdp_ip0`) is not a direct channel.
-    static func directLockdownInterface() -> DirectLockdownTarget? {
+    /// Candidate direct targets in BariStore order: every en0
+    /// IPv4 first (each tried in turn), then bridge100. A fake or
+    /// dead en0 address no longer hides a working hotspot.
+    /// Link-local and fake ranges never qualify.
+    static func directLockdownCandidates() -> [DirectLockdownTarget] {
         var list: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
         defer { freeifaddrs(list) }
-
-        var en0IP: String?
-        var bridgeIP: String?
+        var en0: [DirectLockdownTarget] = []
+        var bridge: [DirectLockdownTarget] = []
         let en0RequiredFlags = UInt32(IFF_UP | IFF_RUNNING)
         for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = ptr.pointee.ifa_flags
@@ -1512,20 +1517,18 @@ enum NativeInstaller {
             guard name == "en0" || name == "bridge100" else { continue }
             if name == "en0", (flags & en0RequiredFlags) != en0RequiredFlags { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else {
-                continue
-            }
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
             let ip = String(cString: host)
             guard !ip.isEmpty && !ip.hasPrefix("169.254.") && !ip.hasPrefix("10.7.") && !ip.hasPrefix("198.18.") && !ip.hasPrefix("198.19.") else { continue }
-            if name == "en0" {
-                en0IP = ip
-            } else if name == "bridge100" {
-                bridgeIP = ip
-            }
+            let target = DirectLockdownTarget(interfaceName: name, ipv4: ip)
+            if name == "en0" { if !en0.contains(target) { en0.append(target) } }
+            else if !bridge.contains(target) { bridge.append(target) }
         }
-        if let en0IP { return DirectLockdownTarget(interfaceName: "en0", ipv4: en0IP) }
-        if let bridgeIP { return DirectLockdownTarget(interfaceName: "bridge100", ipv4: bridgeIP) }
-        return nil
+        return en0 + bridge
+    }
+
+    static func directLockdownInterface() -> DirectLockdownTarget? {
+        directLockdownCandidates().first
     }
 
     /// Verifies the direct channel end to end at the lockdown layer: opens
@@ -1540,12 +1543,13 @@ enum NativeInstaller {
     static func probeClassicDirectLockdown(timeout: TimeInterval = 3) async -> DirectLockdownTarget? {
         guard !Task.isCancelled else { return nil }
         return await Task.detached(priority: .utility) {
-            guard let target = directLockdownInterface() else { return nil }
-            // One dial rule everywhere (ucoooa, 2026-12-25): plain
-            // dial, twice, 3 s each. No lo0-bound variant.
-            for _ in 0..<2 {
-                if dialClassicDirect(target: target, timeout: timeout) {
-                    return target
+            // Candidates in order, each plain-dialled twice, 3 s
+            // each (ucoooa, 2026-12-25). No lo0-bound variant.
+            for target in directLockdownCandidates() {
+                for _ in 0..<2 {
+                    if dialClassicDirect(target: target, timeout: timeout) {
+                        return target
+                    }
                 }
             }
             return nil
@@ -1929,7 +1933,8 @@ enum NativeInstaller {
     }
 
     enum PairingVerifyOutcome: Equatable, Sendable {
-        case verified, unverified, failed
+        case verified(developerMode: Bool?)
+        case unverified, failed
     }
 
     /// Classic pairing verdict, BariStore-style: build the lockdown
@@ -1952,14 +1957,14 @@ enum NativeInstaller {
                         bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
                         package: nil, route: route, port: lockdownPort
                     )
-                    _ = try await withTaskCancellationHandler {
+                    let reply = try await withTaskCancellationHandler {
                         try await runBlocking {
                             try decode(body.withCString { verifyClassicSessionFunction($0) })
                         }
                     } onCancel: {
                         cancelIfActive(token)
                     }
-                    return .verified
+                    return .verified(developerMode: reply.developerMode)
                 } catch let failure as Failure {
                     return ["pairing", "pairing_file"].contains(failure.stage) ? .failed : .unverified
                 } catch {
@@ -1976,17 +1981,33 @@ enum NativeInstaller {
         }
     }
 
-    /// Remote pairing verdict over the loopback, bounded at 12 s
-    /// (BariStore): explicit pairing refusal is failed, no answer
-    /// is unverified.
+    /// Remote pairing verdict, BariStore-light: pair-verify only,
+    /// no tunnel and no app lookup, bounded at 12 s. Takes the
+    /// gate like classic (the Rust cancel flag is global) but
+    /// waits its turn instead of reporting a false unverified
+    /// when the classic lane is busy.
     static func verifyRemotePairing() async -> PairingVerifyOutcome {
-        gate.lock(); let busy = running; gate.unlock()
-        guard !busy else { return .unverified }
+        guard let verifyRemotePairingFunction else { return .unverified }
         return await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
             group.addTask {
+                let token: UUID
+                do { token = try await acquireGate(waitForCancelled: true) }
+                catch { return .unverified }
+                defer { end(token: token) }
                 do {
-                    _ = try await lookupOnRoute(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn", route: .rsdLoopback)
-                    return .verified
+                    let port = await RemotePairingPort.resolve()
+                    let body = try request(
+                        bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
+                        package: nil, route: .rsdLoopback, port: port
+                    )
+                    _ = try await withTaskCancellationHandler {
+                        try await runBlocking {
+                            try decode(body.withCString { verifyRemotePairingFunction($0) })
+                        }
+                    } onCancel: {
+                        cancelIfActive(token)
+                    }
+                    return .verified(developerMode: nil)
                 } catch let failure as Failure {
                     return failure.stage == "pairing" ? .failed : .unverified
                 } catch {
@@ -2034,7 +2055,7 @@ enum NativeInstaller {
                 if Task.isCancelled {
                     return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
                 }
-                if probed != nil {
+                if let target = probed {
                     do {
                         _ = try await lookupOnRoute(
                             bundleID: selfBundle,

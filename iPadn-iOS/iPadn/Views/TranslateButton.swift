@@ -113,9 +113,9 @@ struct TranslationSettingsSections: View {
         } else {
             Section {
                 LabeledContent("翻译方式", value: AppText.text("系统翻译面板"))
-            } header: { Text("翻译") } footer: {
+            } header: { Group { Text("翻译") }.font(UX.Fonts.section) } footer: { Group {
                 Text("默认使用系统翻译面板。开启后，点击翻译会直接替换正文，并可显示原文。")
-            }
+            }.font(UX.Fonts.note) }
         }
     }
 }
@@ -183,9 +183,9 @@ private struct TranslationLanguageResources: View {
                     // from its predecessor cannot update the new status.
                     .id(source + "|" + target.maximalIdentifier)
             }
-        } header: { Text("翻译语言包") } footer: {
+        } header: { Group { Text("翻译语言包") }.font(UX.Fonts.section) } footer: { Group {
             Text("译文使用 iPadn 的界面语言。选择需要翻译的原文语言，再准备语言包；其他语言首次使用时仍可能需要下载。")
-        }
+        }.font(UX.Fonts.note) }
         .id("settings.translation.resources")
         .task {
             let supported = await LanguageAvailability().supportedLanguages

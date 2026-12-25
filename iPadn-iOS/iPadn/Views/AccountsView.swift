@@ -230,11 +230,11 @@ private struct AccountsListContent: View {
                     }
                     Button { store.accountNav.push(.login); UX.feedback() } label: { Label("添加账号", systemImage: "plus") }
                         .foregroundStyle(UX.Palette.primaryText)
-                } header: { Text("账号") } footer: {
+                } header: { Group { Text("账号") }.font(UX.Fonts.section) } footer: { Group {
                     Text(apple.accounts.contains(where: \.needsReauthentication)
                          ? "点按切换下载账号，点按带「重新登录」标记的账号可补全登录凭据，侧滑可移除。"
                          : "点按切换下载账号，侧滑移除。")
-                }
+                }.font(UX.Fonts.note) }
             }
             Section {
                 NavigationLink(value: AccountRoute.settings(.downloads)) {
@@ -409,7 +409,7 @@ private struct AccountsListContent: View {
                     }
                     if account.needsReauthentication {
                         Text("需重新登录以恢复下载凭据")
-                            .font(.caption2)
+                            .font(UX.Fonts.capsule)
                             .foregroundStyle(UX.Semantic.warningText)
                             .lineLimit(textLimit)
                     }

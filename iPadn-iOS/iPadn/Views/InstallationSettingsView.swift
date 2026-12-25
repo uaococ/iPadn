@@ -92,26 +92,6 @@ struct InstallationSettingsView: View {
     var body: some View {
         chrome(Form {
             Section {
-                Toggle(isOn: $store.settings.autoInstall) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("免确认安装")
-                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
-                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
-                    }
-                }
-                .accessibilityIdentifier("settings.auto-install")
-                Toggle(isOn: $store.settings.deletePackageAfterInstall) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("原生安装完成后自动删除安装包")
-                        Text("仅在原生安装明确成功后自动清理对应下载安装包，节省空间；网页安装与解密导出包不会自动删除。")
-                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
-                    }
-                }
-                .accessibilityIdentifier("settings.delete-after-install")
-            } footer: {
-                Text("「免确认安装」开启后不再弹安装确认框：原生安装在后台直接安装（LocalDevVPN 需保持连接），其他安装方式只弹系统安装框。关闭时安装前先弹确认框。")
-            }
-            Section {
                 ForEach(methodRows, id: \.value) { row in
                     NavigationLink {
                         methodPage(row.value, title: row.title)
@@ -129,7 +109,7 @@ struct InstallationSettingsView: View {
                     }
                     .accessibilityIdentifier("installation.method.\(row.value)")
                 }
-            } header: { Text("安装方式") }
+            } header: { Group { Text("安装方式") }.font(UX.Fonts.section) }
         })
     }
 
@@ -143,19 +123,22 @@ struct InstallationSettingsView: View {
                     if !NativeInstaller.isSystemVersionSupported {
                         InlineIssue(message: AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。"))
                     }
+                    if loopback.developerMode == false {
+                        InlineIssue(message: AppText.text("开发者模式未开启，无法原生安装。请到「系统设置 › 隐私与安全性 › 开发者模式」开启并重启确认。"))
+                    }
                     Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
-                    Label("可以直接覆盖 App Store 安装的应用，数据保留", systemImage: "arrow.triangle.2.circlepath")
+                    Label("可保留数据覆盖 App Store 安装的应用", systemImage: "arrow.triangle.2.circlepath")
                     pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "wifi",
                                has: hasClassicPairingFile, state: loopback.classicState,
                                identifier: "installation.pairing-classic")
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
                                state: loopback.directState,
                                identifier: "installation.direct-channel-status")
-                } header: { Text("原生安装") } footer: {
+                } header: { Group { Text("原生安装") }.font(UX.Fonts.section) } footer: { Group {
                     if let classicIssue = loopback.classicIssue {
                         Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
                     }
-                }
+                }.font(UX.Fonts.note) }
                 Section {
                     pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
                                has: hasRemotePairingFile, state: loopback.remoteState,
@@ -163,7 +146,7 @@ struct InstallationSettingsView: View {
                     channelRow(title: "本机回环通道", systemImage: "arrow.triangle.2.circlepath",
                                state: loopback.loopbackState,
                                identifier: "installation.loopback-live-status")
-                } footer: {
+                } footer: { Group {
                     VStack(alignment: .leading, spacing: 6) {
                         if let remoteIssue = loopback.remoteIssue {
                             Text(verbatim: remoteIssue).foregroundStyle(UX.Semantic.warningText)
@@ -176,7 +159,7 @@ struct InstallationSettingsView: View {
                             Text("已具备免回环直连能力（Wi-Fi / 个人热点）。如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
                         }
                     }
-                }
+                }.font(UX.Fonts.note) }
                 Section {
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
@@ -208,9 +191,9 @@ struct InstallationSettingsView: View {
                 Section {
                     Label("无需描述文件或证书", systemImage: "checkmark.seal")
                     Label("安装包不会离开这台设备", systemImage: "iphone")
-                } header: { Text("一键安装（推荐）") } footer: {
+                } header: { Group { Text("一键安装（推荐）") }.font(UX.Fonts.section) } footer: { Group {
                     Text("安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。")
-                }
+                }.font(UX.Fonts.note) }
             } else if selected == .localCertificate {
                 Section {
                     TextField("服务器地址", text: $store.settings.localInstallHost)
@@ -238,21 +221,21 @@ struct InstallationSettingsView: View {
                     }
                     .foregroundStyle(UX.Palette.primaryText)
                     .accessibilityIdentifier("installation.certificate-status")
-                } header: { Text("本机证书") } footer: {
+                } header: { Group { Text("本机证书") }.font(UX.Fonts.section) } footer: { Group {
                     VStack(alignment: .leading, spacing: 6) {
                         if let advice = certificateAdvice {
                             Text(verbatim: advice)
                         }
                         Text("此证书仅用于本机 HTTPS 安装清单服务，并非企业签名或个人自签的 .p12 签名证书。首次使用直接点「创建证书」并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任即可。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。")
                     }
-                }
+                }.font(UX.Fonts.note) }
             } else {
                 Section {
                     TextField("清单服务地址", text: $store.settings.plistServer)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                } header: { Text("代理服务") } footer: {
+                } header: { Group { Text("代理服务") }.font(UX.Fonts.section) } footer: { Group {
                     Text("适用于已配置 Surge、Loon 等代理规则的用户。")
-                }
+                }.font(UX.Fonts.note) }
             }
         }.toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -362,9 +345,9 @@ struct InstallationSettingsView: View {
                 case .certificatePassword(let data):
                     NavigationStack {
                         Form {
-                            Section { SecureField("证书密码（可留空）", text: $password) } footer: {
+                            Section { SecureField("证书密码（可留空）", text: $password) } footer: { Group {
                                 Text("仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。")
-                            }
+                            }.font(UX.Fonts.note) }
                             if let issue { Section { Text(issue).foregroundStyle(UX.Palette.secondaryText) } }
                         }.navigationTitle("导入证书").navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -794,9 +777,9 @@ private struct PairingGuideView: View {
                     guideRow(1, "打开「设置」前往开发者模式", "点右上角「打开设置」会打开本应用设置页，请点左上角「< 设置」返回首页 ›「隐私与安全性」›「开发者模式」› 选「iPadn」（注意：不是设置首页里的「开发者」）")
                     guideRow(2, "输入锁屏密码并等待连接", "点击 iPadn 后，如有验证弹窗请先输入锁屏密码并稍候建立连接")
                     guideRow(3, "输入 6 位配对码", "配对码会在灵动岛、锁屏或此处显示，填入系统弹窗即可")
-                } footer: {
+                } footer: { Group {
                     Text("看不到「开发者模式」时，需要先在该页面开启并按提示重启设备。配对期间 iPadn 会在后台保持运行，完成后自动停止。")
-                }
+                }.font(UX.Fonts.note) }
                 // Nothing to show once pairing is cancelled; an empty card would remain.
                 if pairing.phase != .idle {
                     Section { PairingStatusRow(phase: pairing.phase) }
