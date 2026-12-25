@@ -18,7 +18,7 @@ else
   echo 'warning: native installation library not built; native installation will be unavailable.' >&2
 fi
 xcodebuild -resolvePackageDependencies -project "$project_root/iPadn.xcodeproj" -scheme iPadn
-# Build version: CI sets IPADN_MARKETING_VERSION to 2.5.6-YYYYMMDD.N (no +commit)
+# Build version: CI sets IPADN_MARKETING_VERSION to 2.5.6.N (no date, no +commit)
 # (SideStore-style; the prefix tracks the upstream base). Without it the
 # project default (2.5.6) is used, so local builds keep working.
 marketing_version_args=()
