@@ -173,14 +173,11 @@ enum NativeInstaller {
     struct DirectLockdownTarget: Equatable, Sendable {
         let interfaceName: String
         let ipv4: String
-        /// Dial a probe proved (false plain, true lo0-bound); nil when
-        /// no probe ran, so the session dials plain x3 then bound x1.
-        var boundLoopback: Bool? = nil
         var isHotspot: Bool { interfaceName == "bridge100" }
     }
 
     enum TransportRoute: Equatable, Sendable {
-        case classicDirect(hostIPv4: String, isHotspot: Bool = false, boundLoopback: Bool? = nil)
+        case classicDirect(hostIPv4: String, isHotspot: Bool = false)
         case rsdLoopback
 
         var isDirect: Bool {
@@ -794,7 +791,7 @@ enum NativeInstaller {
         guard !bundleID.isEmpty else { throw ToolError.message(AppText.text("安装包信息不完整，无法安装。")) }
         var body: [String: Any]
         switch route {
-        case .classicDirect(let hostIPv4, _, let boundLoopback):
+        case .classicDirect(let hostIPv4, _):
             guard hasClassicPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
             body = [
                 "transport": "lockdown",
@@ -804,7 +801,6 @@ enum NativeInstaller {
                 "bundle_id": bundleID,
                 "hostname": "iPadn"
             ]
-            if let boundLoopback { body["bound_loopback"] = boundLoopback }
         case .rsdLoopback:
             guard hasRemotePairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
             body = [
@@ -891,7 +887,7 @@ enum NativeInstaller {
         let canUseLoopback = hasRemotePairingFile
 
         if hasClassicPairingFile, let target = await probeClassicDirectLockdown() {
-            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot, boundLoopback: target.boundLoopback)
+            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
             do {
                 return try await work(route, lockdownPort)
             } catch {
@@ -1545,26 +1541,20 @@ enum NativeInstaller {
         guard !Task.isCancelled else { return nil }
         return await Task.detached(priority: .utility) {
             guard let target = directLockdownInterface() else { return nil }
-            // BariStore dial order (ucoooa, 2026-12-24): plain first,
-            // retried twice, then one lo0-bound dial. Wi-Fi answers on
-            // the first dial, so retries only cost time when the plain
-            // route is broken (hotspot/VPN routing).
-            for bound in [false, false, false, true] {
-                if dialClassicDirect(target: target, bound: bound, timeout: timeout) {
-                    var proven = target
-                    proven.boundLoopback = bound
-                    return proven
+            // One dial rule everywhere (ucoooa, 2026-12-25): plain
+            // dial, twice, 3 s each. No lo0-bound variant.
+            for _ in 0..<2 {
+                if dialClassicDirect(target: target, timeout: timeout) {
+                    return target
                 }
             }
             return nil
         }.value
     }
 
-    /// One direct dial: connect `::ffff:<ip>:62078`, send `QueryType`,
-    /// require lockdownd's framed reply. `bound` pins the socket to
-    /// lo0 with the interface address as source (local delivery when
-    /// routing would otherwise send the packet out as cellular/VPN).
-    private static func dialClassicDirect(target: DirectLockdownTarget, bound: Bool, timeout: TimeInterval) -> Bool {
+    /// One plain direct dial: connect `::ffff:<ip>:62078`, send
+    /// `QueryType`, require lockdownd's framed reply.
+    private static func dialClassicDirect(target: DirectLockdownTarget, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         var sin6 = sockaddr_in6()
         sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
@@ -1582,18 +1572,6 @@ enum NativeInstaller {
 
         var one: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        if bound {
-            var ifIndex = if_nametoindex("lo0")
-            _ = setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &ifIndex, socklen_t(MemoryLayout<UInt32>.size))
-            var source = sin6
-            source.sin6_port = 0
-            let bindResult = withUnsafePointer(to: &source) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    Darwin.bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in6>.size))
-                }
-            }
-            guard bindResult == 0 else { return false }
-        }
         let flags = fcntl(fd, F_GETFL, 0)
         _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
 
@@ -1964,7 +1942,7 @@ enum NativeInstaller {
     /// pairing refusal is failed.
     static func verifyClassicPairing(target: DirectLockdownTarget) async -> PairingVerifyOutcome {
         guard let verifyClassicSessionFunction else { return .unverified }
-        let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot, boundLoopback: target.boundLoopback)
+        let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
         return await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
             group.addTask {
                 guard let token = tryAcquireGate() else { return .unverified }

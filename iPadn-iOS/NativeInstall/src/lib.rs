@@ -12,7 +12,7 @@
 //! frees with `iPadnNativeFree`; nothing here aborts or unwinds into Swift.
 
 use std::ffi::{CStr, CString, c_char, c_void};
-use std::net::{IpAddr, SocketAddr, SocketAddrV6};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -113,10 +113,6 @@ pub(crate) struct Request {
     /// the installed version as the newest so the App Store offers no update.
     #[serde(default)]
     metadata: Option<String>,
-    /// Dial a Swift probe already proved (false plain, true
-    /// lo0-bound); absent dials plain three times, then bound once.
-    #[serde(default)]
-    bound_loopback: Option<bool>,
 }
 
 /// A failure tagged with the step it happened in, so the app can explain it.
@@ -144,7 +140,6 @@ enum Session {
         lockdown: LockdownClient,
         pairing: PairingFile,
         legacy: bool,
-        bound: bool,
         heartbeat: Option<tokio::task::JoinHandle<()>>,
     },
 }
@@ -163,14 +158,13 @@ impl Session {
             Session::Rsd { adapter, handshake } => {
                 InstallationProxyClient::connect_rsd(adapter, handshake).await
             }
-            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, bound, .. } => {
+            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
                 let idev = open_lockdown_service(
                     lockdown,
                     pairing,
                     *legacy,
                     *ip,
                     hostname,
-                    bound,
                     "com.apple.mobile.installation_proxy",
                 )
                 .await?;
@@ -182,14 +176,13 @@ impl Session {
     async fn open_afc(&mut self) -> Result<AfcClient, IdeviceError> {
         match self {
             Session::Rsd { adapter, handshake } => AfcClient::connect_rsd(adapter, handshake).await,
-            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, bound, .. } => {
+            Session::Lockdown { ip, hostname, lockdown, pairing, legacy, .. } => {
                 let idev = open_lockdown_service(
                     lockdown,
                     pairing,
                     *legacy,
                     *ip,
                     hostname,
-                    bound,
                     "com.apple.afc",
                 )
                 .await?;
@@ -200,50 +193,16 @@ impl Session {
 }
 
 const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
-const DIALS: [bool; 4] = [false, false, false, true];
+/// Every direct dial in the app follows one rule (ucoooa,
+/// 2026-12-25): plain dial, twice, 3 s each. No lo0-bound variant.
+const DIAL_ATTEMPTS: usize = 2;
 
-/// One dial to `::ffff:<ipv4>:port`: plain, or lo0-bound with the
-/// interface address as source (local delivery when routing would
-/// send the packet out as cellular/VPN), BariStore's second way in.
-async fn dial(ip: IpAddr, port: u16, bound: bool) -> Result<tokio::net::TcpStream, IdeviceError> {
-    let address = SocketAddr::new(ip, port);
-    if !bound {
-        return tokio::time::timeout(DIAL_TIMEOUT, tokio::net::TcpStream::connect(address))
-            .await
-            .map_err(|_| IdeviceError::InternalError("connect timed out".into()))?
-            .map_err(|e| IdeviceError::InternalError(format!("connect: {e}")));
-    }
-    let v6 = match ip {
-        IpAddr::V6(v6) => v6,
-        IpAddr::V4(v4) => v4.to_ipv6_mapped(),
-    };
-    let socket = tokio::net::TcpSocket::new_v6()
-        .map_err(|e| IdeviceError::InternalError(format!("socket: {e}")))?;
-    // IPV6_BOUND_IF (Darwin 125): pin to lo0, source = the address itself.
-    #[cfg(target_os = "ios")]
-    {
-        use std::os::unix::io::AsRawFd;
-        let ifindex: u32 = 1; // lo0 is always index 1 on Darwin
-        let rc = unsafe {
-            libc_setsockopt(socket.as_raw_fd(), 41, 125, &ifindex as *const u32 as *const std::ffi::c_void, 4)
-        };
-        if rc != 0 {
-            return Err(IdeviceError::InternalError("IPV6_BOUND_IF failed".into()));
-        }
-    }
-    socket
-        .bind(SocketAddr::V6(SocketAddrV6::new(v6, 0, 0, 0)))
-        .map_err(|e| IdeviceError::InternalError(format!("bind: {e}")))?;
-    tokio::time::timeout(DIAL_TIMEOUT, socket.connect(address))
+/// One plain dial to `::ffff:<ipv4>:port`.
+async fn dial(ip: IpAddr, port: u16) -> Result<tokio::net::TcpStream, IdeviceError> {
+    tokio::time::timeout(DIAL_TIMEOUT, tokio::net::TcpStream::connect(SocketAddr::new(ip, port)))
         .await
         .map_err(|_| IdeviceError::InternalError("connect timed out".into()))?
         .map_err(|e| IdeviceError::InternalError(format!("connect: {e}")))
-}
-
-#[cfg(target_os = "ios")]
-unsafe extern "C" {
-    #[link_name = "setsockopt"]
-    fn libc_setsockopt(fd: i32, level: i32, name: i32, value: *const std::ffi::c_void, len: u32) -> i32;
 }
 
 async fn open_lockdown_service(
@@ -252,7 +211,6 @@ async fn open_lockdown_service(
     legacy: bool,
     ip: IpAddr,
     hostname: &str,
-    bound: &mut bool,
     service_name: &str,
 ) -> Result<Idevice, IdeviceError> {
     let (port, enable_ssl) = tokio::time::timeout(
@@ -262,11 +220,10 @@ async fn open_lockdown_service(
     .await
     .map_err(|_| IdeviceError::InternalError(format!("{service_name}: StartService timed out")))??;
 
-    // The way lockdown proved first, retried twice, then the other
-    // way once (BariStore service-port rule, one retry layer).
+    // Same dial rule as everywhere: plain, twice, 3 s each.
     let mut last_error = None;
-    for way in [*bound, *bound, *bound, !*bound] {
-        let stream = match dial(ip, port, way).await {
+    for _ in 0..DIAL_ATTEMPTS {
+        let stream = match dial(ip, port).await {
             Ok(stream) => stream,
             Err(e) => { last_error = Some(e); continue; }
         };
@@ -280,9 +237,6 @@ async fn open_lockdown_service(
                     continue;
                 }
             }
-        }
-        if way != *bound {
-            *bound = way;
         }
         return Ok(idev);
     }
@@ -308,16 +262,10 @@ async fn connect_lockdown(request: &Request) -> Result<Session, Failure> {
     PairingFile::read_from_file(&request.pairing_file).map_err(fail("pairing_file"))?;
     let hostname = request.hostname.as_deref().unwrap_or("iPadn").to_string();
 
-    // One retry layer (BariStore): a probe-proven dial is dialled
-    // once; otherwise plain three times (3 s each), then lo0-bound
-    // once. No outer whole-session repeat on top.
-    let ways: Vec<bool> = match request.bound_loopback {
-        Some(bound) => vec![bound],
-        None => DIALS.to_vec(),
-    };
+    // Same dial rule as everywhere: plain, twice, 3 s each.
     let mut last_error: Option<Failure> = None;
-    for bound in ways {
-        match open_classic_session(ip, port, &request.pairing_file, &hostname, bound).await {
+    for _ in 0..DIAL_ATTEMPTS {
+        match open_classic_session(ip, port, &request.pairing_file, &hostname).await {
             Ok(session) => return Ok(session),
             Err(e) => last_error = Some(e),
         }
@@ -330,30 +278,28 @@ async fn open_classic_session(
     port: u16,
     pairing_file: &str,
     hostname: &str,
-    bound: bool,
 ) -> Result<Session, Failure> {
     let pairing = PairingFile::read_from_file(pairing_file).map_err(fail("pairing_file"))?;
-    let stream = dial(ip, port, bound).await.map_err(fail("connect"))?;
+    let stream = dial(ip, port).await.map_err(fail("connect"))?;
     let mut lockdown = LockdownClient::new(Idevice::new(Box::new(stream), hostname.to_string()));
     let legacy = tokio::time::timeout(HANDSHAKE_TIMEOUT, lockdown.start_session(&pairing))
         .await
         .map_err(|_| failure("pairing", "timed out"))?
         .map_err(fail("pairing"))?;
 
-    // Heartbeat strict (BariStore): the session is usable only when
-    // the heartbeat service starts and its first Marco is answered
-    // with Polo within 8 s; otherwise this dial fails and the caller
-    // tries the next way / falls back, instead of dying mid-install.
-    let mut bound = bound;
+    // Heartbeat strict: the session is usable only when the
+    // heartbeat service starts and its first Marco is answered
+    // with Polo within 3 s; otherwise this attempt fails and the
+    // caller retries / falls back, instead of dying mid-install.
     let idev = tokio::time::timeout(
         Duration::from_secs(6),
-        open_lockdown_service(&mut lockdown, &pairing, legacy, ip, hostname, &mut bound, "com.apple.mobile.heartbeat"),
+        open_lockdown_service(&mut lockdown, &pairing, legacy, ip, hostname, "com.apple.mobile.heartbeat"),
     )
     .await
     .map_err(|_| failure("tunnel", "heartbeat timed out"))?
     .map_err(fail("tunnel"))?;
     let mut hb = HeartbeatClient::new(idev);
-    let first = tokio::time::timeout(Duration::from_secs(8), hb.get_marco(20))
+    let first = tokio::time::timeout(Duration::from_secs(3), hb.get_marco(20))
         .await
         .map_err(|_| failure("tunnel", "heartbeat did not answer"))?
         .map_err(fail("tunnel"))?;
@@ -379,7 +325,6 @@ async fn open_classic_session(
         lockdown,
         pairing,
         legacy,
-        bound,
         heartbeat,
     })
 }
