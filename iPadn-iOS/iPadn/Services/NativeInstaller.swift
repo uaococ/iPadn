@@ -1682,13 +1682,6 @@ enum NativeInstaller {
         return type.contains("lockdown") || request == "QueryType"
     }
 
-    /// `probeClassicDirectLockdown` gated on a classic pairing being
-    /// present, for the live status capsule.
-    static func probeClassicDirectLockdownIfPaired(timeout: TimeInterval = 3) async -> DirectLockdownTarget? {
-        guard hasClassicPairingFile else { return nil }
-        return await probeClassicDirectLockdown(timeout: timeout)
-    }
-
     private static func physicalNetworkSummary() -> (hasLAN: Bool, hasCellular: Bool) {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return (false, false) }

@@ -149,7 +149,7 @@ struct InstallationSettingsView: View {
                                has: hasClassicPairingFile, state: loopback.classicState,
                                identifier: "installation.pairing-classic")
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
-                               lane: .classic, state: loopback.directState,
+                               lane: .direct, state: loopback.directState,
                                identifier: "installation.direct-channel-status")
                 } header: { Text("原生安装") } footer: {
                     if let classicIssue = loopback.classicIssue {
