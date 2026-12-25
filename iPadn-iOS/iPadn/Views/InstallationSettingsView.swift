@@ -696,9 +696,8 @@ struct InstallationSettingsView: View {
         }
     }
     /// Automatic channel check feeding the two channel rows: runs on
-    /// entering the native page and joins a round already running
-    /// instead of restarting it. Pairing import / removal and channel
-    /// taps force their own lane through the monitor directly.
+    /// entering the native page. Pairing import / removal and channel
+    /// taps check their own lane through the monitor directly.
     private func checkConnection() {
         loopback.beginLiveCheck()
     }

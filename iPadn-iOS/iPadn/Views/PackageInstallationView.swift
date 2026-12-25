@@ -321,7 +321,7 @@ struct PackageInstallationView: View {
             }.disabled(isLockedInSystemInstall || cancelling || resettingCode46) } }
             .interactiveDismissDisabled(isLockedInSystemInstall || cancelling || resettingCode46)
             .compatibleOnChange(of: scenePhase) { phase in if phase != .active { openingSystem = false } }
-            .onAppear { loopbackMonitor.startLiveMonitoring() }
+            .onAppear { loopbackMonitor.startLiveMonitoring(); loopbackMonitor.beginLiveCheck() }
             .onDisappear { loopbackMonitor.stopLiveMonitoring(); cancelInstallation(silent: true) }
             .actionConfirmation(
                 isPresented: $confirmingCode46Reset,

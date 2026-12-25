@@ -17,14 +17,11 @@ import Network
 /// Only a check that really passed is green; a file that could not
 /// be checked is grey unverified, a refused check or no file orange.
 ///
-/// Trigger rules (fixed 2026-12-25, the page used to sit on
-/// "checking" until tapped): entering the page starts one round and
-/// further entry triggers join it instead of invalidating it. Only
-/// a real change — pairing import/removal or a channel tap — forces
-/// its lane to recheck, and only that lane's rows go back to
-/// checking. Path-monitor callbacks recheck only when the network
-/// signature actually changed, debounced, and never discard a
-/// running round.
+/// No rounds, no stale-result discarding, no queued rechecks
+/// (ucoooa, 2026-12-25): every trigger simply starts its lanes
+/// again, results publish as they return, and a later result
+/// overwrites an earlier one. Path-monitor callbacks recheck only
+/// when the network signature actually changed, debounced.
 @MainActor
 final class LiveLoopbackMonitor: ObservableObject {
     static let shared = LiveLoopbackMonitor()
@@ -66,12 +63,7 @@ final class LiveLoopbackMonitor: ObservableObject {
     private let monitorQueue = DispatchQueue(label: "app.local.iPadn.loopback-path-monitor")
     private var monitorRefCount = 0
 
-    /// Per-lane generation: bumping a lane's generation makes its
-    /// in-flight result stale without touching the other lanes.
-    private var laneGeneration: [Lane: Int] = [:]
-    private var runningLanes: Set<Lane> = []
-    private var pendingLanes: Set<Lane> = []
-    private var laneTasks: [Lane: Task<Void, Never>] = [:]
+    private var laneTasks: [Task<Void, Never>] = []
 
     /// Last network signature the path monitor reported; the first
     /// callback only records it (page entry already checks), later
@@ -113,9 +105,6 @@ final class LiveLoopbackMonitor: ObservableObject {
             monitor.start(queue: monitorQueue)
             pathMonitor = monitor
         }
-        // One entry round; if a round is already running this joins
-        // it and its results land normally.
-        beginLiveCheck()
     }
 
     func stopLiveMonitoring() {
@@ -126,35 +115,26 @@ final class LiveLoopbackMonitor: ObservableObject {
         lastPathSignature = nil
         pathDebounceTask?.cancel()
         pathDebounceTask = nil
-        for lane in Lane.all {
-            laneGeneration[lane, default: 0] += 1
-            laneTasks[lane]?.cancel()
-        }
+        laneTasks.forEach { $0.cancel() }
         laneTasks.removeAll()
-        runningLanes.removeAll()
-        pendingLanes.removeAll()
     }
 
     // MARK: - Triggers
 
-    /// Page entry: start every lane that is not already running.
-    /// A lane already running keeps its round — entry never
-    /// invalidates results that are on their way.
+    /// Page entry: check every lane.
     func beginLiveCheck() {
-        startLanes(Lane.all.subtracting(runningLanes))
+        startLanes(Lane.all)
     }
 
     /// A pairing file was imported or removed: both pairing lanes
-    /// recheck for real. A lane still running has its result made
-    /// stale (it may describe the old file) and reruns when it ends;
-    /// the loopback lane is untouched.
+    /// check again right away.
     func recheckAfterPairingChange() {
-        forceLanes([.classicDirect, .remote])
+        startLanes([.classicDirect, .remote])
     }
 
-    /// Channel row tap: recheck that channel's lane.
+    /// Channel row tap: check that channel's lane again.
     func recheckChannel(_ lane: Lane) {
-        forceLanes(lane == .loopback ? [.loopback, .remote] : [.classicDirect])
+        startLanes(lane == .loopback ? [.loopback, .remote] : [.classicDirect])
     }
 
     private func pathChanged(_ signature: PathSignature) {
@@ -171,34 +151,13 @@ final class LiveLoopbackMonitor: ObservableObject {
         pathDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             guard !Task.isCancelled, let self else { return }
-            // A running round settles first; the recheck queues
-            // behind it instead of discarding its results.
-            self.pendingLanes.formUnion(Lane.all)
-            self.startPendingLanes()
+            self.startLanes(Lane.all)
         }
     }
 
     // MARK: - Lane scheduling
 
-    private func forceLanes(_ lanes: Set<Lane>) {
-        for lane in lanes {
-            // Invalidate any in-flight result for this lane and show
-            // checking at once; other lanes keep their results.
-            laneGeneration[lane, default: 0] += 1
-            resetStates(for: lane)
-            pendingLanes.insert(lane)
-        }
-        startPendingLanes()
-    }
-
-    private func startPendingLanes() {
-        let ready = pendingLanes.subtracting(runningLanes)
-        pendingLanes.subtract(ready)
-        startLanes(ready)
-    }
-
     private func startLanes(_ lanes: Set<Lane>) {
-        guard !lanes.isEmpty else { return }
         isCellularOnly = NativeInstaller.isCellularOnlyActive()
         for lane in lanes {
             resetStates(for: lane)
@@ -206,20 +165,10 @@ final class LiveLoopbackMonitor: ObservableObject {
                 settleUnsupported(lane)
                 continue
             }
-            laneGeneration[lane, default: 0] += 1
-            let generation = laneGeneration[lane, default: 0]
-            runningLanes.insert(lane)
-            laneTasks[lane] = Task { @MainActor [weak self] in
-                await self?.runLane(lane, generation: generation)
-                self?.laneSettled(lane)
-            }
+            laneTasks.append(Task { @MainActor [weak self] in
+                await self?.runLane(lane)
+            })
         }
-    }
-
-    private func laneSettled(_ lane: Lane) {
-        runningLanes.remove(lane)
-        laneTasks[lane] = nil
-        startPendingLanes()
     }
 
     private func resetStates(for lane: Lane) {
@@ -246,17 +195,13 @@ final class LiveLoopbackMonitor: ObservableObject {
         }
     }
 
-    private func isCurrent(_ lane: Lane, _ generation: Int) -> Bool {
-        !Task.isCancelled && laneGeneration[lane, default: 0] == generation
-    }
-
     // MARK: - Lanes
 
-    private func runLane(_ lane: Lane, generation: Int) async {
+    private func runLane(_ lane: Lane) async {
         switch lane {
-        case .classicDirect: await runClassicDirectLane(generation: generation)
-        case .loopback: await runLoopbackLane(generation: generation)
-        case .remote: await runRemoteLane(generation: generation)
+        case .classicDirect: await runClassicDirectLane()
+        case .loopback: await runLoopbackLane()
+        case .remote: await runRemoteLane()
         }
     }
 
@@ -265,9 +210,8 @@ final class LiveLoopbackMonitor: ObservableObject {
     /// the session verdict reuses that same host and dial. With no
     /// classic file the channel still shows its real state and the
     /// pairing row settles as none.
-    private func runClassicDirectLane(generation: Int) async {
+    private func runClassicDirectLane() async {
         let target = await NativeInstaller.probeClassicDirectLockdown()
-        guard isCurrent(.classicDirect, generation) else { return }
         if let target {
             directState = .connected
             directViaHotspot = target.isHotspot
@@ -278,7 +222,6 @@ final class LiveLoopbackMonitor: ObservableObject {
         let validation = await Task.detached(priority: .utility) {
             NativeInstaller.storedPairingValidation(.classic)
         }.value
-        guard isCurrent(.classicDirect, generation) else { return }
         switch validation {
         case nil:
             classicIssue = nil
@@ -293,26 +236,23 @@ final class LiveLoopbackMonitor: ObservableObject {
                 return
             }
             let outcome = await NativeInstaller.verifyClassicPairing(target: target)
-            guard isCurrent(.classicDirect, generation) else { return }
             classicState = outcome == .verified ? .verified
                 : outcome == .failed ? .failed : .unverified
         }
     }
 
     /// Echo token only, under a second.
-    private func runLoopbackLane(generation: Int) async {
+    private func runLoopbackLane() async {
         let ok = await NativeInstaller.probeLoopbackEcho()
-        guard isCurrent(.loopback, generation) else { return }
         loopbackState = ok ? .connected : .disconnected
     }
 
     /// Stored-file validation, then a bounded verify only when the
     /// loopback actually echoes.
-    private func runRemoteLane(generation: Int) async {
+    private func runRemoteLane() async {
         let validation = await Task.detached(priority: .utility) {
             NativeInstaller.storedPairingValidation(.remote)
         }.value
-        guard isCurrent(.remote, generation) else { return }
         switch validation {
         case nil:
             remoteIssue = nil
@@ -323,10 +263,8 @@ final class LiveLoopbackMonitor: ObservableObject {
         case .valid:
             remoteIssue = nil
             let looped = await NativeInstaller.probeLoopbackEcho()
-            guard isCurrent(.remote, generation) else { return }
             if looped {
                 let outcome = await NativeInstaller.verifyRemotePairing()
-                guard isCurrent(.remote, generation) else { return }
                 remoteState = outcome == .verified ? .verified
                     : outcome == .failed ? .failed : .unverified
             } else {
