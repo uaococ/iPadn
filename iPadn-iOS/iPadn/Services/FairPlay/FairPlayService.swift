@@ -28,7 +28,7 @@ final class FairPlayLiveProgress: ObservableObject {
 }
 
 /// 200ms batched FairPlay log buffer isolated from `FairPlayService` so per-line
-/// C-core logs only invalidate `DecryptLogView`, never `PackagesView` or `DownloadsView`.
+/// C-core logs only invalidate `DecryptLogView`, never `DownloadsView`.
 @MainActor
 final class FairPlayLogBuffer: ObservableObject {
     @Published private(set) var lines: [FairPlayLine] = []

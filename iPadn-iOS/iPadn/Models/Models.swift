@@ -275,81 +275,6 @@ struct AppleAccount: Codable, Identifiable {
     var creditDisplay: String? = nil
     var creditUpdatedAt: Date? = nil
 
-    /// Approximate visual width in Latin-character units (CJK/wide glyphs ≈ 1.85).
-    private static func menuVisualWidth(_ text: String) -> Double {
-        var total = 0.0
-        for scalar in text.unicodeScalars {
-            let v = scalar.value
-            if (0x2E80...0x9FFF).contains(v)
-                || (0xAC00...0xD7AF).contains(v)
-                || (0xF900...0xFAFF).contains(v)
-                || (0xFF00...0xFFEF).contains(v)
-            {
-                total += 1.85
-            } else {
-                total += 1.0
-            }
-        }
-        return total
-    }
-
-    /// Middle-truncates overly long emails so native `UIMenu` subtitles stay on one line
-    /// while preserving the `@domain` portion intact.
-    static func compactMenuEmail(_ email: String, maxLength: Int = 19) -> String {
-        guard email.count > maxLength else { return email }
-        if let at = email.lastIndex(of: "@") {
-            let local = email[..<at]
-            let domain = email[at...] // includes "@"
-            let localBudget = maxLength - domain.count - 1 // reserve 1 char for "…"
-            if localBudget >= 5, local.count > localBudget {
-                let tailCount = 2
-                let headCount = localBudget - tailCount
-                return "\(local.prefix(headCount))…\(local.suffix(tailCount))\(domain)"
-            }
-            if localBudget >= 2, local.count > localBudget {
-                return "\(local.prefix(localBudget))…\(domain)"
-            }
-        }
-        let head = max(3, (maxLength - 1) / 2)
-        let tail = max(3, maxLength - 1 - head)
-        return "\(email.prefix(head))…\(email.suffix(tail))"
-    }
-
-    /// Compact title + single-line subtitle + ISO region code for the quick
-    /// account-switcher menu. Simplified fork variant: no account note and no
-    /// privacy masking (both features were removed from this fork), so the
-    /// subtitle is the domain-preserving email, prefixed by the
-    /// reauthentication marker when the session has expired.
-    func switcherMenuDisplay(nameOrder: AccountNameOrder) -> (title: String, subtitle: String?, regionCode: String?) {
-        let regionCode = StoreService.country(forStorefront: storeFront)?.uppercased()
-        let rawName = displayName(order: nameOrder)
-        let hasDistinctName = !rawName.isEmpty && rawName.caseInsensitiveCompare(id) != .orderedSame
-
-        func composedSubtitle(includeEmail: Bool) -> String? {
-            let maxLineWidth = 20.0
-            let prefixText = needsReauthentication ? AppText.text("需重新登录") : ""
-            if !includeEmail {
-                return prefixText.isEmpty ? nil : prefixText
-            }
-            if prefixText.isEmpty {
-                return Self.compactMenuEmail(id, maxLength: 19)
-            }
-            let remaining = Int(floor(maxLineWidth - Self.menuVisualWidth(prefixText) - 0.8))
-            let domainLength = id.lastIndex(of: "@").map { id[$0...].count } ?? 0
-            // Include the email beside the marker only if it can stay readable with its domain intact.
-            if remaining >= max(9, domainLength + 3) {
-                let shortEmail = Self.compactMenuEmail(id, maxLength: remaining)
-                return "\(prefixText) \(shortEmail)"
-            }
-            return prefixText
-        }
-
-        if hasDistinctName {
-            return (rawName, composedSubtitle(includeEmail: true), regionCode)
-        }
-        return (Self.compactMenuEmail(id, maxLength: 19), composedSubtitle(includeEmail: false), regionCode)
-    }
-
     /// Authenticated store session: Apple sign-in issues both DSID and token.
     /// Imported profile placeholders leave credentials empty until signed in here.
     var hasValidSession: Bool {
@@ -658,8 +583,6 @@ struct DownloadJob: Codable, Identifiable {
 
 struct ToolSettings: Codable, Equatable {
     var store = StoreContext()
-    var maxConcurrentDownloads = 3
-    var maxQueuedDownloads = 10
     var notifications = true
     /// Background checks for newer versions of downloaded apps, with a notification.
     var updateNotifications = true
@@ -671,34 +594,16 @@ struct ToolSettings: Codable, Equatable {
     var priceRegions = StoreRegions.defaultComparison
     /// Currency prices are converted to for comparison.
     var baseCurrency = "CNY"
-    /// Use foreground in-process downloads to bypass nsurlsessiond sandbox issues on enterprise resigns.
-    var compatibleDownloadMode = false
-    /// 免确认安装 (item 122): no install confirmation sheet for any
-    /// install tap; installs directly instead. Storage key kept.
-    var autoInstall = false
-    /// Removes the local downloaded IPA automatically after a native installation succeeds.
-    var deletePackageAfterInstall = false
-    /// Download progress on the Lock Screen and in the Dynamic Island.
-    var downloadLiveActivity = true
-    /// iOS 26+ Live Activity mode: "system" (BGContinuedProcessingTask ring, unlimited background)
-    /// or "percent" (custom ActivityKit compact percentage).
-    var downloadLiveActivityStyle = "system"
-    /// Ranks confirmed-delisted matching apps ahead of listed results in keyword search.
-    var prioritizeDelistedSearchResults = true
     /// Preferred given/family name order when displaying Apple accounts.
     var accountNameOrder: AccountNameOrder = .familyFirst
     /// Preferred default avatar badge when no custom photo is set (name initial or storefront ISO-2 code).
     var accountAvatarStyle: AccountAvatarStyle = .initials
     /// Preferred navigation chrome on iPad regular-width layouts.
     var iPadNavigationStyle: IPadNavigationStyle = .topAndSidebar
-    var plistServer = ""
-    /// One-tap installation through the public loopback certificate (default).
-    var automaticInstallation = true
-    var localInstallation = true
-    var localInstallHost = ManifestBuilder.defaultLocalHost
-    /// Install through the system installer over a loopback VPN and a pairing
-    /// file, keeping the App Store purchase record. Takes precedence when on.
-    var nativeInstallation = false
+    /// Native installation first (the default); off means one-tap
+    /// installation. A native channel failure falls back to one-tap
+    /// automatically, so these are the only two methods.
+    var nativeInstallation = true
     var versionSources: [VersionSource] = [
         VersionSource(name: "Timbrd", urlTemplate: "https://api.timbrd.com/apple/app-version/index.php?id={id}", containerKey: "", reverse: true),
         VersionSource(name: "Bilin", urlTemplate: "https://apis.bilin.eu.org/history/{id}", containerKey: "data", reverse: false),
@@ -706,27 +611,17 @@ struct ToolSettings: Codable, Equatable {
     ]
     init() { }
     private enum CodingKeys: String, CodingKey {
-        case store, maxConcurrentDownloads, maxQueuedDownloads, notifications
-        case plistServer, versionSources, localInstallation, localInstallHost
-        case automaticInstallation, updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
-        case compatibleDownloadMode, nativeInstallation
-        case autoInstall, deletePackageAfterInstall
-        case downloadLiveActivity, downloadLiveActivityStyle, prioritizeDelistedSearchResults, accountNameOrder, accountAvatarStyle, iPadNavigationStyle
+        case store, notifications, versionSources
+        case updateNotifications, watchNotifications, priceRegions, baseCurrency, targetPrices
+        case nativeInstallation
+        case accountNameOrder, accountAvatarStyle, iPadNavigationStyle
     }
     init(from decoder: Decoder) throws {
         self.init()
         let values = try decoder.container(keyedBy: CodingKeys.self)
         store = try values.decodeIfPresent(StoreContext.self, forKey: .store) ?? store
-        maxConcurrentDownloads = min(6, max(1, try values.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads) ?? maxConcurrentDownloads))
-        maxQueuedDownloads = min(100, max(1, try values.decodeIfPresent(Int.self, forKey: .maxQueuedDownloads) ?? maxQueuedDownloads))
         notifications = try values.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
         updateNotifications = try values.decodeIfPresent(Bool.self, forKey: .updateNotifications) ?? updateNotifications
-        autoInstall = try values.decodeIfPresent(Bool.self, forKey: .autoInstall) ?? autoInstall
-        deletePackageAfterInstall = try values.decodeIfPresent(Bool.self, forKey: .deletePackageAfterInstall) ?? deletePackageAfterInstall
-        downloadLiveActivity = try values.decodeIfPresent(Bool.self, forKey: .downloadLiveActivity) ?? downloadLiveActivity
-        let rawStyle = try values.decodeIfPresent(String.self, forKey: .downloadLiveActivityStyle) ?? downloadLiveActivityStyle
-        downloadLiveActivityStyle = (rawStyle == "percent") ? "percent" : "system"
-        prioritizeDelistedSearchResults = try values.decodeIfPresent(Bool.self, forKey: .prioritizeDelistedSearchResults) ?? prioritizeDelistedSearchResults
         if let rawOrder = try values.decodeIfPresent(String.self, forKey: .accountNameOrder),
            let parsedOrder = AccountNameOrder(rawValue: rawOrder) {
             accountNameOrder = parsedOrder
@@ -752,11 +647,6 @@ struct ToolSettings: Codable, Equatable {
         if decodedCurrency.count == 3, decodedCurrency.allSatisfy({ $0.isASCII && $0.isLetter }) {
             baseCurrency = decodedCurrency
         }
-        compatibleDownloadMode = try values.decodeIfPresent(Bool.self, forKey: .compatibleDownloadMode) ?? compatibleDownloadMode
-        plistServer = try values.decodeIfPresent(String.self, forKey: .plistServer) ?? plistServer
-        localInstallation = try values.decodeIfPresent(Bool.self, forKey: .localInstallation) ?? plistServer.isEmpty
-        localInstallHost = ManifestBuilder.migratedLocalHost(try values.decodeIfPresent(String.self, forKey: .localInstallHost) ?? localInstallHost)
-        automaticInstallation = try values.decodeIfPresent(Bool.self, forKey: .automaticInstallation) ?? automaticInstallation
         nativeInstallation = try values.decodeIfPresent(Bool.self, forKey: .nativeInstallation) ?? nativeInstallation
         let decodedSources = try values.decodeIfPresent([VersionSource].self, forKey: .versionSources) ?? versionSources
         var seenSourceIDs = Set<UUID>()

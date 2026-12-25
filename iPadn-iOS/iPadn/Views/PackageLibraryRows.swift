@@ -249,3 +249,37 @@ enum PackageStage {
         }
     }
 }
+
+/// The decrypted product card above 概览 in PackageInfo, reading
+/// the live record.
+struct DecryptProductRow: View {
+    @EnvironmentObject private var manager: DownloadManager
+    @ObservedObject private var ui = FairPlayPresentation.shared
+    @ObservedObject private var records = DecryptRecordStore.shared
+    let record: DecryptRecord
+
+    var body: some View {
+        let live = records.records.first { $0.id == record.id } ?? record
+        let style = DecryptOutcomeStyle(live)
+        let job = ui.job(for: live, manager: manager)
+        let source = ui.source(for: live, job: job, manager: manager)
+        let cleanName = PackageStage.displayName(job?.app.name ?? live.appName)
+        let rawVersion = (live.version ?? job?.app.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let versionLabel = rawVersion.isEmpty ? "" : AppVersionLabel.of(rawVersion)
+        let sizeText = live.outputBytes.map { Int64($0).byteLabel } ?? ""
+        let metadata = [versionLabel, sizeText].filter { !$0.isEmpty }.joined(separator: " · ")
+        let platform: String? = {
+            if let label = job?.platformLabel, label == "tvOS" || label == "iPad" { return label }
+            return nil
+        }()
+        PackageLibraryRow(
+            name: AppShortName.of(cleanName),
+            icon: ui.iconURL(for: live, job: job, source: source, manager: manager),
+            metadata: metadata,
+            status: style.title,
+            symbol: style.symbol,
+            color: style.color,
+            platform: platform
+        )
+    }
+}

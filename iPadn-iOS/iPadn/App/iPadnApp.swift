@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // No fixture tasks or synthetic results enter the product UI.
         if CommandLine.arguments.contains("--fp-ux") {
             let store = AppContainer.shared
-            store.selectTab(.packages)
+            store.selectTab(.downloads)
         }
         #endif
         #if DEBUG
@@ -144,20 +144,13 @@ struct iPadnApp: App {
                     // at launch; failure keeps the disk cache silently.
                     await store.refreshInstalledApps()
                 }
-                // @Published sends before the value changes: look once it has.
-                .onReceive(store.downloads.$pendingAutoInstalls) { _ in AutoInstall.presentSoon(store) }
-                .onReceive(store.downloads.$pendingExternalAutoInstalls) { _ in AutoInstall.presentSoon(store) }
-                .onReceive(store.downloads.$autoInstallNotice) { notice in if let notice { store.infoMessage = notice } }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 store.apple.reloadAccountsIfNeeded()
-                ManifestBuilder.invalidateLoopbackHostCache()
                 RemotePairingPort.invalidateCache()
                 store.importPendingInboxFiles()
-                store.downloads.resumeAutoInstalls()
                 Task { await store.downloads.revalidatePackageURLsAsync() }
-                AutoInstall.presentNext(store)
                 DownloadActivity.shared.scheduleRefresh()
             }
             guard phase == .background, !LocalResources.isPreview else { return }

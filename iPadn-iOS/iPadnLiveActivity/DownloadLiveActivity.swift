@@ -15,21 +15,13 @@ private extension DownloadActivityAttributes.ContentState {
         case 0: return String(localized: "正在下载")
         case 1: return String(localized: "正在准备安装包")
         case 2: return String(localized: "下载完成")
-        case 4:
-            if isInstallIndeterminate {
-                return speed == 1 ? String(localized: "准备传输安装") : String(localized: "正在准备安装")
-            }
-            return speed == 2 ? String(localized: "系统正在安装") : String(localized: "正在传输安装包")
-        case 5: return String(localized: "已安装")
-        case 6: return String(localized: "安装未完成")
         case 7: return String(localized: "已暂停")
         case 8: return String(localized: "下载失败")
         default: return String(localized: "等待下载")
         }
     }
-    var isInstallIndeterminate: Bool { phase == 4 && (expected <= 0 || written <= 0) }
-    var finished: Bool { phase == 2 || phase == 5 }
-    var failed: Bool { phase == 6 || phase == 8 }
+    var finished: Bool { phase == 2 }
+    var failed: Bool { phase == 8 }
     var paused: Bool { phase == 7 }
     /// Nothing more to show moving: done or failed.
     var ended: Bool { finished || failed }
@@ -38,13 +30,6 @@ private extension DownloadActivityAttributes.ContentState {
         return min(1, max(0, Double(written) / Double(expected)))
     }
     var bytes: String {
-        if phase == 4 {
-            if isInstallIndeterminate { return String(localized: "正在连接本机安装服务") }
-            return speed == 2 ? String(localized: "系统正在安装，无法取消") : String(localized: "正在传输安装包，可回 App 取消")
-        }
-        if phase == 6 { return String(localized: "回到 \("iPadn") 继续安装") }
-        if phase == 8 { return String(localized: "回到 \("iPadn") 查看或重试") }
-        guard phase != 5 else { return "" }
         let volume: String
         if expected > 0 {
             volume = Self.byteFormatter.string(fromByteCount: written) + " / " + Self.byteFormatter.string(fromByteCount: expected)
@@ -64,9 +49,8 @@ private extension DownloadActivityAttributes.ContentState {
         switch phase {
         case 0: return "arrow.down"
         case 1: return "shippingbox.fill"
-        case 2, 5: return "checkmark"
-        case 4: return "arrow.down.app.fill"
-        case 6, 8: return "exclamationmark"
+        case 2: return "checkmark"
+        case 8: return "exclamationmark"
         case 7: return "pause.fill"
         default: return "clock.fill"
         }
@@ -75,11 +59,8 @@ private extension DownloadActivityAttributes.ContentState {
     var short: String {
         switch phase {
         case 0: return fraction.formatted(.percent.precision(.fractionLength(0)))
-        case 4: return isInstallIndeterminate ? String(localized: "准备中") : fraction.formatted(.percent.precision(.fractionLength(0)))
         case 1: return String(localized: "准备中")
         case 2: return String(localized: "完成")
-        case 5: return String(localized: "已安装")
-        case 6: return String(localized: "未完成")
         case 7: return expected > 0 ? fraction.formatted(.percent.precision(.fractionLength(0))) : String(localized: "已暂停")
         case 8: return String(localized: "失败")
         default: return String(localized: "等待")
@@ -91,13 +72,7 @@ private extension DownloadActivityAttributes.ContentState {
 private struct DownloadBar: View {
     let state: DownloadActivityAttributes.ContentState
     var body: some View {
-        Group {
-            if state.isInstallIndeterminate {
-                ProgressView()
-            } else {
-                ProgressView(value: state.fraction)
-            }
-        }
+        ProgressView(value: state.fraction)
         .tint(state.tint)
     }
 }
@@ -113,8 +88,6 @@ private struct DownloadRing: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             } else if state.paused {
                 Image(systemName: "pause.circle.fill").foregroundStyle(.secondary)
-            } else if state.isInstallIndeterminate {
-                ProgressView().progressViewStyle(.circular)
             } else {
                 ProgressView(value: state.fraction).progressViewStyle(.circular)
             }
@@ -124,19 +97,17 @@ private struct DownloadRing: View {
     }
 }
 
-/// Exact percentage while transferring/installing, otherwise the state in a word or two.
+/// Exact percentage while transferring, otherwise the state in a word or two.
 @available(iOS 16.2, *)
 private struct DownloadTrailing: View {
     let state: DownloadActivityAttributes.ContentState
     var body: some View {
         Group {
-            if state.isInstallIndeterminate {
-                Text(String(localized: "准备中"))
-            } else if state.phase == 0 || state.phase == 4 || (state.paused && state.expected > 0) {
+            if state.phase == 0 || (state.paused && state.expected > 0) {
                 Text(state.fraction, format: .percent.precision(.fractionLength(0)))
                     .monospacedDigit()
             } else {
-                Text(state.phase == 8 ? String(localized: "失败") : state.failed ? String(localized: "未完成") : state.finished ? String(localized: "完成") : state.paused ? String(localized: "已暂停") : state.phase == 1 ? String(localized: "准备中") : String(localized: "等待"))
+                Text(state.phase == 8 ? String(localized: "失败") : state.finished ? String(localized: "完成") : state.paused ? String(localized: "已暂停") : state.phase == 1 ? String(localized: "准备中") : String(localized: "等待"))
             }
         }
         .contentTransition(.identity)

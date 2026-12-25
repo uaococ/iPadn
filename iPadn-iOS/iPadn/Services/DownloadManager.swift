@@ -78,7 +78,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         let hasStaleBackgroundTask = jobs.contains { job in
             guard job.status == .running, let task = tasks[job.id] else { return false }
-            let usesForeground = compatibleDownloadMode || backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(job.id)
+            let usesForeground = backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(job.id)
             guard !usesForeground, task.state == .running else { return false }
             return now - (progressPublishedAt[job.id] ?? 0) >= 0.8
         }
@@ -131,8 +131,9 @@ final class DownloadManager: NSObject, ObservableObject {
         return restoring || restoredDelivery
     }
     private var restoring = true
-    private var maxConcurrent = 3
-    private var maxQueued = 10
+    /// Fixed download limits (ucoooa, 2026-12-25): 3 at once, 10 waiting.
+    private let maxConcurrent = 3
+    private let maxQueued = 10
     private var processingIDs = Set<UUID>()
     private var iconsLoading = false
     private var catalogArtworkAttempted = Set<UUID>()
@@ -146,43 +147,12 @@ final class DownloadManager: NSObject, ObservableObject {
     private var backgroundObserver: NSObjectProtocol?
     private var artworkCountry = "CN"
     private var notifications = true
-    private var compatibleDownloadMode = false
     private var fallbackForegroundIDs = Set<UUID>()
-    /// Setting: install each finished download.
-    private var autoInstall = false
-    private var deletePackageAfterInstall = false
-    /// External completed package handed into the same
-    /// automatic-install pipeline (silent native install or install sheet).
-    struct ExternalAutoInstallTarget: Identifiable {
-        let id: UUID
-        let job: DownloadJob
-        let fileURL: URL
-        let iconURL: URL?
-        let onInstalled: (@MainActor () -> Void)?
-    }
-
-    /// Finished downloads waiting to trigger the system install dialog.
-    @Published var pendingAutoInstalls: [UUID] = []
-    /// Finished external downloads waiting to trigger the system install dialog.
-    @Published var pendingExternalAutoInstalls: [ExternalAutoInstallTarget] = []
-    /// Install When Downloaded with native installation: no prompt is needed,
-    /// so finished downloads install by themselves, also in the background.
-    private var silentInstall = false
-    private var downloadLiveActivityEnabled = false
-    private var silentQueue: [UUID] = []
-    private var externalSilentTargets: [UUID: ExternalAutoInstallTarget] = [:] {
-        didSet { silentInstallSignal &+= 1 }
-    }
-    private var silentInstallTask: Task<Void, Never>?
-    private var activeSilentAttemptTask: Task<NativeInstaller.Outcome, Error>?
-    private var silentCancelledIDs = Set<UUID>()
-    private var silentRunning = false { didSet { updateInstallKeepAlive() } }
     @Published private(set) var isLoaded = false
-    /// iOS suspends iPadn soon after it leaves the screen, which would stop
-    /// silent installs and freeze the Dynamic Island percentage until iPadn
-    /// is opened again. Keep running while a Live Activity download or silent
-    /// auto-install is actively in progress.
-    private let installKeepAlive = BackgroundKeepAlive(name: "iPadn auto install")
+    /// iOS suspends iPadn soon after it leaves the screen, which would
+    /// freeze the Dynamic Island percentage until iPadn is opened again.
+    /// Keep running while a Live Activity download is in progress.
+    private let installKeepAlive = BackgroundKeepAlive(name: "iPadn download activity")
     private var keepingAlive = false
     func syncLiveActivityKeepAlive() {
         updateInstallKeepAlive()
@@ -196,118 +166,11 @@ final class DownloadManager: NSObject, ObservableObject {
         // execution assertion, silent audio MediaPlayback is unnecessary (and avoiding it
         // guarantees zero audio/ActivityKit conflicts).
         let continuedTaskActive = DownloadActivity.shared.hasContinuedProcessingTask
-        let liveActivityBusy = downloadLiveActivityEnabled && !continuedTaskActive
+        let busy = !continuedTaskActive
             && (hasActiveRegularDownload || DownloadActivity.shared.hasPreparingDownload)
-        let busy = liveActivityBusy || (!continuedTaskActive && (silentInstall && (silentRunning || !silentQueue.isEmpty || !waitingInstalls.isEmpty || !externalSilentTargets.isEmpty || jobs.contains { job in
-            [.running, .queued, .processing].contains(job.status)
-                && job.rawFormat == nil && job.asset != nil
-        })))
         guard busy != keepingAlive else { return }
         keepingAlive = busy
         if busy { installKeepAlive.start() } else { installKeepAlive.stop() }
-    }
-    /// A line for iPadn's top notice while it is open (notifications only
-    /// appear in the background).
-    @Published var autoInstallNotice: String?
-    enum AutoInstallStage: Int, Equatable, Sendable { case connecting, uploading, installing }
-    /// The automatic installation in progress, for the Live Activity and downloads banner.
-    struct AutoInstallProgress: Equatable {
-        var id: UUID
-        var name: String
-        var fraction: Double
-        var canCancel: Bool = true
-        var stage: AutoInstallStage = .connecting
-        var hasProgress: Bool { stage != .connecting && fraction >= 0.005 }
-    }
-    enum AutoInstallCancelOutcome: Equatable { case idle, cancelled, irreversible }
-    @Published private(set) var autoInstalling: AutoInstallProgress?
-    /// The app just installed automatically (Live Activity "Installed").
-    @Published private(set) var autoInstalled: String?
-    /// The automatic installation that did not finish (Live Activity "Not installed").
-    @Published private(set) var autoInstallFailed: String?
-    /// The automatic installation stopped by the user so the Live Activity dismisses cleanly.
-    @Published private(set) var autoInstallCancelled: String?
-    /// Identifies which job produced the latest auto-install outcome.
-    @Published private(set) var autoInstallEventJobID: UUID?
-    /// Incremented whenever the silent-install wait queue changes so Live Activity stays in sync.
-    @Published private(set) var silentInstallSignal = 0
-
-    private func clearAutoInstallOutcome() {
-        autoInstalled = nil
-        autoInstallFailed = nil
-        autoInstallCancelled = nil
-        autoInstallEventJobID = nil
-    }
-
-    /// A finished download about to be installed silently.
-    func waitsForSilentInstall(_ id: UUID) -> Bool {
-        silentInstall && cachedWaitingInstallSet.contains(id.uuidString)
-    }
-    /// Finished downloads still waiting to be installed automatically. Kept
-    /// across launches: iOS can end iPadn in the background mid-install.
-    private static let autoInstallKey = "autoInstallWaiting"
-    private static let autoInstallInFlightKey = "autoInstallInFlight"
-    private var cachedWaitingInstalls: [String]?
-    private var cachedWaitingInstallSetStorage: Set<String>?
-    private var cachedWaitingInstallSet: Set<String> {
-        if let cached = cachedWaitingInstallSetStorage { return cached }
-        let set = Set(waitingInstalls)
-        cachedWaitingInstallSetStorage = set
-        return set
-    }
-    private var waitingInstalls: [String] {
-        get {
-            if let cached = cachedWaitingInstalls { return cached }
-            let loaded = LocalResources.defaults.stringArray(forKey: Self.autoInstallKey) ?? []
-            cachedWaitingInstalls = loaded
-            cachedWaitingInstallSetStorage = Set(loaded)
-            return loaded
-        }
-        set {
-            let changed = cachedWaitingInstalls != newValue
-            cachedWaitingInstalls = newValue
-            cachedWaitingInstallSetStorage = Set(newValue)
-            if changed {
-                LocalResources.defaults.set(newValue, forKey: Self.autoInstallKey)
-                silentInstallSignal &+= 1
-            }
-        }
-    }
-    private var inFlightAutoInstallID: String? {
-        get { LocalResources.defaults.string(forKey: Self.autoInstallInFlightKey) }
-        set {
-            if let newValue { LocalResources.defaults.set(newValue, forKey: Self.autoInstallInFlightKey) }
-            else { LocalResources.defaults.removeObject(forKey: Self.autoInstallInFlightKey) }
-        }
-    }
-    private func markWaiting(_ id: UUID, _ waiting: Bool) {
-        var list = waitingInstalls.filter { $0 != id.uuidString }
-        if waiting { list.append(id.uuidString) }
-        waitingInstalls = list
-    }
-
-    /// iPadn is in front: install what is still waiting, silently with
-    /// native installation, otherwise through the install sheet.
-    func resumeAutoInstalls() {
-        Task { @MainActor in
-            await loaded()
-            resumeWaitingInstalls()
-        }
-    }
-    private func resumeWaitingInstalls() {
-        guard autoInstall else { waitingInstalls = []; return }
-        for value in waitingInstalls {
-            guard let id = UUID(uuidString: value), jobs.contains(where: { $0.id == id && $0.status == .completed }) else {
-                if let id = UUID(uuidString: value) { markWaiting(id, false) } else { waitingInstalls = waitingInstalls.filter { $0 != value } }
-                continue
-            }
-            if silentInstall { installSilently(id) }
-            else {
-                // Other install methods ask once; cancelling that sheet is the answer.
-                markWaiting(id, false)
-                if !pendingAutoInstalls.contains(id) { pendingAutoInstalls.append(id) }
-            }
-        }
     }
     /// The system download service could not write into iPadn's container
     /// (seen with some re-signed builds). Kept per app build: a new install
@@ -320,14 +183,6 @@ final class DownloadManager: NSObject, ObservableObject {
     }
     private static func loadBackgroundUnavailable() -> Bool {
         UserDefaults.standard.string(forKey: backgroundUnavailableKey) == currentBuild
-    }
-    /// Lets the next download try the system download service again.
-    func retryBackgroundDownloads() {
-        guard !InstallLog.insideLiveContainer else { return }
-        UserDefaults.standard.removeObject(forKey: Self.backgroundUnavailableKey)
-        UserDefaults.standard.removeObject(forKey: Self.backgroundProbedKey)
-        backgroundDownloadsUnavailable = false
-        startBackgroundProbeIfNeeded()
     }
     private func markBackgroundUnavailable() {
         guard !backgroundDownloadsUnavailable else { return }
@@ -441,7 +296,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }()
 
     private func activeSession(for id: UUID) -> URLSession {
-        if InstallLog.insideLiveContainer || compatibleDownloadMode || backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(id) {
+        if InstallLog.insideLiveContainer || backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(id) {
             return foregroundSession
         }
         return session
@@ -449,7 +304,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func updateBackgroundTask() {
         let hasActive = tasks.contains { id, _ in
-            InstallLog.insideLiveContainer || compatibleDownloadMode || backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(id)
+            InstallLog.insideLiveContainer || backgroundDownloadsUnavailable || fallbackForegroundIDs.contains(id)
         }
         if hasActive {
             if backgroundTaskID == .invalid {
@@ -537,59 +392,21 @@ final class DownloadManager: NSObject, ObservableObject {
                 jobs = loaded.0
             } catch { storageError = AppText.text("任务文件读取失败；已保留原文件。") + "\n" + error.localizedDescription }
             loadingJobs = false
-            recoverInterruptedAutoInstall()
             await restore()
             isLoaded = true
             startBackgroundProbeIfNeeded()
         }
     }
 
-    /// If the previous launch terminated abnormally while NativeInstaller was
-    /// running, prevent an immediate silent auto-install crash loop on relaunch.
-    private func recoverInterruptedAutoInstall() {
-        guard let rawID = inFlightAutoInstallID else { return }
-        inFlightAutoInstallID = nil
-        guard let id = UUID(uuidString: rawID) else { return }
-        markWaiting(id, false)
-        if let job = jobs.first(where: { $0.id == id && $0.status == .completed }) {
-            let name = job.userFacingTitle
-            autoInstallEventJobID = id
-            autoInstallFailed = name
-            autoInstallNotice = AppText.text("上次自动安装未完成，请在下载列表中重试 \(name)")
-        }
-    }
-
     func configure(_ settings: ToolSettings) {
-        maxConcurrent = min(6, max(1, settings.maxConcurrentDownloads))
-        maxQueued = max(1, settings.maxQueuedDownloads)
         notifications = settings.notifications
         artworkCountry = settings.store.country
-        compatibleDownloadMode = settings.compatibleDownloadMode
-        autoInstall = settings.autoInstall
-        silentInstall = settings.autoInstall && settings.usesNativeInstallation
-        deletePackageAfterInstall = settings.deletePackageAfterInstall
-        downloadLiveActivityEnabled = settings.downloadLiveActivity
-        if !autoInstall {
-            pendingAutoInstalls.removeAll()
-            pendingExternalAutoInstalls.removeAll()
-            silentQueue.removeAll()
-            externalSilentTargets.removeAll()
-            waitingInstalls = []
-            _ = cancelAutoInstall(nil)
-        } else if !silentInstall {
-            silentQueue.removeAll()
-            externalSilentTargets.removeAll()
-            for id in pendingAutoInstalls where waitsForSilentInstall(id) { markWaiting(id, false) }
-            waitingInstalls = []
-            _ = cancelAutoInstall(nil)
-        }
         updateBackgroundTask()
         schedule()
-        DownloadActivity.shared.attach(
-            self,
-            enabled: settings.downloadLiveActivity,
-            preferContinuedTask: settings.downloadLiveActivityStyle != "percent"
-        )
+        // Live Activity always on, system progress ring first
+        // (ucoooa, 2026-12-25); the percentage activity remains the
+        // fallback where the continued-processing task is unavailable.
+        DownloadActivity.shared.attach(self)
         updateInstallKeepAlive()
     }
 
@@ -911,7 +728,6 @@ final class DownloadManager: NSObject, ObservableObject {
             request.allowsCellularAccess = true
             task = active.downloadTask(with: request)
         }
-        clearAutoInstallOutcome()
         task.taskDescription = id.uuidString
         tasks[id] = task
         rowProgress.removeValue(forKey: id)
@@ -949,7 +765,6 @@ final class DownloadManager: NSObject, ObservableObject {
     }
     func resume(_ id: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == id }), [.paused, .failed].contains(jobs[index].status) else { return }
-        clearAutoInstallOutcome()
         if FileManager.default.fileExists(atPath: LocalResources.stagingURL(id).path) {
             jobs[index].status = .processing; jobs[index].error = nil; process(id)
         } else {
@@ -969,14 +784,6 @@ final class DownloadManager: NSObject, ObservableObject {
         guard storageError == nil else { throw ToolError.message(storageError!) }
         guard let job = jobs.first(where: { $0.id == id }) else { return }
         guard job.status != .processing, job.status != .pausing else { throw ToolError.message(AppText.text("请等待当前文件处理或暂停完成后再删除")) }
-        switch prepareAutoInstallForRemoval(ids: [id]) {
-        case .irreversible:
-            throw ToolError.message(AppText.text("正在执行系统安装，完成前无法删除该任务。"))
-        case .cancelling:
-            throw ToolError.message(AppText.text("正在取消自动安装，请稍后重试删除。"))
-        case .clear:
-            break
-        }
         let file = fileURL(job)
         let removal = LocalResources.support.appendingPathComponent("\(id.uuidString).removing.ipa")
         if let file { try FileManager.default.moveItem(at: file, to: removal) }
@@ -1018,23 +825,6 @@ final class DownloadManager: NSObject, ObservableObject {
         let selected = jobs.filter { ids.contains($0.id) }
         guard !selected.contains(where: { $0.status == .processing || $0.status == .pausing }) else {
             throw ToolError.message(AppText.text("请等待当前文件处理或暂停完成后再删除"))
-        }
-        switch prepareAutoInstallForRemoval(ids: ids) {
-        case .irreversible:
-            throw ToolError.message(AppText.text("正在执行系统安装，完成前无法删除该任务。"))
-        case .cancelling:
-            let cancelDeadline = Date().addingTimeInterval(3)
-            while let activeID = autoInstalling?.id, ids.contains(activeID), Date() < cancelDeadline {
-                if autoInstalling?.canCancel == false {
-                    throw ToolError.message(AppText.text("正在执行系统安装，完成前无法删除该任务。"))
-                }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            if let activeID = autoInstalling?.id, ids.contains(activeID) {
-                throw ToolError.message(AppText.text("自动安装尚在停止，请稍后重试删除。"))
-            }
-        case .clear:
-            break
         }
         for job in selected where job.status == .running { pause(job.id) }
         let deadline = Date().addingTimeInterval(15)
@@ -1412,7 +1202,6 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func process(_ id: UUID) {
         guard let job = jobs.first(where: { $0.id == id }), processingIDs.insert(id).inserted else { return }
-        clearAutoInstallOutcome()
         var backgroundTask: UIBackgroundTaskIdentifier = .invalid
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Prepare IPA") { [weak self] in
             // Called on the main thread; the task must be ended before returning.
@@ -1456,13 +1245,6 @@ final class DownloadManager: NSObject, ObservableObject {
                 completedJob.downloaded = result.1.size
                 completedJob.expected = result.1.size
                 completedJob.error = nil
-                // Mark silent auto-install waiting BEFORE mutating `jobs[index]` to `.completed`
-                // so neither `DownloadActivity` (BGContinuedProcessingTask / Live Activity) nor
-                // `updateInstallKeepAlive()` drops background execution during `await persistAsync()`.
-                // Only downloaded Apple Store iOS/iPadOS app packages auto-install; external URLs, imported files, Mac packages, and Apple TV IPAs require manual action.
-                let installs = self.autoInstall && completedJob.canInstallOnCurrentDevice && completedJob.asset != nil
-                    && self.fileURL(completedJob).map { PackageService.boundAccount(of: $0) != nil } == true
-                if installs && self.silentInstall { self.markWaiting(id, true) }
                 self.jobs[index] = completedJob
                 // Persist completed job + localFilename BEFORE deleting staging/resume artifacts.
                 let persisted = await self.persistAsync()
@@ -1473,12 +1255,7 @@ final class DownloadManager: NSObject, ObservableObject {
                 } else {
                     self.persist()
                 }
-                if installs && self.silentInstall {
-                    self.installSilently(id)
-                } else {
-                    self.notify(title: AppText.text("安装包已准备好"), body: result.1.name + " " + result.1.version)
-                    if installs, !self.pendingAutoInstalls.contains(id) { self.pendingAutoInstalls.append(id) }
-                }
+                self.notify(title: AppText.text("安装包已准备好"), body: result.1.name + " " + result.1.version)
                 Task { await self.loadPackageIcons() }
             } catch is CancellationError {
                 // Cancelled by the user: keep the download, continue later.
@@ -1683,7 +1460,6 @@ final class DownloadManager: NSObject, ObservableObject {
                 }
             }
         }
-        if !tasksToResume.isEmpty { clearAutoInstallOutcome() }
         jobs = working
         if !tasksToResume.isEmpty { updateBackgroundTask() }
         persist()
@@ -1693,263 +1469,6 @@ final class DownloadManager: NSObject, ObservableObject {
         guard notifications else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
-    private enum RemovalAutoInstallState { case clear, cancelling, irreversible }
-
-    private func prepareAutoInstallForRemoval(ids: Set<UUID>) -> RemovalAutoInstallState {
-        pendingAutoInstalls.removeAll { ids.contains($0) }
-        silentQueue.removeAll { ids.contains($0) }
-        for id in ids { markWaiting(id, false) }
-        guard let active = autoInstalling, ids.contains(active.id) else { return .clear }
-        guard active.canCancel else { return .irreversible }
-        _ = cancelAutoInstall(active.id)
-        return autoInstalling?.id == active.id ? .cancelling : .clear
-    }
-
-    /// Cancels a queued or active automatic installation if still in a cancellable
-    /// stage (`connecting`/`uploading`). Returns `.irreversible` once handed to installd.
-    @discardableResult
-    func cancelAutoInstall(_ id: UUID? = nil) -> AutoInstallCancelOutcome {
-        var removedAny = false
-        if let id {
-            if pendingAutoInstalls.contains(id) { pendingAutoInstalls.removeAll { $0 == id }; removedAny = true }
-            if pendingExternalAutoInstalls.contains(where: { $0.id == id }) { pendingExternalAutoInstalls.removeAll { $0.id == id }; removedAny = true }
-            if silentQueue.contains(id) { silentQueue.removeAll { $0 == id }; removedAny = true }
-            if externalSilentTargets.removeValue(forKey: id) != nil { removedAny = true }
-            if waitsForSilentInstall(id) { markWaiting(id, false); removedAny = true }
-        } else {
-            if !pendingAutoInstalls.isEmpty || !pendingExternalAutoInstalls.isEmpty || !silentQueue.isEmpty || !externalSilentTargets.isEmpty || !waitingInstalls.isEmpty { removedAny = true }
-            pendingAutoInstalls.removeAll()
-            pendingExternalAutoInstalls.removeAll()
-            silentQueue.removeAll()
-            externalSilentTargets.removeAll()
-            waitingInstalls = []
-        }
-        guard let active = autoInstalling, id == nil || active.id == id else {
-            updateInstallKeepAlive()
-            if removedAny { autoInstallNotice = AppText.text("已取消自动安装") }
-            return removedAny ? .cancelled : .idle
-        }
-        guard active.canCancel else {
-            autoInstallNotice = AppText.text("已进入系统安装阶段，无法取消")
-            return .irreversible
-        }
-        silentCancelledIDs.insert(active.id)
-        markWaiting(active.id, false)
-        activeSilentAttemptTask?.cancel()
-        if id == nil || silentQueue.isEmpty { silentInstallTask?.cancel() }
-        NativeInstaller.cancel()
-        updateInstallKeepAlive()
-        return .cancelled
-    }
-
-    private final class AutoInstallProgressRelay: @unchecked Sendable {
-        private let lock = NSLock()
-        private var lastStage: AutoInstallStage?
-        private var lastFraction: Double = -1
-        private var lastSentAt: TimeInterval = 0
-
-        func accept(stage: AutoInstallStage, fraction: Double) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            let now = ProcessInfo.processInfo.systemUptime
-            let stageChanged = lastStage != stage
-            let complete = fraction >= 0.999 && lastFraction < 0.999
-            let movedEnough = abs(fraction - lastFraction) >= 0.01 && now - lastSentAt >= 0.1
-            guard stageChanged || complete || movedEnough else { return false }
-            lastStage = stage
-            lastFraction = fraction
-            lastSentAt = now
-            return true
-        }
-    }
-
-    func isExternalSilentInstallPending(fileURL: URL) -> Bool {
-        guard silentInstall else { return false }
-        let path = fileURL.standardizedFileURL.path
-        return externalSilentTargets.values.contains { $0.fileURL.standardizedFileURL.path == path }
-    }
-
-    /// 免确认安装 (item 122): install a finished download with no
-    /// iPadn confirmation sheet. Native installs silently; the OTA
-    /// methods go through pendingAutoInstalls, which AutoInstall
-    /// turns into the system dialog only.
-    func installWithoutConfirmation(_ id: UUID) {
-        guard autoInstall else { return }
-        // Item 123: no bound account in the IPA, nothing to install.
-        guard let job = jobs.first(where: { $0.id == id }),
-              let file = fileURL(job),
-              PackageService.boundAccount(of: file) != nil else { return }
-        if silentInstall {
-            markWaiting(id, true)
-            installSilently(id)
-        } else if !pendingAutoInstalls.contains(id) {
-            pendingAutoInstalls.append(id)
-        }
-    }
-
-    /// Installs finished downloads one at a time through native installation,
-    /// without the install sheet. One that can't finish (no connection, iOS
-    /// ended the background time) gets the sheet when iPadn is open again.
-    private func installSilently(_ id: UUID) {
-        // Returning to the foreground resumes waiting installs. The active
-        // install has already left the queue, but must not be enqueued again.
-        guard autoInstalling?.id != id, !silentQueue.contains(id) else { return }
-        silentCancelledIDs.remove(id)
-        silentQueue.append(id)
-        guard !silentRunning else { return }
-        silentRunning = true
-        silentInstallTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer {
-                self.activeSilentAttemptTask = nil
-                self.silentRunning = false
-                self.silentInstallTask = nil
-            }
-            while !self.silentQueue.isEmpty {
-                let id = self.silentQueue.removeFirst()
-                let externalTarget = self.externalSilentTargets[id]
-                let resolved: (job: DownloadJob, file: URL)? = {
-                    if let externalTarget, FileManager.default.fileExists(atPath: externalTarget.fileURL.path) {
-                        return (externalTarget.job, externalTarget.fileURL)
-                    }
-                    let completedJob: DownloadJob? = self.jobs.first { candidate in
-                        candidate.id == id && candidate.status == .completed
-                    }
-                    if let completedJob, let file = self.fileURL(completedJob) {
-                        return (completedJob, file)
-                    }
-                    return nil
-                }()
-                guard self.autoInstall, self.silentInstall, !self.silentCancelledIDs.contains(id),
-                      let (job, file) = resolved else {
-                    self.externalSilentTargets.removeValue(forKey: id)
-                    self.markWaiting(id, false); continue
-                }
-                let name = job.userFacingTitle
-                self.autoInstallNotice = AppText.text("正在自动安装 \(name)")
-                self.clearAutoInstallOutcome()
-                self.autoInstalling = AutoInstallProgress(id: id, name: name, fraction: 0, canCancel: true, stage: .connecting)
-                if externalTarget == nil {
-                    self.inFlightAutoInstallID = id.uuidString
-                }
-                defer {
-                    if self.inFlightAutoInstallID == id.uuidString { self.inFlightAutoInstallID = nil }
-                    if self.autoInstalling?.id == id { self.autoInstalling = nil }
-                    self.activeSilentAttemptTask = nil
-                }
-                do {
-                    let relay = AutoInstallProgressRelay()
-                    let attemptTask = Task {
-                        try await NativeInstaller.install(package: file, bundleID: job.app.bundleID) { phase in
-                            // Sending the package is most of the wait; the system's own step follows.
-                            let stage: AutoInstallStage
-                            let fraction: Double
-                            switch phase {
-                            case .uploading(let done):
-                                stage = .uploading
-                                fraction = done * 0.7
-                            case .installing(let done):
-                                stage = .installing
-                                fraction = 0.7 + done * 0.3
-                            case .connecting:
-                                stage = .connecting
-                                fraction = 0
-                            }
-                            let cancellable = phase.isCancellable
-                            guard relay.accept(stage: stage, fraction: fraction) else { return }
-                            Task { @MainActor [weak self] in
-                                guard let self, var current = self.autoInstalling, current.id == id else { return }
-                                // Keep stage progression monotonic across concurrent MainActor hops.
-                                if stage.rawValue >= current.stage.rawValue {
-                                    current.stage = stage
-                                    current.fraction = max(stage == current.stage ? current.fraction : 0, fraction)
-                                    current.canCancel = cancellable
-                                    self.autoInstalling = current
-                                }
-                            }
-                        }
-                    }
-                    self.activeSilentAttemptTask = attemptTask
-                    _ = try await attemptTask.value
-                    self.activeSilentAttemptTask = nil
-                    self.autoInstalling = nil
-                    self.externalSilentTargets.removeValue(forKey: id)
-                    self.markWaiting(id, false)
-                    self.silentCancelledIDs.remove(id)
-                    externalTarget?.onInstalled?()
-                    NotificationCenter.default.post(name: .iPadnInstallCompleted, object: nil)
-                    // 2.4.6: optionally delete the downloaded package
-                    // after a successful native install. External
-                    // packages (imported/decrypted) are never touched.
-                    // autoInstalling is cleared first: remove() would
-                    // otherwise refuse while this install is "active".
-                    var cleanedPackage = false
-                    if self.deletePackageAfterInstall, externalTarget == nil {
-                        if self.autoInstalling?.id == id { self.autoInstalling = nil }
-                        do {
-                            try self.remove(id)
-                            cleanedPackage = true
-                        } catch {
-                            // Cleanup is best-effort; the install already succeeded.
-                        }
-                    }
-                    self.autoInstallEventJobID = id
-                    self.autoInstalled = name
-                    self.autoInstallNotice = cleanedPackage
-                        ? AppText.text("已自动安装 \(name)，并删除安装包")
-                        : AppText.text("已自动安装 \(name)")
-                    self.notify(title: AppText.text("已自动安装"), body: name)
-                } catch is CancellationError {
-                    self.externalSilentTargets.removeValue(forKey: id)
-                    self.markWaiting(id, false)
-                    self.silentCancelledIDs.remove(id)
-                    self.pendingAutoInstalls.removeAll { $0 == id }
-                    self.pendingExternalAutoInstalls.removeAll { $0.id == id }
-                    self.autoInstallFailed = nil
-                    self.autoInstallEventJobID = id
-                    self.autoInstallCancelled = name
-                    self.autoInstallNotice = AppText.text("已取消自动安装 \(name)")
-                } catch {
-                    self.externalSilentTargets.removeValue(forKey: id)
-                    self.silentCancelledIDs.remove(id)
-                    self.autoInstallNotice = nil
-                    self.autoInstallEventJobID = id
-                    self.autoInstallFailed = name
-                    if UIApplication.shared.applicationState == .active, self.autoInstall {
-                        // In front and still failing (e.g. LocalDevVPN
-                        // not connected). No install sheet while
-                        // 免确认安装 is on (item 122);
-                        // the notice says so, manual install remains.
-                        self.markWaiting(id, false)
-                        self.autoInstallNotice = AppText.text("自动安装未完成，请在下载列表中手动安装 \(name)")
-                    } else {
-                        // In the background iOS may simply have run out of time: retried when iPadn is back.
-                        if let externalTarget {
-                            if !self.pendingExternalAutoInstalls.contains(where: { $0.id == externalTarget.id }) {
-                                self.pendingExternalAutoInstalls.append(externalTarget)
-                            }
-                        }
-                        self.notify(title: AppText.text("自动安装未完成"), body: AppText.text("打开 iPadn 继续安装 \(name)"))
-                    }
-                }
-            }
-        }
-    }
-
-    func isAutoInstalling(bundleID: String) -> Bool {
-        let normalized = bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalized.isEmpty, let active = autoInstalling else { return false }
-        if let ext = externalSilentTargets[active.id],
-           ext.job.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized {
-            return true
-        }
-        if let job = jobs.first(where: { $0.id == active.id }),
-           job.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized {
-            return true
-        }
-        return false
-    }
-
     func notifyDownloadCompleted(name: String, version: String) {
         let detail = version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : "\(name) \(version)"
         notify(title: AppText.text("安装包已准备好"), body: detail)

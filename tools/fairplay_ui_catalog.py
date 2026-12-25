@@ -6,8 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / 'iPadn-iOS/iPadn/Resources/Localizable.xcstrings'
-FILES = ['PackagesView', 'PackageSourceDetailView', 'PackageLibraryRows', 'DecryptDetailView',
-         'FairPlayPresentation', 'PackageFileActions']
+FILES = ['DownloadsView', 'PackageLibraryRows', 'FairPlayPresentation', 'PackageFileActions']
 
 def keys():
     found = set()

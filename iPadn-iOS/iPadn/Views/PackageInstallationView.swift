@@ -34,7 +34,6 @@ struct PackageInstallationView: View {
     @State private var attempted = false
     /// Which request the delayed connection check belongs to.
     @State private var attempt = 0
-    private let proxied = LocalHostRecord.proxyOrVPNActive
     /// How far a native installation has got; nil when none is running.
     @State private var nativePhase: NativeInstaller.Phase?
     @State private var cancelling = false
@@ -43,8 +42,8 @@ struct PackageInstallationView: View {
     /// Native installation only: keep the App Store from offering updates.
     @State private var blockUpdates = false
     @ObservedObject private var loopbackMonitor = LiveLoopbackMonitor.shared
-    /// The downloaded package was auto-deleted after native install (2.4.6).
-    @State private var packageDeletedAfterInstall = false
+    /// Last native phase seen, for the one-tap fallback decision.
+    @State private var lastNativePhase: NativeInstaller.Phase?
     /// Structured Code 46 conflict surfaced by the last native install attempt.
     @State private var code46Conflict: NativeInstaller.Code46Conflict?
     @State private var confirmingCode46Reset = false
@@ -99,25 +98,17 @@ struct PackageInstallationView: View {
     private var boundAccount: String {
         resolvedFileURL.flatMap { PackageService.boundAccount(of: $0) } ?? ""
     }
-    private enum Method: Hashable { case automatic, native, localCertificate, proxy }
+    private enum Method: Hashable { case automatic, native }
     private var method: Binding<Method> {
         Binding(get: {
-            store.settings.usesNativeInstallation ? .native
-                : store.settings.automaticInstallation ? .automatic
-                : store.settings.localInstallation ? .localCertificate : .proxy
+            store.settings.usesNativeInstallation ? .native : .automatic
         }, set: { value in
-            // The other choices are kept, so leaving native returns to them.
             store.settings.nativeInstallation = value == .native
-            guard value != .native else { return }
-            store.settings.automaticInstallation = value == .automatic
-            if value != .automatic { store.settings.localInstallation = value == .localCertificate }
         })
     }
     private var methodOptions: [(value: Method, title: LocalizedStringKey)] {
         var options: [(value: Method, title: LocalizedStringKey)] = [(.automatic, "一键安装")]
         if NativeInstaller.isAvailable { options.append((.native, "原生安装")) }
-        options.append((.localCertificate, "本机证书"))
-        options.append((.proxy, "代理服务"))
         return options
     }
     private var showsProgress: Bool { nativePhase != nil || started || message != nil || resettingCode46 }
@@ -379,7 +370,7 @@ struct PackageInstallationView: View {
                 .animation(.easeOut(duration: 0.15), value: busy || openingSystem || cancelling || nativePhase != nil)
             }
             .buttonStyle(CapsuleButtonStyle())
-            .disabled(packageDeletedAfterInstall || boundAccount.isEmpty || busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil)
+            .disabled(boundAccount.isEmpty || busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil)
             .accessibilityIdentifier("installation.request")
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
@@ -419,17 +410,12 @@ struct PackageInstallationView: View {
     /// Hands the package to the system installer and waits for it to finish.
     private func requestNativeInstallation() {
         guard !busy, !cancelling, nativePhase == nil else { return }
-        if manager.isAutoInstalling(bundleID: job.app.bundleID) {
-            UX.warning()
-            issue = AppText.text("后台自动安装正在安装此应用，请等待其完成后再试。")
-            return
-        }
         UX.feedback()
         followUpTask?.cancel(); followUpTask = nil
         installTask?.cancel()
         attempt += 1
         let current = attempt
-        busy = true; cancelling = false; message = nil; issue = nil; code46Conflict = nil; started = false; attempted = true; nativePhase = .connecting
+        busy = true; cancelling = false; message = nil; issue = nil; code46Conflict = nil; started = false; attempted = true; nativePhase = .connecting; lastNativePhase = .connecting
         installTask = Task { @MainActor in
             defer {
                 if attempt == current {
@@ -445,6 +431,7 @@ struct PackageInstallationView: View {
                     Task { @MainActor in
                         guard attempt == current, nativePhase != nil else { return }
                         nativePhase = phase
+                        lastNativePhase = phase
                         if !phase.isCancellable && cancelling {
                             cancelling = false
                             message = AppText.text("已进入系统安装阶段，无法中断，请等待完成。")
@@ -466,12 +453,6 @@ struct PackageInstallationView: View {
                 } else if store.keepsVersion(job) {
                     store.keepVersion(false, of: job)
                 }
-                if store.settings.deletePackageAfterInstall {
-                    if cleanupDownloadedPackageAfterNativeInstall() {
-                        packageDeletedAfterInstall = true
-                        message = (message ?? "") + "\n" + AppText.text("已自动删除本地安装包。")
-                    }
-                }
                 // Installed: the sheet shrinks away by itself (item 122).
                 dismiss()
             } catch is CancellationError {
@@ -479,12 +460,23 @@ struct PackageInstallationView: View {
                 message = AppText.text("已取消安装。")
             } catch {
                 guard attempt == current else { return }
-                UX.warning()
-                if let failure = error as? NativeInstaller.Failure {
-                    code46Conflict = failure.code46Conflict
-                } else {
-                    code46Conflict = nil
+                let conflict = (error as? NativeInstaller.Failure)?.code46Conflict
+                // One-tap fallback: native never got past connecting
+                // (no pairing / no channel / tunnel down), so nothing
+                // reached the system installer and retrying as one-tap
+                // cannot double-install. Uploading, system-install
+                // and Code 46 failures stay put and report as-is.
+                if lastNativePhase == .connecting, conflict == nil, !cancelling {
+                    attempt += 1
+                    busy = false
+                    nativePhase = nil
+                    installTask = nil
+                    message = AppText.text("原生安装连不上，已自动改用一键安装。")
+                    requestOneTapInstallation()
+                    return
                 }
+                UX.warning()
+                code46Conflict = conflict
                 issue = error.localizedDescription
             }
         }
@@ -549,26 +541,17 @@ struct PackageInstallationView: View {
             }
         }
     }
-    /// Deletes only iPadn-managed downloaded IPAs, never touching
-    /// manually imported or decrypted user archives (those arrive
-    /// with an explicit packageFileURL).
-    private func cleanupDownloadedPackageAfterNativeInstall() -> Bool {
-        guard packageFileURL == nil else { return false }
-        do {
-            try manager.remove(job.id)
-            return true
-        } catch {
-            // Cleanup is best-effort; the install already succeeded.
-            return false
-        }
-    }
     private func requestInstallation(viaBrowser: Bool = false) {
         if native, !viaBrowser { requestNativeInstallation(); return }
+        requestOneTapInstallation(viaBrowser: viaBrowser)
+    }
+
+    private func requestOneTapInstallation(viaBrowser: Bool = false) {
         guard !busy, !openingSystem, !cancelling else { return }
         UX.feedback()
         followUpTask?.cancel(); followUpTask = nil
         installTask?.cancel()
-        busy = true; cancelling = false; message = nil; issue = nil; started = false; attempted = true
+        busy = true; cancelling = false; issue = nil; started = false; attempted = true
         attempt += 1
         let current = attempt
         installTask = Task { @MainActor in
@@ -581,19 +564,9 @@ struct PackageInstallationView: View {
             }
             do {
                 guard let file = resolvedFileURL else { throw ToolError.message(AppText.text("找不到安装包文件，请重新下载。")) }
-                let url: URL
-                if store.settings.automaticInstallation {
-                    url = try await store.installation.automaticInstallURL(job: job, file: file)
-                } else if store.settings.localInstallation {
-                    url = try await store.installation.localInstallURL(job: job, file: file, host: store.settings.localInstallHost,
-                        icon: resolvedIconURL)
-                } else {
-                    url = try await store.installation.installURL(job: job, file: file, plistServer: store.settings.plistServer)
-                }
+                let url = try await store.installation.automaticInstallURL(job: job, file: file)
                 try Task.checkCancellation()
                 guard attempt == current else { return }
-                let local = !store.settings.automaticInstallation && store.settings.localInstallation
-                let served = InstallLog.shared.manifestCount
                 let target = try viaBrowser ? store.installation.browserPage(installURL: url, app: job.app) : url
                 try Task.checkCancellation()
                 guard attempt == current else { return }
@@ -604,23 +577,13 @@ struct PackageInstallationView: View {
                         started = true
                         // Until the prompt (or Safari) takes over the screen.
                         openingSystem = true
-                        message = viaBrowser ? AppText.text("请在 Safari 中确认安装，然后回到 iPadn 等待完成。") : AppText.text("请在系统弹窗中确认安装，完成前请勿退出 iPadn。")
+                        let prompt = viaBrowser ? AppText.text("请在 Safari 中确认安装，然后回到 iPadn 等待完成。") : AppText.text("请在系统弹窗中确认安装，完成前请勿退出 iPadn。")
+                        message = (message?.contains("自动改用一键") == true)
+                            ? AppText.text("原生安装连不上，已自动改用一键安装。") + "\n" + prompt
+                            : prompt
                         followUpTask?.cancel()
                         followUpTask = Task { @MainActor in
-                            if local, !viaBrowser {
-                                do { try await Task.sleep(for: .seconds(6)) } catch { return }
-                                guard attempt == current else { return }
-                                if InstallLog.shared.manifestCount == served {
-                                    message = nil; started = false; openingSystem = false
-                                    issue = proxied
-                                        ? AppText.text("系统没能连接到 iPadn 的本机安装服务。开启代理或 VPN 时，请在代理规则中为 ipadn.localtest.me 添加直连（DIRECT）规则，或暂时关闭代理；也可以改用一键安装。")
-                                        : AppText.text("系统没能连接到 iPadn 的本机安装服务。请在「设置 › 通用 › 关于本机 › 证书信任设置」中确认已开启 iPadn 本机安装 CA；也可以改用一键安装。")
-                                    return
-                                }
-                                do { try await Task.sleep(for: .seconds(6)) } catch { return }
-                            } else {
-                                do { try await Task.sleep(for: .seconds(12)) } catch { return }
-                            }
+                            do { try await Task.sleep(for: .seconds(12)) } catch { return }
                             if attempt == current { openingSystem = false }
                             // Package fully handed to the system:
                             // the sheet shrinks away by itself

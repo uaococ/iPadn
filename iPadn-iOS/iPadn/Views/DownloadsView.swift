@@ -23,13 +23,6 @@ struct DownloadsView: View {
     }
     @State private var inspectingPackage: PackageInspectTarget?
     @State private var browsingContents: PackageInspectTarget?
-    private struct RepackageTarget: Identifiable {
-        let id = UUID()
-        let file: URL
-        let name: String
-        let iconURL: URL?
-    }
-    @State private var repackaging: RepackageTarget?
     @State private var actionBusy = false
     @State private var viewingStoreApp: StoreApp?
     @State private var pendingStoreApp: StoreApp?
@@ -149,19 +142,6 @@ struct DownloadsView: View {
             .compatibleFormSheetSizing()
             .presentationDragIndicator(.visible)
         }
-        .sheet(item: $repackaging) { target in
-            NavigationStack {
-                PackageRepackagerView(sourceURL: target.file, displayName: target.name, iconURL: target.iconURL)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { repackaging = nil }
-                        }
-                    }
-            }
-            .presentationDetents([.large])
-            .compatibleFormSheetSizing()
-            .presentationDragIndicator(.visible)
-        }
         .compatibleNavigationDestination(item: $viewingStoreApp) { app in
             AppDetailView(app: app)
         }
@@ -205,8 +185,7 @@ struct DownloadsView: View {
     }
     private func startDecrypt(_ job: DownloadJob) {
         guard job.status == .completed, let url = manager.fileURL(job) else { return }
-        // start 里调 showLibrary，经 navigationRevision 自动切到解密
-        // tab，在“正在处理”卡片看进度。
+        // 进度直接在本页顶部的解密卡片里看，不跳页面。
         packages.requestStart(url: url, job: job)
     }
     /// Import entry (item 101): on the section-header row, the nav
@@ -276,48 +255,7 @@ struct DownloadsView: View {
                         LiveContainerTip { withAnimation { liveContainerTipDismissed = true } }
                     }
                 }
-                if let autoInstall = manager.autoInstalling {
-                    Section {
-                        HStack(spacing: 12) {
-                            Group {
-                                if autoInstall.hasProgress || !autoInstall.canCancel {
-                                    ProgressView(value: autoInstall.fraction)
-                                        .progressViewStyle(.circular)
-                                } else {
-                                    ProgressView()
-                                        .progressViewStyle(.circular)
-                                }
-                            }
-                            .tint(UX.tint)
-                            .frame(width: 24, height: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(autoInstall.hasProgress || !autoInstall.canCancel
-                                     ? AppText.text("正在自动安装 \(autoInstall.name)（\(Int((autoInstall.fraction * 100).rounded()))%）")
-                                     : AppText.text("正在准备自动安装 \(autoInstall.name)"))
-                                    .font(UX.Fonts.valueMedium)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                Text(autoInstall.stage == .installing || !autoInstall.canCancel
-                                     ? AppText.text("已进入系统安装阶段，无法取消")
-                                     : autoInstall.stage == .uploading
-                                     ? AppText.text("正在传输安装包，可随时取消")
-                                     : AppText.text("正在连接本机安装服务，可随时取消"))
-                                    .font(UX.Fonts.capsule)
-                                    .foregroundStyle(UX.Palette.secondaryText)
-                            }
-                            Spacer(minLength: 8)
-                            if autoInstall.canCancel {
-                                Button("取消") {
-                                    UX.feedback()
-                                    _ = manager.cancelAutoInstall(autoInstall.id)
-                                }
-                                .buttonStyle(CapsuleButtonStyle())
-                                .accessibilityIdentifier("downloads.auto-install.cancel")
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
+                DecryptLiveSummary()
                 if let warning = manager.discoveryWarning { Section { InlineIssue(message: warning) } }
                 if let warning = manager.saveWarning { Section { InlineIssue(message: warning) } }
                 if entries.isEmpty {
@@ -341,23 +279,8 @@ struct DownloadsView: View {
                             switch entry {
                             case .job(let job):
                                 taskContent(job)
-                                    .accessibilityElement(children: .contain)
-                                    .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
-                                    // Swipe for Delete (full swipe) and, with a file, Share: the row keeps its room for the version.
-                                    .revealActions(id: "download." + job.id.uuidString,
-                                                   enabled: !actionBusy && job.status != .processing && job.status != .pausing,
-                                                   restored: false,
-                                                   contentVerticalPadding: 6,
-                                                   [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
-                                    .contextMenu {
-                                        if let latest = updates[job.id] {
-                                            Button("下载新版本 \(latest.version)", systemImage: "arrow.down.circle") { downloadUpdate(job) }
-                                        }
-                                        if let detailTarget = storeDetailApp(for: job, update: updates[job.id]) {
-                                            Button("查看应用详情", systemImage: "arrow.up.right.square") {
-                                                viewingStoreApp = detailTarget
-                                            }
-                                        }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
                                         if job.status == .completed && job.updateKey != nil {
                                             if store.keepsVersion(job) {
                                                 Button("恢复更新提醒", systemImage: "bell") { store.keepVersion(false, of: job); UX.feedback() }
@@ -374,18 +297,6 @@ struct DownloadsView: View {
                                             }
                                             Button("浏览安装包内容", systemImage: "folder") {
                                                 browsingContents = PackageInspectTarget(file: file, job: job)
-                                            }
-                                            // Repackaging only works on unencrypted
-                                            // packages: unknown/encrypted stay hidden.
-                                            if packages.listedEncryptionState(for: file, jobID: job.id) == .plain {
-                                                Button("裁剪与定制 IPA", systemImage: "scissors") {
-                                                    repackaging = RepackageTarget(
-                                                        file: file,
-                                                        name: job.app.name,
-                                                        iconURL: packages.iconURL(for: file, job: job, manager: manager)
-                                                    )
-                                                }
-                                                .accessibilityIdentifier("downloads.repackage")
                                             }
                                         }
                                         if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
@@ -405,20 +316,25 @@ struct DownloadsView: View {
                                         }
                                         if let file = manager.fileURL(job) {
                                             Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
+                                            if let record = packageRecord(job), let output = packages.currentOutput(record) {
+                                                Button("导出解密文件", systemImage: "lock.open") {
+                                                    share = SharedFile(url: decryptedExportURL(output, job: job))
+                                                }
+                                            }
                                             // Item 123: no bound account in the IPA itself,
                                             // no install menu item — it cannot be installed.
                                             if job.canInstallOnCurrentDevice,
                                                PackageService.boundAccount(of: file) != nil {
                                                 Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
                                             }
-                                            if job.status == .completed && job.rawFormat == nil {
-                                                SideloadHandoffContextMenu(fileURL: file)
-                                            }
                                         }
                                         if job.status != .processing && job.status != .pausing {
                                             // Immediate, no confirmation (item 96);
                                             // record and files go together.
                                             Button("删除文件", systemImage: "trash", role: .destructive) { deleteJob(job.id) }
+                                            if let record = packageRecord(job), packages.currentOutput(record) != nil {
+                                                Button("删除解密文件", systemImage: "trash", role: .destructive) { deleteDecrypted(record) }
+                                            }
                                         }
                                     }
                             }
@@ -443,6 +359,32 @@ struct DownloadsView: View {
     }
 
 
+    /// Suggested export name for a decrypted product, matching the
+    /// old decrypted list: “名称_版本_解密.ipa”.
+    private func decryptedExportURL(_ output: URL, job: DownloadJob) -> URL {
+        let version = job.app.version.isEmpty ? "" : "_\(job.app.version)"
+        let name = "\(job.app.name)\(version)_解密.ipa"
+        guard name != output.lastPathComponent else { return output }
+        let target = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: output, to: target)
+            return target
+        } catch {
+            return output
+        }
+    }
+    private func deleteDecrypted(_ record: DecryptRecord) {
+        do {
+            try packages.deleteOutput(record)
+            UX.success()
+            store.infoMessage = AppText.text("已删除解密文件")
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
     private func storeDetailApp(for job: DownloadJob, update: StoreApp?) -> StoreApp? {
         if let update { return update }
         let trimmedID = job.app.id.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -571,14 +513,13 @@ struct DownloadTaskRow: View {
     private var displayedApp: StoreApp {
         job.displayApp(packageIcon: manager.packageIconURL(job))
     }
-    /// Kept-version pin leading the version line (item 108): always
-    /// shown so rows align, gray normally, green once the version
-    /// is kept. Replaces the old platform glyph and the separate
-    /// "已保留此版本" line under the card.
+    /// Kept-version pin leading the version line: always shown so
+    /// rows align, in the same light gray as the version text next
+    /// to it; a kept version fills the pin, an unkept one is outline.
     private var keptPinIcon: some View {
-        Image(systemName: "pin.fill")
+        Image(systemName: kept ? "pin.fill" : "pin")
             .font(UX.Fonts.noteMedium)
-            .foregroundStyle(kept ? UX.Semantic.positiveText : UX.Palette.secondaryText)
+            .foregroundStyle(UX.Palette.secondaryText)
             .frame(minWidth: 16)
             .accessibilityLabel(kept ? "已保留此版本，不再提醒更新" : "未保留此版本")
             .accessibilityIdentifier("download.kept." + job.app.id)
@@ -627,25 +568,13 @@ struct DownloadTaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-    private var activeAutoInstall: DownloadManager.AutoInstallProgress? {
-        guard let current = manager.autoInstalling, current.id == job.id else { return nil }
-        return current
-    }
     /// Identity of the status line and trailing control: a change swaps them
     /// with the sequential transition below instead of a cross-fade.
     private var controlKey: String {
-        "\(job.status.rawValue)-\(activeAutoInstall != nil)"
+        job.status.rawValue
     }
     @ViewBuilder private var statusLine: some View {
-        if let install = activeAutoInstall {
-            let pct = Int((install.fraction * 100).rounded())
-            Text(install.hasProgress ? "\(AppText.text("正在安装")) \(pct)%" : AppText.text("正在安装"))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(UX.Palette.secondaryText)
-                .lineLimit(1)
-        } else {
-            statusLineContent
-        }
+        statusLineContent
     }
     @ViewBuilder private var statusLineContent: some View {
         switch job.status {
@@ -731,9 +660,6 @@ struct DownloadTaskRow: View {
             : AppText.text("剩余 \(Int(ceil(min(seconds / 3600, 999)))) 小时")
     }
     private var trailingPhase: AppStoreActionPhase? {
-        if let install = activeAutoInstall {
-            return install.hasProgress ? .downloading(install.fraction) : .processing
-        }
         switch job.status {
         case .running:
             return job.expected > 0 ? .downloading(job.progress) : .loading
@@ -765,9 +691,6 @@ struct DownloadTaskRow: View {
         }
     }
     private var trailingAccessibilityLabel: String {
-        if let install = activeAutoInstall {
-            return install.canCancel ? AppText.text("取消") : AppText.text("正在安装")
-        }
         switch job.status {
         case .running: return AppText.text("暂停")
         case .queued: return AppText.text("等待下载，点按暂停")
@@ -785,19 +708,9 @@ struct DownloadTaskRow: View {
         }
     }
     private var trailingAccessibilityValue: String? {
-        if let install = activeAutoInstall, install.hasProgress {
-            return "\(Int((install.fraction * 100).rounded()))%"
-        }
-        return job.status == .running && job.expected > 0 ? "\(Int(job.progress * 100))%" : nil
+        job.status == .running && job.expected > 0 ? "\(Int(job.progress * 100))%" : nil
     }
     private func handleTrailingTap() {
-        if let install = activeAutoInstall {
-            if install.canCancel {
-                UX.feedback()
-                _ = manager.cancelAutoInstall(job.id)
-            }
-            return
-        }
         switch job.status {
         case .pausing, .processing:
             break
@@ -812,20 +725,19 @@ struct DownloadTaskRow: View {
     }
     @ViewBuilder private var trailingControls: some View {
         if showsTrailingControl, let phase = trailingPhase {
-            let install = activeAutoInstall
             AppStoreActionButton(
                 phase: phase,
                 alignment: .center,
                 insideNavigationLink: false,
-                showsStopSquare: install?.canCancel ?? false,
-                ringSymbol: install == nil ? "pause.fill" : "",
+                showsStopSquare: false,
+                ringSymbol: "pause.fill",
                 usesSpinningProcessingRing: true,
                 accessibilityLabelText: trailingAccessibilityLabel,
                 accessibilityValueText: trailingAccessibilityValue,
                 action: handleTrailingTap
             )
             .accessibilityIdentifier(
-                install == nil && job.status == .completed && !celebrating && job.canInstallOnCurrentDevice
+                job.status == .completed && !celebrating && job.canInstallOnCurrentDevice
                     ? "download.install." + job.app.id
                     : "download.action." + job.app.id
             )
@@ -846,11 +758,7 @@ struct DownloadTaskRow: View {
                     trailingControls
                 }
             }
-            if let install = activeAutoInstall, install.hasProgress {
-                ProgressView(value: install.fraction).tint(UX.tint)
-                    .transition(.opacity)
-                    .accessibilityLabel("安装进度").accessibilityValue("\(Int((install.fraction * 100).rounded()))%")
-            } else if [.running, .pausing, .paused].contains(job.status), job.expected > 0 {
+            if [.running, .pausing, .paused].contains(job.status), job.expected > 0 {
                 ProgressView(value: job.progress).tint(job.status == .running ? UX.tint : .secondary)
                     .animation(reduceMotion ? nil : .linear(duration: 0.25), value: job.progress)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: job.status == .running)

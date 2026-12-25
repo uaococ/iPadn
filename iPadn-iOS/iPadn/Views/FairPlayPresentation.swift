@@ -1,10 +1,6 @@
 import SwiftUI
 import Combine
 
-enum PackageRoute: Hashable {
-    case unlinked(URL)
-}
-
 struct StandalonePackageMeta: Equatable {
     let name: String
     let version: String
@@ -18,17 +14,6 @@ struct StandalonePackageMeta: Equatable {
 @MainActor
 final class FairPlayPresentation: ObservableObject {
     static let shared = FairPlayPresentation()
-    @Published var path = NavigationPath() {
-        didSet {
-            if path.isEmpty {
-                routes.removeAll()
-            } else if path.count < routes.count {
-                routes = Array(routes.prefix(path.count))
-            }
-        }
-    }
-    private(set) var routes: [PackageRoute] = []
-    @Published private(set) var navigationRevision = UUID()
     @Published private(set) var fileRevision = UUID()
     @Published var replacement: StartRequest?
     @Published var busy = false
@@ -100,44 +85,6 @@ final class FairPlayPresentation: ObservableObject {
 
     var service: FairPlayService { FairPlayHub.shared.service }
     var records: DecryptRecordStore { .shared }
-
-    func navigate(_ route: PackageRoute) {
-        var next = NavigationPath()
-        next.append(route)
-        routes = [route]
-        path = next
-        navigationRevision = UUID()
-    }
-
-    func push(_ route: PackageRoute) {
-        routes.append(route)
-        path.append(route)
-        navigationRevision = UUID()
-    }
-
-    func showLibrary() {
-        clearPath()
-        navigationRevision = UUID()
-    }
-
-    /// Resets the package stack without bumping `navigationRevision` (used when leaving Pro Mode).
-    func clearPath() {
-        routes.removeAll()
-        if !path.isEmpty { path = NavigationPath() }
-    }
-
-    func notePresented(_ route: PackageRoute) {
-        guard path.count > 0 else { return }
-        if routes.count == path.count {
-            routes[routes.count - 1] = route
-        } else if routes.count < path.count {
-            routes.append(route)
-        }
-    }
-
-    var previousRoute: PackageRoute? {
-        routes.dropLast().last
-    }
 
     func markFilesChanged() {
         records.invalidateFileCaches()
@@ -236,10 +183,7 @@ final class FairPlayPresentation: ObservableObject {
                         && $0.sourceName == url.lastPathComponent
                         && (job != nil || $0.sourceBytes == cachedFileSize(of: url))
                 }
-                if isSameActiveTask {
-                    // 详情页已删：切到解密 tab，在“正在处理”卡片看进度。
-                    showLibrary()
-                } else { busy = true }
+                if !isSameActiveTask { busy = true }
             }
             return
         }
@@ -304,8 +248,6 @@ final class FairPlayPresentation: ObservableObject {
                     }
                 }
             }
-            // 详情页已删：手动开始后切到解密 tab，在“正在处理”卡片看进度。
-            showLibrary()
         }
     }
 
@@ -344,6 +286,20 @@ final class FairPlayPresentation: ObservableObject {
         }
         currentOutputCache[record.id] = .found(url)
         return url
+    }
+
+    /// Deletes a decrypted product file and its record together
+    /// (the downloads long-press menu). Refuses while decrypting.
+    func deleteOutput(_ record: DecryptRecord) throws {
+        guard !service.isRunning else {
+            throw ToolError.message(AppText.text("安装包正在解密，请等待处理结束后再删除。"))
+        }
+        guard let url = currentOutput(record) else {
+            throw ToolError.message(AppText.text("解密文件已不存在。"))
+        }
+        try FileManager.default.removeItem(at: url)
+        records.remove(id: record.id)
+        markFilesChanged()
     }
 
     func captureOutputIdentity() {

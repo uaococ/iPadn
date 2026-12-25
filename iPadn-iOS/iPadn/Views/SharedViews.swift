@@ -216,81 +216,6 @@ struct AppIcon: View {
     }
 }
 
-/// Crisp template-rendered mini region tag (e.g. `TW`, `US`) for native `UIMenu` items.
-/// Uses a delicate outline tag for inactive accounts and a solid punched-out pill
-/// (SF Symbols `.fill` style) for the currently active account. Supports background pre-warming
-/// so switching accounts never draws bitmaps on the main thread during animations.
-@MainActor
-enum MenuRegionBadge {
-    private static var cache: [String: UIImage] = [:]
-
-    static func image(for code: String, filled: Bool = false) -> UIImage {
-        let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let cacheKey = "\(normalized)|\(filled ? "1" : "0")"
-        if let cached = cache[cacheKey] { return cached }
-        let rendered = render(code: normalized, filled: filled)
-        cache[cacheKey] = rendered
-        return rendered
-    }
-
-    static func prewarm(codes: [String]) {
-        let missing = Array(Set(codes.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }))
-            .flatMap { code -> [(String, Bool)] in
-                var pairs: [(String, Bool)] = []
-                if cache["\(code)|0"] == nil { pairs.append((code, false)) }
-                if cache["\(code)|1"] == nil { pairs.append((code, true)) }
-                return pairs
-            }
-        guard !missing.isEmpty else { return }
-        Task.detached(priority: .utility) {
-            let built = missing.map { ("\($0.0)|\($0.1 ? "1" : "0")", render(code: $0.0, filled: $0.1)) }
-            await MainActor.run {
-                for (key, img) in built where cache[key] == nil {
-                    cache[key] = img
-                }
-            }
-        }
-    }
-
-    private nonisolated static func render(code: String, filled: Bool) -> UIImage {
-        let size = CGSize(width: 22, height: 14)
-        let format = UIGraphicsImageRendererFormat()
-        format.opaque = false
-        format.scale = 3
-        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let font = UIFont.systemFont(ofSize: code.count > 2 ? 6.8 : 8.0, weight: filled ? .bold : .semibold)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: UIColor.black,
-                .kern: 0.2,
-            ]
-            let attr = NSAttributedString(string: code, attributes: attrs)
-            let textSize = attr.size()
-            let drawOrigin = CGPoint(
-                x: (size.width - textSize.width) / 2,
-                y: (size.height - textSize.height) / 2 - 0.15
-            )
-            if filled {
-                let path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3.8)
-                UIColor.black.setFill()
-                path.fill()
-                ctx.cgContext.setBlendMode(.clear)
-                attr.draw(at: drawOrigin)
-                ctx.cgContext.setBlendMode(.normal)
-            } else {
-                let strokeWidth: CGFloat = 1.0
-                let insetRect = CGRect(origin: .zero, size: size).insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
-                let path = UIBezierPath(roundedRect: insetRect, cornerRadius: 3.8)
-                path.lineWidth = strokeWidth
-                UIColor.black.setStroke()
-                path.stroke()
-                attr.draw(at: drawOrigin)
-            }
-        }
-        return rendered.withRenderingMode(.alwaysTemplate)
-    }
-}
-
 /// Two-tier (L1 decoded memory + L2 compressed disk LRU) shared app icon engine.
 /// Negotiates compact Apple CDN WebP renditions with transparent PNG fallback,
 /// supports instant low-res -> hi-res promotion across list/detail screens, and
@@ -645,14 +570,7 @@ struct StoreDownloadActionButton: View {
         // retry, installing). Version rows keep item-117 behaviour.
         let jobActive = job != nil && job?.status != .completed
         let installedState: ToolStore.InstalledButtonState? = {
-            // Item 121: only an auto-install of THIS job takes over
-            // the capsule. The previous `autoInstalling?.id != job?.id`
-            // was false when both were nil, so with no download record
-            // the installed judgment never ran at all.
-            let autoInstallingThisJob = downloads.autoInstalling != nil
-                && downloads.autoInstalling?.id == job?.id
-            guard showsInstalledState, !preparing,
-                  !autoInstallingThisJob else { return nil }
+            guard showsInstalledState, !preparing else { return nil }
             if isVersionRow {
                 guard job == nil || job?.status == .completed else { return nil }
                 return versionRowInstalledState(job: job)
@@ -664,7 +582,6 @@ struct StoreDownloadActionButton: View {
             preparing: preparing,
             job: job,
             progressState: job.map { downloads.progress(for: $0.id) } ?? StoreActionIdleState.progress,
-            autoInstalling: job.flatMap { downloads.autoInstalling?.id == $0.id ? downloads.autoInstalling : nil },
             idlePhase: .capsule(title: idleTitle, enabled: enabled),
             idleAccessibilityLabel: idleAccessibilityLabel,
             insideNavigationLink: insideNavigationLink,
@@ -773,7 +690,6 @@ private struct StoreActionPhaseHost: View {
     let preparing: Bool
     let job: DownloadJob?
     @ObservedObject var progressState: DownloadProgressState
-    let autoInstalling: DownloadManager.AutoInstallProgress?
     let idlePhase: AppStoreActionPhase
     let idleAccessibilityLabel: String?
     let insideNavigationLink: Bool
@@ -798,9 +714,6 @@ private struct StoreActionPhaseHost: View {
         }
         guard let job else { return idlePhase }
         let liveJob = progressState.applying(to: job)
-        if let autoInstalling {
-            return autoInstalling.hasProgress ? .downloading(autoInstalling.fraction) : .processing
-        }
         switch liveJob.status {
         case .queued:
             return .loading
@@ -831,9 +744,6 @@ private struct StoreActionPhaseHost: View {
             }
         }
         guard let job else { return idleAccessibilityLabel }
-        if let autoInstalling {
-            return AppText.text("正在安装") + " " + autoInstalling.name
-        }
         switch progressState.applying(to: job).status {
         case .queued: return AppText.text("等待下载，点按暂停")
         case .running: return AppText.text("暂停")
@@ -857,8 +767,8 @@ private struct StoreActionPhaseHost: View {
             alignment: alignment,
             minSlotHeight: minSlotHeight,
             insideNavigationLink: insideNavigationLink,
-            showsStopSquare: autoInstalling.map(\.canCancel) ?? true,
-            ringSymbol: autoInstalling != nil ? "" : "pause.fill",
+            showsStopSquare: true,
+            ringSymbol: "pause.fill",
             accessibilityLabelText: accessibilityLabelText,
             accessibilityValueText: accessibilityValueText,
             action: action
@@ -904,13 +814,12 @@ struct RootView: View {
 
     private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", selectedSymbol: "magnifyingglass", kind: .tabSearch)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle", selectedSymbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let packagesDestination = Destination(id: .packages, title: "解密", symbol: "shippingbox", selectedSymbol: "shippingbox.fill", kind: .tabPackages)
     private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag", selectedSymbol: "bag.fill", kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape", selectedSymbol: "gearshape.fill", kind: .tabAccount)
 
-    /// 已购 sits between 搜索 and 下载; 解密 sits between 下载 and 设置.
+    /// 已购 sits between 搜索 and 下载.
     private var destinations: [Destination] {
-        [searchDestination, purchasedDestination, downloadsDestination, packagesDestination, accountsDestination]
+        [searchDestination, purchasedDestination, downloadsDestination, accountsDestination]
     }
 
     private var tabOrder: [TabID] { destinations.map(\.id) }
@@ -973,9 +882,6 @@ struct RootView: View {
                         .tabItem { tabLabel(downloadsDestination) }
                         .badge(downloadsBadge)
                         .tag(TabID.downloads)
-                    pageStack(.packages)
-                        .tabItem { tabLabel(packagesDestination) }
-                        .tag(TabID.packages)
                     pageStack(.accounts)
                         .tabItem { tabLabel(accountsDestination) }
                         .tag(TabID.accounts)
@@ -988,6 +894,7 @@ struct RootView: View {
                         selectedID: tabs.id,
                         reduceMotion: reduceMotion,
                         kinds: destinations.map(\.kind),
+                        symbols: destinations.map { (normal: $0.symbol, selected: $0.selectedSymbol) },
                         enableVectorIcons: false,
                         onVectorFallback: {},
                         isRootVisible: {
@@ -1032,13 +939,6 @@ struct RootView: View {
             packages.adoptLegacyOutputIdentities()
         }
 
-        .compatibleOnChange(of: packages.navigationRevision) { _ in
-            tabs.select(.packages, in: tabOrder)
-        }
-        // Item 123: account switch also pops the 解密 stack to root.
-        .compatibleOnChange(of: store.navResetRevision) { _ in
-            if !packages.path.isEmpty { packages.path = NavigationPath() }
-        }
         .onReceive(packages.service.$phase.removeDuplicates()) { phase in
             guard phase != .running && phase != .idle else { return }
             // Published emits before the service completes its synchronous
@@ -1055,7 +955,7 @@ struct RootView: View {
             if let request = packages.replacement { packages.confirmReplacement(request) }
         }
         .alert("已有任务正在运行", isPresented: $packages.busy) {
-            Button("查看当前任务") { if packages.service.activeRecordID != nil { packages.showLibrary() } }
+            Button("查看当前任务") { store.selectTab(.downloads) }
             Button("稍后再试", role: .cancel) {}
         } message: { Text("同一时间只能处理一份 IPA。当前操作没有加入队列。") }
         .compatibleOnChange(of: packages.message) { message in
@@ -1149,9 +1049,6 @@ struct RootView: View {
                 pageStack(.downloads)
             }
             .badge(downloadsBadge)
-            Tab(packagesDestination.title, systemImage: tabs.id == packagesDestination.id ? packagesDestination.selectedSymbol : packagesDestination.symbol, value: TabID.packages) {
-                pageStack(.packages)
-            }
             Tab(accountsDestination.title, systemImage: tabs.id == accountsDestination.id ? accountsDestination.selectedSymbol : accountsDestination.symbol, value: TabID.accounts) {
                 pageStack(.accounts)
             }
@@ -1179,13 +1076,12 @@ struct RootView: View {
             // Mount only the active section's NavigationStack inside NavigationSplitView's
             // detail column. Stacking sibling NavigationStacks in a ZStack causes SwiftUI
             // to coalesce their navigation bars and path bindings—leaking hidden-tab toolbar
-            // buttons and blocking Account sub-page pushes with PackagesView mounted.
+            // buttons and blocking Account sub-page pushes.
             let activeTab: TabID = tabs.id
             Group {
                 switch activeTab {
                 case .search: pageStack(.search)
                 case .downloads: pageStack(.downloads)
-                case .packages: pageStack(.packages)
                 case .purchased: pageStack(.purchased)
                 case .accounts: pageStack(.accounts)
                 }
@@ -1207,19 +1103,6 @@ struct RootView: View {
 
     @ViewBuilder private func pageStack(_ id: TabID) -> some View {
         switch id {
-        case .packages:
-            NavigationStack(path: $packages.path) {
-                // Item 123: account switch pops to root (see below).
-                PackagesView().navigationDestination(for: PackageRoute.self) { route in
-                    Group {
-                        switch route {
-
-                        case .unlinked(let url): UnlinkedPackageView(url: url)
-                        }
-                    }
-                    .onAppear { packages.notePresented(route) }
-                }
-            }
         case .accounts:
             AccountsTabStack(nav: store.accountNav)
         default:
@@ -1241,7 +1124,6 @@ struct RootView: View {
         switch id {
         case .search: SearchView()
         case .downloads: DownloadsView()
-        case .packages: PackagesView()
         case .purchased: PurchasedView()
         case .accounts: AccountsView()
         }
@@ -1284,7 +1166,6 @@ struct IPadTopTabBarStrip: View {
             Item(id: .purchased, title: "已购"),
             Item(id: .downloads, title: "下载")
         ]
-        list.append(Item(id: .packages, title: "解密"))
         list.append(Item(id: .accounts, title: "设置"))
         return list
     }
@@ -1787,6 +1668,11 @@ struct TabReselectScroll: UIViewRepresentable {
     let selectedID: TabID
     let reduceMotion: Bool
     let kinds: [RevealAnimationKind]
+    /// (unselected outline, selected filled) SF Symbol names, in tab
+    /// order. Applied straight to the UITabBar items: SwiftUI caches
+    /// the tabItem image, so swapping the symbol in `tabLabel` alone
+    /// never repainted the bar.
+    let symbols: [(normal: String, selected: String)]
     let enableVectorIcons: Bool
     let onVectorFallback: () -> Void
     /// Whether the home root page itself is currently on screen
@@ -1813,6 +1699,7 @@ struct TabReselectScroll: UIViewRepresentable {
         private var lastAppliedEnableVector: Bool?
         var reduceMotion = false
         var kinds: [RevealAnimationKind] = []
+        var symbols: [(normal: String, selected: String)] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
         var isRootVisible: (() -> Bool)?
@@ -1823,7 +1710,7 @@ struct TabReselectScroll: UIViewRepresentable {
             installTask?.cancel()
             installTask = nil
             if attachCurrent() == .attached {
-                if enableVectorIcons { scheduleFollowUpAttach() }
+                scheduleFollowUpAttach()
                 return
             }
             installTask = Task { @MainActor [weak self] in
@@ -1832,7 +1719,7 @@ struct TabReselectScroll: UIViewRepresentable {
                     guard !Task.isCancelled, let self else { return }
                     let result = self.attachCurrent()
                     if result == .attached {
-                        if self.enableVectorIcons { self.scheduleFollowUpAttach() }
+                        self.scheduleFollowUpAttach()
                         return
                     }
                     if delayMs == 450, result == .unsupportedHierarchy {
@@ -1843,11 +1730,12 @@ struct TabReselectScroll: UIViewRepresentable {
         }
 
         private func scheduleFollowUpAttach() {
-            guard enableVectorIcons else { return }
             followUpTask?.cancel()
             followUpTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled, let self, self.enableVectorIcons, let bar = self.watched else { return }
+                guard !Task.isCancelled, let self, let bar = self.watched else { return }
+                TabReselectScroll.applyTabIcons(in: bar, symbols: self.symbols)
+                guard self.enableVectorIcons else { return }
                 if TabReselectScroll.attachVectorIcons(in: bar, kinds: self.kinds) == .unsupportedHierarchy {
                     self.isAttached = false
                     self.install()
@@ -1880,6 +1768,7 @@ struct TabReselectScroll: UIViewRepresentable {
                     }
                 }
             }
+            TabReselectScroll.applyTabIcons(in: bar, symbols: symbols)
             guard enableVectorIcons else {
                 TabReselectScroll.removeVectorIcons(in: bar)
                 isAttached = true
@@ -1899,7 +1788,10 @@ struct TabReselectScroll: UIViewRepresentable {
         }
 
         func updateSelection(_ selected: Int, selectedID: TabID, reduceMotion: Bool, kinds: [RevealAnimationKind],
+                             symbols: [(normal: String, selected: String)],
                              enableVectorIcons: Bool, onVectorFallback: @escaping () -> Void) {
+            self.symbols = symbols
+            if let bar = watched { TabReselectScroll.applyTabIcons(in: bar, symbols: symbols) }
             self.reduceMotion = reduceMotion
             self.onVectorFallback = onVectorFallback
             let needsAttach = !isAttached
@@ -2182,6 +2074,25 @@ struct TabReselectScroll: UIViewRepresentable {
             return true
         }
     }
+    /// Unselected tabs: gray outline. Selected tab: black filled
+    /// (`.label`, so dark mode stays readable). Search has no filled
+    /// variant, so its selected state is the same glyph in semibold.
+    @MainActor
+    static func applyTabIcons(in bar: UITabBar, symbols: [(normal: String, selected: String)]) {
+        guard let items = bar.items, items.count == symbols.count else { return }
+        bar.unselectedItemTintColor = .secondaryLabel
+        bar.tintColor = .label
+        for (item, pair) in zip(items, symbols) {
+            item.image = UIImage(systemName: pair.normal)
+            if pair.selected == pair.normal {
+                let config = UIImage.SymbolConfiguration(weight: .semibold)
+                item.selectedImage = UIImage(systemName: pair.selected, withConfiguration: config)
+            } else {
+                item.selectedImage = UIImage(systemName: pair.selected)
+            }
+        }
+    }
+
     @MainActor
     @discardableResult
     static func attachVectorIcons(in bar: UITabBar, kinds: [RevealAnimationKind]) -> VectorAttachmentResult {
@@ -2276,6 +2187,7 @@ struct TabReselectScroll: UIViewRepresentable {
         context.coordinator.onReselect = onReselect
         context.coordinator.isRootVisible = isRootVisible
         context.coordinator.updateSelection(selected, selectedID: selectedID, reduceMotion: reduceMotion, kinds: kinds,
+                                            symbols: symbols,
                                             enableVectorIcons: enableVectorIcons, onVectorFallback: onVectorFallback)
     }
     static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {

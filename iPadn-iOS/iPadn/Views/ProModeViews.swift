@@ -3,33 +3,33 @@ import UniformTypeIdentifiers
 import ZIPFoundation
 
 /// 账号与设备标识: the device identifier Apple sees and each account's sign-in
-/// token.
+/// token. Tapping the identifier row or a token row copies it, with a
+/// bubble and a haptic; there are no separate copy/edit rows.
 struct CredentialsView: View {
     @EnvironmentObject private var store: ToolStore
     @EnvironmentObject private var apple: AppleService
-    @State private var editing = false
-    @State private var draft = ""
-    @State private var revealed = Set<String>()
     @State private var copiedKey: String?
     var body: some View {
         Form {
             Section {
-                LabeledContent("设备标识") {
-                    Text(apple.guid).font(.system(size: 16, design: .monospaced).monospacedDigit()).textSelection(.enabled)
-                }
                 Button {
-                    copy(apple.guid, key: "guid", secret: false)
+                    copy(apple.guid, key: "guid", secret: false, notice: "已复制设备标识")
                 } label: {
                     HStack(spacing: 10) {
+                        Text("设备标识").foregroundStyle(UX.Palette.primaryText)
+                        Spacer(minLength: 12)
+                        Text(apple.guid)
+                            .font(.system(size: 16, design: .monospaced).monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
+                            .lineLimit(1)
                         CopyFeedbackIcon(copied: copiedKey == "guid", font: .body, idleColor: .accentColor)
-                            .frame(width: 24)
-                        Text("拷贝设备标识")
                     }
+                    .contentShape(Rectangle())
                 }
-                Button("修改设备标识", systemImage: "pencil") { draft = apple.guid; editing = true }
-                    .accessibilityIdentifier("pro.edit-device")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("pro.copy-device")
             } header: { Group { Text("这台设备") }.font(UX.Fonts.section) } footer: { Group {
-                Text("Apple 用设备标识识别正在下载的设备。修改后，已登录的账号可能需要重新登录；Apple 也会限制一个账号同时使用的设备数量。")
+                Text("Apple 用设备标识识别正在下载的设备，点按即可复制。Apple 也会限制一个账号同时使用的设备数量。")
             }.font(UX.Fonts.note) }
             if apple.accounts.isEmpty {
                 Section { Text("还没有登录 Apple 账号。").foregroundStyle(UX.Palette.secondaryText) }
@@ -44,54 +44,41 @@ struct CredentialsView: View {
                             Text(verbatim: account.storeFront).monospacedDigit()
                         }
                     }
-                    LabeledContent("令牌") {
-                        Text(revealed.contains(account.id) ? account.passwordToken : String(repeating: "•", count: 12))
-                            .font(.system(size: 13, design: .monospaced)).lineLimit(revealed.contains(account.id) ? nil : 1)
-                            .textSelection(.enabled)
-                    }
-                    Button(revealed.contains(account.id) ? "隐藏令牌" : "显示令牌",
-                           systemImage: revealed.contains(account.id) ? "eye.slash" : "eye") {
-                        if revealed.contains(account.id) { revealed.remove(account.id) } else { revealed.insert(account.id) }
-                    }
                     Button {
-                        copy(account.passwordToken, key: "token:\(account.id)", secret: true)
+                        copy(account.passwordToken, key: "token:\(account.id)", secret: true, notice: "已复制令牌")
                     } label: {
                         HStack(spacing: 10) {
+                            Text("令牌").foregroundStyle(UX.Palette.primaryText)
+                            Spacer(minLength: 12)
+                            Text(account.passwordToken)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(UX.Palette.secondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                             CopyFeedbackIcon(copied: copiedKey == "token:\(account.id)", font: .body, idleColor: .accentColor)
-                                .frame(width: 24)
-                            Text("拷贝令牌")
                         }
+                        .contentShape(Rectangle())
                     }
-                        .disabled(account.passwordToken.isEmpty)
+                    .buttonStyle(.plain)
+                    .disabled(account.passwordToken.isEmpty)
+                    .accessibilityIdentifier("pro.copy-token")
                 } header: { Group { Text(account.id).textCase(nil) }.font(UX.Fonts.section) }
             }
             if !apple.accounts.isEmpty {
                 Section {} footer: { Group {
-                    Text("令牌可以直接访问你的 Apple 账号，请勿分享给任何人。拷贝的令牌两分钟后会从剪贴板清除。")
+                    Text("令牌可以直接访问你的 Apple 账号，请勿分享给任何人。点按令牌即可复制，拷贝的令牌两分钟后会从剪贴板清除。")
                 }.font(UX.Fonts.note) }
             }
         }
         .toolPage().navigationTitle("账号与设备标识").navigationBarTitleDisplayMode(.inline)
-        .alert("修改设备标识", isPresented: $editing) {
-            TextField("12 位十六进制字符", text: $draft)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled()
-            Button("随机生成") { save(AppleService.randomGUID()) }
-            Button("保存") { save(draft) }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("修改后，已登录的账号可能需要重新登录。")
-        }
     }
-    private func save(_ value: String) {
-        do { try apple.setGUID(value); UX.success(); store.infoMessage = AppText.text("已修改设备标识") }
-        catch { store.errorMessage = error.localizedDescription }
-    }
-    private func copy(_ value: String, key: String, secret: Bool) {
+    private func copy(_ value: String, key: String, secret: Bool, notice: String) {
         var options: [UIPasteboard.OptionsKey: Any] = [.localOnly: true]
         if secret { options[.expirationDate] = Date().addingTimeInterval(120) }
         UIPasteboard.general.setItems([[UTType.plainText.identifier: value]], options: options)
         copiedKey = key
-        UX.feedback()
+        UX.success()
+        store.infoMessage = AppText.text(notice)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             if copiedKey == key { copiedKey = nil }

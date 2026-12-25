@@ -111,15 +111,14 @@ enum AppSearchRanking {
         return deduplicatePreservingOrder(numericApps)
     }
 
-    /// Merges remote storefront results with local candidates. When `prioritizeDelisted`
-    /// is true, confirmed-delisted matches advance ahead of non-delisted results of
+    /// Merges remote storefront results with local candidates.
+    /// Confirmed-delisted matches advance ahead of non-delisted results of
     /// equal or lower relevance tier while keeping live store order intact.
     static func arrange(
         remote: [StoreApp],
         local: [StoreApp],
         aliasesByID: [String: [String]] = [:],
-        query: String,
-        prioritizeDelisted: Bool
+        query: String
     ) -> (results: [StoreApp], localResults: [StoreApp]) {
         let cleanRemote = deduplicatePreservingOrder(remote)
         let cleanLocal = deduplicatePreservingOrder(local)
@@ -131,9 +130,6 @@ enum AppSearchRanking {
                 return false
             }
             return true
-        }
-        guard prioritizeDelisted else {
-            return (cleanRemote, remainingLocal)
         }
         var promoted: [(app: StoreApp, tier: Int, order: Int)] = []
         var keptLocal: [(app: StoreApp, tier: Int, order: Int)] = []

@@ -60,10 +60,6 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>itms-services</string>
-		<string>feather</string>
-		<string>ksign</string>
-		<string>sidestore</string>
-		<string>altstore</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

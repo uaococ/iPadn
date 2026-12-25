@@ -788,7 +788,7 @@ enum NativeInstaller {
     private static func request(bundleID: String, package: URL?, route: TransportRoute, port: UInt16,
                                 metadata: Data? = nil, extra: [String: Any] = [:]) throws -> String {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
         guard !bundleID.isEmpty else { throw ToolError.message(AppText.text("安装包信息不完整，无法安装。")) }
         var body: [String: Any]
         switch route {
@@ -876,37 +876,38 @@ enum NativeInstaller {
         return ["connect", "pairing", "pairing_file", "tunnel"].contains(failure.stage)
     }
 
-    /// Dual-channel router: prefers classic lockdown direct
-    /// (`::ffff:<en0|bridge100>:62078`, no loopback) when a classic pair
-    /// record and a Wi-Fi (`en0`) or Personal Hotspot (`bridge100`) IPv4 are
-    /// available, and falls back to the external `10.7.0.1` RSD loopback
-    /// when the direct attempt fails while connecting or pairing and a
-    /// remote pairing is present. Direct gets exactly one attempt; failures
-    /// past pairing (upload, install, Code 46) never fall back, so an
-    /// install is never silently repeated over the other channel. With no
-    /// direct conditions the loopback is used directly; with neither, the
-    /// error asks for Wi-Fi / Personal Hotspot or a remote pairing.
+    /// Dual-channel router, BariStore style: classic direct first,
+    /// every candidate address tried in turn (en0, then bridge100),
+    /// building the session itself — no probe round before it.
+    /// A candidate that fails while connecting / pairing / tunnelling
+    /// moves to the next; failures past that (upload, install,
+    /// Code 46) never retry, so an install is never repeated over
+    /// another channel. All candidates failing falls back to the
+    /// 10.7.0.1 loopback when a remote pairing exists; with no
+    /// loopback the direct failure is reported as itself.
     private static func executeRouted<T>(work: (TransportRoute, UInt16) async throws -> T) async throws -> T {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
         guard hasPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
         let canUseLoopback = hasRemotePairingFile
 
-        if hasClassicPairingFile, let target = await probeClassicDirectLockdown() {
-            let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
-            do {
-                return try await work(route, lockdownPort)
-            } catch {
-                if shouldFallbackFromClassicDirect(error) && canUseLoopback && !Task.isCancelled {
-                    return try await runWithPortRetry { port in
-                        try await work(.rsdLoopback, port)
+        var directError: Error?
+        if hasClassicPairingFile {
+            for target in directLockdownCandidates() {
+                let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+                do {
+                    return try await work(route, lockdownPort)
+                } catch {
+                    if Task.isCancelled { throw error }
+                    guard shouldFallbackFromClassicDirect(error) else {
+                        if var failure = error as? Failure, failure.route == nil {
+                            failure.route = route
+                            throw failure
+                        }
+                        throw error
                     }
+                    directError = error
                 }
-                if var failure = error as? Failure, failure.route == nil {
-                    failure.route = route
-                    throw failure
-                }
-                throw error
             }
         }
 
@@ -916,70 +917,10 @@ enum NativeInstaller {
             }
         }
 
+        if let directError {
+            throw directError
+        }
         throw Failure(stage: "classic_wifi", detail: "no en0 or bridge100 ipv4")
-    }
-
-    /// One lookup over one explicit route, for the connection diagnostic:
-    /// verifies that channel alone, without routing or falling back.
-    private static func lookupOnRoute(bundleID: String, route: TransportRoute) async throws -> InstalledApp {
-        let token = try await acquireGate(waitForCancelled: true)
-        defer { end(token: token) }
-        do {
-            let run = { (port: UInt16) async throws -> InstalledApp in
-                try Task.checkCancellation()
-                let body = try request(bundleID: bundleID, package: nil, route: route, port: port)
-                return try await withTaskCancellationHandler {
-                    try await runBlocking {
-                        guard let lookupFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-                        let reply = try decode(body.withCString { lookupFunction($0) })
-                        guard let app = reply.app else { throw Failure(stage: "reply", detail: "missing app") }
-                        return app
-                    }
-                } onCancel: {
-                    cancelIfActive(token)
-                }
-            }
-            if route.isDirect {
-                return try await run(lockdownPort)
-            }
-            return try await runWithPortRetry(run)
-        } catch {
-            if var failure = error as? Failure, failure.route == nil {
-                failure.route = route
-                throw failure
-            }
-            throw error
-        }
-    }
-
-    /// Reports what the system has installed for `bundleID`. Also the
-    /// connection check: it goes through the direct channel or the loopback,
-    /// the pairing and the tunnel.
-    static func lookup(bundleID: String) async throws -> InstalledApp {
-        guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
-        let token = try await acquireGate(waitForCancelled: true)
-        defer { end(token: token) }
-        do {
-            return try await executeRouted { route, port in
-                try Task.checkCancellation()
-                let body = try request(bundleID: bundleID, package: nil, route: route, port: port)
-                return try await withTaskCancellationHandler {
-                    try await runBlocking {
-                        guard let lookupFunction else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-                        let reply = try decode(body.withCString { lookupFunction($0) })
-                        guard let app = reply.app else { throw Failure(stage: "reply", detail: "missing app") }
-                        return app
-                    }
-                } onCancel: {
-                    cancelIfActive(token)
-                }
-            }
-        } catch {
-            if let failure = error as? Failure {
-            }
-            throw error
-        }
     }
 
     /// Every app the user installed on this device, read through the
@@ -989,7 +930,7 @@ enum NativeInstaller {
     /// the installed-state button labels.
     static func installedApps() async throws -> [InstalledApp] {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
         do {
@@ -1028,7 +969,7 @@ enum NativeInstaller {
     /// Never permits uninstalling iPadn itself.
     static func uninstallApps(bundleIDs: [String]) async throws -> UninstallOutcome {
         guard uninstallIsAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生卸载组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
         let selfID = Bundle.main.bundleIdentifier?.lowercased()
         let filtered = Array(Set(bundleIDs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0.lowercased() != selfID && $0.lowercased() != "app.local.ipadn" }))
@@ -1086,7 +1027,7 @@ enum NativeInstaller {
     static func install(package: URL, bundleID: String, blockUpdates: Bool = false,
                         progress: @escaping @Sendable (Phase) -> Void) async throws -> Outcome {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
-        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。")) }
+        guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
         var metadata: Data?
@@ -1416,39 +1357,6 @@ enum NativeInstaller {
 
     // MARK: Preflight Diagnostics
 
-    struct ConnectionDiagnostic: Equatable, Sendable {
-        enum Status: Equatable, Sendable {
-            case ready(port: UInt16, discovered: Bool)
-            case readyDirect(viaHotspot: Bool)
-            case loopbackReadyNeedsPairing(port: UInt16, discovered: Bool)
-            case loopbackUnreachable(port: UInt16, sawRemotePeersOnly: Bool)
-            case directNeedsWiFi
-            case directPairingInvalid
-            case pairingInvalid
-            case tunnelFailed
-            case systemUnsupported
-        }
-
-        let status: Status
-        let title: String
-        let summary: String
-        let advice: String
-
-        var isHealthy: Bool {
-            switch status {
-            case .ready, .readyDirect: return true
-            default: return false
-            }
-        }
-    }
-
-    private static let cachedPortLock = NSLock()
-    private static var lastKnownLocalPort: UInt16?
-    private static let persistedPortKey = "ipadn.nativeInstaller.remotedPort"
-    private static let persistedBootTimeKey = "ipadn.nativeInstaller.remotedBootTime"
-
-    /// Returns the kernel boot timestamp in seconds (`KERN_BOOTTIME`), stable across
-    /// app relaunches within the same OS boot and automatically invalidated on reboot.
     private static func currentBootTimeSeconds() -> Int64? {
         var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
         var tv = timeval()
@@ -1843,133 +1751,52 @@ enum NativeInstaller {
         return true
     }
 
-    private static func checkedLoopback() async -> (reachable: Bool, port: UInt16, fromDiscovery: Bool, rejectedRemotePeerCount: Int) {
-        let cached = cachedLocalPort()
-        if let cached, await probeLoopbackReachability(port: cached, timeout: 0.9) {
-            if !Task.isCancelled { RemotePairingPort.rememberVerifiedPort(cached) }
-            return (true, cached, false, 0)
-        }
-        guard !Task.isCancelled else { return (false, fallbackPort, false, 0) }
-        let report = await RemotePairingPort.discoverReport(timeout: 2.2)
-        guard !Task.isCancelled else { return (false, report.port, false, 0) }
-        let ok = await probeLoopbackReachability(port: report.port, timeout: 1.6)
-        if ok && !Task.isCancelled {
-            rememberLocalPort(report.port)
-            RemotePairingPort.rememberVerifiedPort(report.port)
-        }
-        return (ok, report.port, report.fromDiscovery, report.rejectedRemotePeerCount)
-    }
-
-    /// Lightweight TCP reachability check against the loopback address `10.7.0.1:<port>`.
-    static func probeLoopbackReachability(port: UInt16, timeout: TimeInterval = 1.6) async -> Bool {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
-        guard !Task.isCancelled else { return false }
-        final class ProbeBox: @unchecked Sendable {
-            private let lock = NSLock()
-            private var continuation: CheckedContinuation<Bool, Never>?
-            private var connection: NWConnection?
-            private var finished = false
-
-            func attach(_ connection: NWConnection, _ continuation: CheckedContinuation<Bool, Never>) {
-                lock.lock()
-                if finished {
-                    lock.unlock()
-                    connection.cancel()
-                    continuation.resume(returning: false)
-                    return
-                }
-                self.connection = connection
-                self.continuation = continuation
-                lock.unlock()
-            }
-
-            func complete(_ ok: Bool) {
-                lock.lock()
-                guard !finished else { lock.unlock(); return }
-                finished = true
-                let conn = connection
-                let cont = continuation
-                connection = nil
-                continuation = nil
-                lock.unlock()
-                conn?.stateUpdateHandler = nil
-                conn?.cancel()
-                cont?.resume(returning: ok)
-            }
-        }
-        let box = ProbeBox()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                let queue = DispatchQueue(label: "app.local.iPadn.loopback-probe")
-                let connection = NWConnection(host: NWEndpoint.Host(deviceAddress), port: nwPort, using: .tcp)
-                box.attach(connection, continuation)
-                if Task.isCancelled {
-                    box.complete(false)
-                    return
-                }
-                connection.stateUpdateHandler = { state in
-                    switch state {
-                    case .ready:
-                        box.complete(true)
-                    case .failed, .cancelled:
-                        box.complete(false)
-                    case .waiting(let error):
-                        if case .posix(let code) = error,
-                           code == .ENETUNREACH || code == .EHOSTUNREACH || code == .ENETDOWN {
-                            box.complete(false)
-                        }
-                    default:
-                        break
-                    }
-                }
-                connection.start(queue: queue)
-                queue.asyncAfter(deadline: .now() + timeout) {
-                    box.complete(false)
-                }
-            }
-        } onCancel: {
-            box.complete(false)
-        }
-    }
-
     enum PairingVerifyOutcome: Equatable, Sendable {
         case verified(developerMode: Bool?)
         case unverified, failed
     }
 
-    /// Classic pairing verdict, BariStore-style: build the lockdown
-    /// session only (dial, StartSession + TLS, heartbeat first
-    /// Marco answered in Rust), then close — no installation_proxy,
-    /// no app lookup, so the row lands in about a second on Wi-Fi.
-    /// Installing still runs the full lookup. Bounded at 12 s like
-    /// the remote verdict: a busy gate, a timeout or a channel that
-    /// never answers is unverified, never failed; an explicit
-    /// pairing refusal is failed.
-    static func verifyClassicPairing(target: DirectLockdownTarget) async -> PairingVerifyOutcome {
+    /// Classic pairing verdict, BariStore .21 style: candidates are
+    /// taken here, each tried in turn building the lockdown session
+    /// only (dial plain twice in Rust, StartSession + TLS, heartbeat
+    /// first Marco), then closed — no probe round before it, no app
+    /// lookup. The whole check is capped at 12 s across candidates:
+    /// past that, a busy gate, or a channel that never answers is
+    /// unverified, never failed; only an explicit pairing refusal
+    /// is failed, and it stops the remaining candidates.
+    static func verifyClassicPairing() async -> PairingVerifyOutcome {
         guard let verifyClassicSessionFunction else { return .unverified }
-        let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+        let candidates = directLockdownCandidates()
+        guard !candidates.isEmpty else { return .unverified }
+        guard let token = tryAcquireGate() else { return .unverified }
+        defer { end(token: token) }
         return await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
             group.addTask {
-                guard let token = tryAcquireGate() else { return .unverified }
-                defer { end(token: token) }
-                do {
-                    let body = try request(
-                        bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
-                        package: nil, route: route, port: lockdownPort
-                    )
-                    let reply = try await withTaskCancellationHandler {
-                        try await runBlocking {
-                            try decode(body.withCString { verifyClassicSessionFunction($0) })
+                for target in candidates {
+                    if Task.isCancelled { return .unverified }
+                    let route = TransportRoute.classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
+                    do {
+                        let body = try request(
+                            bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn",
+                            package: nil, route: route, port: lockdownPort
+                        )
+                        let reply = try await withTaskCancellationHandler {
+                            try await runBlocking {
+                                try decode(body.withCString { verifyClassicSessionFunction($0) })
+                            }
+                        } onCancel: {
+                            cancelIfActive(token)
                         }
-                    } onCancel: {
-                        cancelIfActive(token)
+                        return .verified(developerMode: reply.developerMode)
+                    } catch let failure as Failure {
+                        if ["pairing", "pairing_file"].contains(failure.stage) {
+                            return .failed
+                        }
+                    } catch {
+                        if Task.isCancelled { return .unverified }
                     }
-                    return .verified(developerMode: reply.developerMode)
-                } catch let failure as Failure {
-                    return ["pairing", "pairing_file"].contains(failure.stage) ? .failed : .unverified
-                } catch {
-                    return .unverified
                 }
+                return .unverified
             }
             group.addTask {
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
@@ -1977,6 +1804,7 @@ enum NativeInstaller {
             }
             let first = await group.next() ?? nil
             group.cancelAll()
+            if first == nil { cancelIfActive(token) }
             return first ?? .unverified
         }
     }
@@ -2024,237 +1852,13 @@ enum NativeInstaller {
         }
     }
 
-    /// Runs a staged preflight check. With a classic pairing it first
-    /// verifies the direct channel for real (QueryType probe, then a full
-    /// lookup over classic lockdown, no fallback inside the check); only
-    /// when direct is unavailable and a remote pairing exists does it fall
-    /// through to the loopback stages: 1) `10.7.0.1` unreachable vs
-    /// 2) only remote LAN peers discovered vs 3) pairing invalid/mismatched.
-    static func diagnoseConnection() async -> ConnectionDiagnostic {
-        guard isSystemVersionSupported else {
-            return ConnectionDiagnostic(
-                status: .systemUnsupported,
-                title: AppText.text("系统版本不支持原生安装"),
-                summary: AppText.text("原生安装需要 iOS 17.4 及以上系统。"),
-                advice: AppText.text("请改用「一键安装」或「本机证书」。")
-            )
-        }
-        let selfBundle = Bundle.main.bundleIdentifier ?? "app.local.iPadn"
-        let canFallbackToLoopback = hasRemotePairingFile
-        // 2.5.6: with both pairings, keep the direct failure diagnostic
-        // instead of letting an unreachable loopback mask it (an expired
-        // classic pairing used to be misreported as cellular blocking).
-        var directDiagnosticFailure: ConnectionDiagnostic?
-
-        if hasClassicPairingFile {
-            if let target = directLockdownInterface() {
-                // Gate the full lookup on a verified QueryType reply, so a
-                // channel lockdownd resets is reported as unavailable
-                // instead of hanging in start_session or blaming the pairing.
-                let probed = await probeClassicDirectLockdown()
-                if Task.isCancelled {
-                    return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
-                }
-                if let target = probed {
-                    do {
-                        _ = try await lookupOnRoute(
-                            bundleID: selfBundle,
-                            route: .classicDirect(hostIPv4: target.ipv4, isHotspot: target.isHotspot)
-                        )
-                        return ConnectionDiagnostic(
-                            status: .readyDirect(viaHotspot: target.isHotspot),
-                            title: target.isHotspot
-                                ? AppText.text("连接正常（热点免回环直连）")
-                                : AppText.text("连接正常（Wi-Fi 免回环直连）"),
-                            summary: target.isHotspot
-                                ? AppText.text("已通过个人热点免回环通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。")
-                                : AppText.text("已通过本机 Wi-Fi 直连通道与经典配对凭证完成校验，无需开启 VPN 或回环即可原生安装。"),
-                            advice: ""
-                        )
-                    } catch let failure as Failure {
-                        let diagnostic: ConnectionDiagnostic
-                        if failure.stage == "pairing_file"
-                            || (failure.stage == "pairing" && !isPairingTransportFailure(failure.detail)) {
-                            let adviceText: String
-                            if canFallbackToLoopback {
-                                adviceText = AppText.text("请在电脑上重新导出经典配对文件导入；或先开启 10.7.0.1 本机回环改用现有远程配对。")
-                            } else if supportsOnDevicePairing {
-                                adviceText = AppText.text("请在电脑上重新导出经典配对文件导入，或使用「在本机配对」搭配回环。")
-                            } else {
-                                adviceText = AppText.text("请在电脑上重新导出这台设备的经典配对文件并导入。")
-                            }
-                            diagnostic = ConnectionDiagnostic(
-                                status: .directPairingInvalid,
-                                title: AppText.text("经典配对凭证已失效或不匹配"),
-                                summary: AppText.text("免回环直连通道已连通，但系统拒绝了当前经典配对文件（常见于系统更新、修改锁屏密码或还原后）。"),
-                                advice: adviceText
-                            )
-                        } else {
-                            diagnostic = ConnectionDiagnostic(
-                                status: .tunnelFailed,
-                                title: AppText.text("无法建立免回环直连通道"),
-                                summary: failure.localizedDescription,
-                                advice: AppText.text("请确认设备已解锁，并保持 Wi-Fi 或个人热点开启后重试。")
-                            )
-                        }
-                        if !canFallbackToLoopback {
-                            return diagnostic
-                        }
-                        directDiagnosticFailure = diagnostic
-                    } catch is CancellationError {
-                        return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
-                    } catch {
-                        let diagnostic = ConnectionDiagnostic(
-                            status: .tunnelFailed,
-                            title: AppText.text("连接检查未完成"),
-                            summary: error.localizedDescription,
-                            advice: AppText.text("请保持设备解锁并保持 Wi-Fi 或个人热点开启后重试。")
-                        )
-                        if !canFallbackToLoopback {
-                            return diagnostic
-                        }
-                        directDiagnosticFailure = diagnostic
-                    }
-                } else if !canFallbackToLoopback {
-                    return ConnectionDiagnostic(
-                        status: .tunnelFailed,
-                        title: AppText.text("免回环直连暂不可用"),
-                        summary: AppText.text("当前系统环境未响应免回环直连通道。"),
-                        advice: AppText.text("可导入远程配对文件（或本机配对）并改用 10.7.0.1 本机回环。")
-                    )
-                }
-            } else if !canFallbackToLoopback {
-                return ConnectionDiagnostic(
-                    status: .directNeedsWiFi,
-                    title: AppText.text("需要连接 Wi-Fi 或开启个人热点"),
-                    summary: AppText.text("当前已导入经典配对文件，但未检测到活跃的 Wi-Fi 或个人热点通道。"),
-                    advice: AppText.text("请连接 Wi-Fi 或在蜂窝网络下开启「个人热点」后重试；也可补充远程配对改用回环。")
-                )
-            }
-        }
-
-        let report = await checkedLoopback()
-        if Task.isCancelled {
-            return ConnectionDiagnostic(status: .tunnelFailed, title: "", summary: "", advice: "")
-        }
-        let effectivePort = report.port
-        if !report.reachable {
-            if let directDiagnosticFailure {
-                return directDiagnosticFailure
-            }
-            let cellularOnly = isCellularOnlyActive()
-            let sawRemoteOnly = !report.fromDiscovery && report.rejectedRemotePeerCount > 0
-            if cellularOnly {
-                if !hasClassicPairingFile, directLockdownInterface()?.isHotspot == true {
-                    return ConnectionDiagnostic(
-                        status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
-                        title: AppText.text("已开个人热点，但缺少经典配对文件"),
-                        summary: AppText.text("检测到个人热点已开启，但当前仅有远程配对（仅用于 10.7.0.1 回环），而蜂窝数据下系统会拦截回环连接。"),
-                        advice: AppText.text("如需热点免回环直连，请用电脑 USB 导出一次经典配对文件并导入；若暂用现有远程配对，请先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可安装（无需开飞行模式），装完再恢复。")
-                    )
-                }
-                if hasClassicPairingFile {
-                    return ConnectionDiagnostic(
-                        status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
-                        title: AppText.text("蜂窝数据下回环被系统拦截"),
-                        summary: AppText.text("当前为纯蜂窝网络且未开个人热点，免回环直连暂不可用，且系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
-                        advice: AppText.text("推荐直接开启「个人热点」即可免回环直连安装；若不开热点，可先开启回环再下拉控制中心临时关闭「蜂窝数据」安装（无需开飞行模式），装完再恢复。")
-                    )
-                }
-                return ConnectionDiagnostic(
-                    status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
-                    title: AppText.text("蜂窝数据下回环被系统拦截"),
-                    summary: AppText.text("当前正在使用蜂窝数据且未连接 Wi-Fi，系统会拦截发往 10.7.0.1:\(String(effectivePort)) 的本机回环连接。"),
-                    advice: AppText.text("无需开启飞行模式：先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（电话与蓝牙不受影响），装完再打开蜂窝数据。若已导入电脑导出的经典配对文件，也可在蜂窝下开启「个人热点」免回环直连。")
-                )
-            }
-            if sawRemoteOnly {
-                return ConnectionDiagnostic(
-                    status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: true),
-                    title: AppText.text("仅扫描到局域网其他设备"),
-                    summary: AppText.text("附近发现了 \(report.rejectedRemotePeerCount) 台其他设备，但未发现本机端口且 10.7.0.1 无法连通。"),
-                    advice: AppText.text("请确认本机回环已开启（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN）；无 Wi-Fi 时先开启回环，再临时关闭「蜂窝数据」重试。")
-                )
-            }
-            return ConnectionDiagnostic(
-                status: .loopbackUnreachable(port: effectivePort, sawRemotePeersOnly: false),
-                title: AppText.text("10.7.0.1 回环未连通"),
-                summary: AppText.text("本机回环地址 10.7.0.1:\(String(effectivePort)) 暂无响应，安装服务无法到达这台设备。"),
-                advice: hasClassicPairingFile
-                    ? AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；无 Wi-Fi 时可下完包后先开启回环，再临时关闭「蜂窝数据」安装（无需开飞行模式，不断电话与蓝牙）。")
-                    : AppText.text("请先打开回环工具并连接（如 Stash「设置 › 隧道」回环开关或 LocalDevVPN），并确保连着 Wi-Fi；或用电脑 USB 导出经典配对文件导入，在 Wi-Fi / 个人热点下免回环直连。")
-            )
-        }
-        guard hasRemotePairingFile else {
-            return ConnectionDiagnostic(
-                status: .loopbackReadyNeedsPairing(port: effectivePort, discovered: report.fromDiscovery),
-                title: AppText.text("10.7.0.1 回环已连通，尚需完成配对"),
-                summary: report.fromDiscovery
-                    ? AppText.text("已成功探测到本机回环通道（端口 \(String(effectivePort))），但尚未导入本机配对凭证。")
-                    : AppText.text("默认端口 \(String(effectivePort)) 有连接响应（未通过本地网络自动发现），且尚未导入本机配对凭证。"),
-                advice: supportsOnDevicePairing
-                    ? AppText.text("点按上方「在本机配对」完成一次配对即可使用原生安装。")
-                    : AppText.text("请导入这台设备的远程配对文件后即可使用原生安装。")
-            )
-        }
-        do {
-            _ = try await lookupOnRoute(bundleID: selfBundle, route: .rsdLoopback)
-            return ConnectionDiagnostic(
-                status: .ready(port: effectivePort, discovered: report.fromDiscovery),
-                title: AppText.text("连接正常，可以使用原生安装"),
-                summary: AppText.text("本机回环（端口 \(String(effectivePort))）与配对凭证均已通过校验。"),
-                advice: ""
-            )
-        } catch let failure as Failure {
-            switch failure.stage {
-            case "pairing" where isPairingTransportFailure(failure.detail):
-                return ConnectionDiagnostic(
-                    status: .tunnelFailed,
-                    title: AppText.text("10.7.0.1 回环握手超时"),
-                    summary: AppText.text("端口 \(String(effectivePort)) 虽有连接响应，但设备握手超时无返回。当前配对凭证未失效，无需反复重新配对。"),
-                    advice: AppText.text("常见于代理工具仅放行了虚拟回环连接而未真正转发到本机，或未授予 iPadn「本地网络」权限。请确认「设置 › iPadn › 本地网络」已开启，检查代理回环配置，或改用 LocalDevVPN 后重试。")
-                )
-            case "pairing", "pairing_file":
-                return ConnectionDiagnostic(
-                    status: .pairingInvalid,
-                    title: AppText.text("本机配对已失效或不匹配"),
-                    summary: AppText.text("10.7.0.1 回环已连通，但系统拒绝了当前配对凭证（常见于系统升级、修改锁屏密码或还原后）。"),
-                    advice: supportsOnDevicePairing
-                        ? AppText.text("请直接点按上方「重新配对」生成新的本机配对。")
-                        : AppText.text("请在电脑上重新生成这台设备的远程配对文件后导入。")
-                )
-            case "connect":
-                return ConnectionDiagnostic(
-                    status: .loopbackUnreachable(port: report.port, sawRemotePeersOnly: !report.fromDiscovery && report.rejectedRemotePeerCount > 0),
-                    title: AppText.text("10.7.0.1 回环连接中断"),
-                    summary: failure.localizedDescription,
-                    advice: AppText.text("请重新开启回环连接后再点按检查。")
-                )
-            default:
-                return ConnectionDiagnostic(
-                    status: .tunnelFailed,
-                    title: AppText.text("无法建立本机安装通道"),
-                    summary: failure.localizedDescription,
-                    advice: AppText.text("请保持设备处于解锁状态、确认回环稳定后重试。")
-                )
-            }
-        } catch {
-            return ConnectionDiagnostic(
-                status: .tunnelFailed,
-                title: AppText.text("连接检查未完成"),
-                summary: error.localizedDescription,
-                advice: AppText.text("请保持设备解锁并确认回环稳定后重试。")
-            )
-        }
-    }
 }
 
 extension ToolSettings {
     /// Native installation is chosen and this build can do it.
     var usesNativeInstallation: Bool { nativeInstallation && NativeInstaller.isAvailable }
     var installationMethodTitle: String {
-        usesNativeInstallation ? AppText.text("原生安装") : automaticInstallation ? AppText.text("一键安装")
-            : localInstallation ? AppText.text("本机证书") : AppText.text("代理服务")
+        usesNativeInstallation ? AppText.text("原生安装") : AppText.text("一键安装")
     }
 }
 

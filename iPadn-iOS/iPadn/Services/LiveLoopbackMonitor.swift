@@ -6,8 +6,8 @@ import Network
 ///
 /// - Classic + direct lane, in order: probe the Wi-Fi direct
 ///   channel and publish its row the moment the probe lands, then
-///   verify the classic pairing over that same host and dial
-///   (no second probe). The channel is probed for real even with
+///   verify the classic pairing on the current candidates,
+///   each in turn under a 12 s cap (BariStore .21). The channel is probed for real even with
 ///   no classic pairing file imported.
 /// - Loopback lane: echo token, settles the loopback row.
 /// - Remote lane: stored-file validation, then a bounded verify
@@ -231,11 +231,10 @@ final class LiveLoopbackMonitor: ObservableObject {
             classicState = .failed
         case .valid:
             classicIssue = nil
-            guard let target else {
-                classicState = .unverified
-                return
-            }
-            let outcome = await NativeInstaller.verifyClassicPairing(target: target)
+            // BariStore .21: verification takes the current
+            // candidates itself and tries each in turn under a
+            // 12 s cap; no candidate at all is unverified.
+            let outcome = await NativeInstaller.verifyClassicPairing()
             switch outcome {
             case .verified(let mode):
                 developerMode = mode

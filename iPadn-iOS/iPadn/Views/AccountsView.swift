@@ -237,24 +237,12 @@ private struct AccountsListContent: View {
                 }.font(UX.Fonts.note) }
             }
             Section {
-                NavigationLink(value: AccountRoute.settings(.downloads)) {
-                    Label("下载", systemImage: "arrow.down.circle")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.downloads")
                 NavigationLink(value: AccountRoute.settings(.notifications)) {
                     Label("通知", systemImage: "bell.badge")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                     .accessibilityIdentifier("settings.page.notifications")
-                NavigationLink(value: AccountRoute.settings(.follow)) {
-                    Label("关注", systemImage: "bell")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                    .accessibilityIdentifier("settings.page.follow")
                 NavigationLink(value: AccountRoute.installation) {
                     Label("安装设置", systemImage: "arrow.down.app")
                         .frame(maxWidth: .infinity, alignment: .leading)

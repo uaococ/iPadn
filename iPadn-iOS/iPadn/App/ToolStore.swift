@@ -196,7 +196,7 @@ struct UndoNotice: Identifiable {
 /// bind directly to `TabID`, while `selection` stays derived from the active
 /// `tabOrder` for vector-icon indexing and legacy integer callers.
 enum TabID: String, CaseIterable, Hashable, Sendable {
-    case search, downloads, packages, purchased, accounts
+    case search, downloads, purchased, accounts
 }
 
 enum AccountRoute: Hashable, Codable {
@@ -451,10 +451,6 @@ final class ToolStore: ObservableObject {
             // Region or platform changed: refresh the results here, so it also
             // happens when the search page is not on screen (iPad sidebar).
             if oldValue.store != settings.store, hasSearched { search() }
-            else if oldValue.prioritizeDelistedSearchResults != settings.prioritizeDelistedSearchResults,
-                    hasSearched, !searching {
-                reapplySearchOrdering()
-            }
         }
     }
     /// The selected tab lives in its own object: only the tab bar observes
@@ -484,7 +480,7 @@ final class ToolStore: ObservableObject {
         set { chrome.navResetRevision = newValue }
     }
     var tabOrder: [TabID] {
-        [.search, .downloads, .packages, .purchased, .accounts]
+        [.search, .purchased, .downloads, .accounts]
     }
     func selectTab(_ id: TabID) {
         tabs.select(id, in: tabOrder)
@@ -833,17 +829,7 @@ final class ToolStore: ObservableObject {
     private var lastLocalCandidates: [StoreApp] = []
     private var lastLocalAliases: [String: [String]] = [:]
     private var delistedStatusCache: [String: (date: Date, delisted: Bool)] = [:]
-    private var ownedByAccount: [String: [OwnedApp]] = [:] {
-        didSet {
-            var nextIndex: [String: Set<String>] = [:]
-            nextIndex.reserveCapacity(ownedByAccount.count)
-            for (acctID, items) in ownedByAccount {
-                nextIndex[acctID] = Set(items.map(\.id))
-            }
-            ownedIDSetByAccount = nextIndex
-        }
-    }
-    private var ownedIDSetByAccount: [String: Set<String>] = [:]
+    private var ownedByAccount: [String: [OwnedApp]] = [:]
     private var subscriptions = Set<AnyCancellable>()
     private var lastAccountID: String?
     private var accountSyncTask: Task<Void, Never>?
@@ -869,7 +855,6 @@ final class ToolStore: ObservableObject {
         if let data = LocalResources.defaults.data(forKey: LocalResources.searchHistory) {
             searchHistory = (try? JSONDecoder().decode([SearchHistoryItem].self, from: data)) ?? []
         }
-        if ["https://api.scripting.fun/ipa-plist", "https://xiaobai.app/install"].contains(settings.plistServer) { settings.plistServer = "" }
         downloads.configure(settings)
         AccountAvatarStore.shared.defaultStyle = settings.accountAvatarStyle
         // Offload decryption-log restore and FairPlay staging cleanup (which probes
@@ -1357,7 +1342,6 @@ final class ToolStore: ObservableObject {
                 // Public search must never trigger purchase or download authorization.
                 // Searching an App ID should work even if saved Apple credentials expired.
                 let accountCountry = StoreService.country(forStorefront: apple.active?.storeFront ?? "")
-                let prioritizeDelisted = settings.prioritizeDelistedSearchResults
                 var apps = try await StoreService.search(query, store: context, limit: limit, accountCountry: accountCountry)
                 if case .appID(let appID, _) = query, apps.isEmpty {
                     // Delisted or region-limited apps have no public listing;
@@ -1406,9 +1390,7 @@ final class ToolStore: ObservableObject {
                     lastLocalCandidates = enriched
                     lastLocalAliases = refreshed.aliases
                     applySearchArrangement(for: term)
-                    if prioritizeDelisted {
-                        startDelistedVerificationIfNeeded(for: term, context: context, accountCountry: accountCountry, queryID: id)
-                    }
+                    startDelistedVerificationIfNeeded(for: term, context: context, accountCountry: accountCountry, queryID: id)
                 } else {
                     let uniqueApps = AppSearchRanking.deduplicatePreservingOrder(apps)
                     lastRemoteResults = uniqueApps
@@ -1811,8 +1793,7 @@ final class ToolStore: ObservableObject {
             remote: lastRemoteResults,
             local: enriched,
             aliasesByID: lastLocalAliases,
-            query: term,
-            prioritizeDelisted: settings.prioritizeDelistedSearchResults
+            query: term
         )
         publishSearchResults(primary: arranged.results, secondary: arranged.localResults)
     }
@@ -1855,7 +1836,6 @@ final class ToolStore: ObservableObject {
             guard !Task.isCancelled, let self,
                   self.searchID == queryID,
                   self.settings.store == context,
-                  self.settings.prioritizeDelistedSearchResults,
                   case .keyword(let currentTerm)? = try? SearchQuery.parse(self.lastSearchTerm),
                   currentTerm == term else { return }
             let previouslyDelisted = Set(self.results.filter(\.isDelisted).map(\.id))
@@ -1869,30 +1849,12 @@ final class ToolStore: ObservableObject {
         }
     }
 
-    private func reapplySearchOrdering() {
-        guard case .keyword(let term)? = try? SearchQuery.parse(lastSearchTerm) else { return }
-        applySearchArrangement(for: term)
-        if settings.prioritizeDelistedSearchResults {
-            let accountCountry = StoreService.country(forStorefront: apple.active?.storeFront ?? "")
-            startDelistedVerificationIfNeeded(
-                for: term,
-                context: settings.store,
-                accountCountry: accountCountry,
-                queryID: searchID
-            )
-        } else {
-            delistedVerifyTask?.cancel()
-            delistedVerifyTask = nil
-        }
-    }
-
     private func updateLocalResults(for input: String? = nil) {
         localSearchTask?.cancel()
         let request = UUID(); localSearchID = request
         guard case .keyword(let term)? = try? SearchQuery.parse(input ?? lastSearchTerm) else { return }
         let context = settings.store, queryID = searchID, directory = nameCatalog
         let known = owned.map(\.storeApp) + favorites + downloads.jobs.map(\.app) + (appCatalog[settings.store.platform.rawValue] ?? [])
-        let prioritize = settings.prioritizeDelistedSearchResults
         localSearchTask = Task {
             let match = await Task.detached(priority: .userInitiated) {
                 Self.findLocalMatches(term: term, platform: context.platform, known: known, directory: directory)
@@ -1912,7 +1874,7 @@ final class ToolStore: ObservableObject {
             let currentRemote = lastRemoteResults.isEmpty ? results : lastRemoteResults
             let arranged = AppSearchRanking.arrange(remote: currentRemote,
                                                     local: enriched, aliasesByID: match.aliases,
-                                                    query: term, prioritizeDelisted: prioritize)
+                                                    query: term)
             if !searching && !lastRemoteResults.isEmpty {
                 // Background catalogs or late delisted probes can promote local matches;
                 // update `results` together when promotions change so items never vanish.
@@ -2819,32 +2781,15 @@ final class ToolStore: ObservableObject {
         ownedState.ownedIDSet.contains(app.id)
     }
 
-    /// Returns other signed-in Apple accounts whose local Purchased cache contains `appID`.
-    /// O(accounts.count) pure in-memory hash lookup — zero disk I/O.
-    func otherAccountOwners(of appID: String) -> [AppleAccount] {
-        guard !appID.isEmpty else { return [] }
-        let activeID = apple.activeID
-        return apple.accounts.filter { account in
-            account.id != activeID
-                && !account.needsReauthentication
-                && (ownedIDSetByAccount[account.id]?.contains(appID) == true)
-        }
-    }
-
-    /// Item 122: single entry for every install tap （安装/更新 in
-    /// lists, detail and the downloads list). With 免确认安装 on,
-    /// no confirmation sheet: install directly. Off: open the sheet.
+    /// Single entry for every install tap （安装/更新 in lists,
+    /// detail and the downloads list): always the confirmation sheet.
     func requestInstall(job: DownloadJob, isUpdate: Bool) {
         // Item 123: an IPA with no bound account of its own cannot be
         // installed; no entry point may open the sheet for it.
         guard let file = downloads.fileURL(job),
               PackageService.boundAccount(of: file) != nil else { return }
-        if settings.autoInstall {
-            downloads.installWithoutConfirmation(job.id)
-        } else {
-            installingJobIsUpdate = isUpdate
-            installingJob = job
-        }
+        installingJobIsUpdate = isUpdate
+        installingJob = job
     }
 
     /// Item 122: an 更新/获取/下载 tap that starts (or resumes) a
@@ -2852,9 +2797,6 @@ final class ToolStore: ObservableObject {
     /// sheet opens automatically. This only presents the sheet, it
     /// does not start installing (unlike Install When Downloaded).
     func presentInstallSheetWhenDownloaded(jobID: UUID, isUpdate: Bool) {
-        // 免确认安装 installs on completion with no iPadn sheet
-        // at all; do not present one over it.
-        guard !settings.autoInstall else { return }
         if !pendingUpdateInstallJobs.contains(where: { $0.id == jobID }) {
             pendingUpdateInstallJobs.append((id: jobID, isUpdate: isUpdate))
         }
@@ -4221,18 +4163,6 @@ final class ToolStore: ObservableObject {
         searchHistory = Array(mergedHistory.prefix(50))
         persistHistory()
         var restoredSettings = backup.settings
-        let importedPlistServer = restoredSettings.plistServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !importedPlistServer.isEmpty {
-            if let parsed = URL(string: importedPlistServer),
-               parsed.scheme?.lowercased() == "https",
-               let host = parsed.host, !host.isEmpty,
-               !DownloadManager.isLoopbackHost(host),
-               parsed.user == nil, parsed.password == nil {
-                restoredSettings.plistServer = importedPlistServer
-            } else {
-                restoredSettings.plistServer = settings.plistServer
-            }
-        }
         restoredSettings.versionSources = restoredSettings.versionSources.filter { source in
             guard let url = source.url(for: "1"),
                   url.scheme?.lowercased() == "https",

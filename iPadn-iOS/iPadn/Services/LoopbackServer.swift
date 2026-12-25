@@ -1,6 +1,5 @@
 import Foundation
 import Network
-import Security
 
 struct HTTPByteRange: Equatable {
     let start: UInt64
@@ -38,13 +37,9 @@ final class InstallLog: @unchecked Sendable {
         return ProcessInfo.processInfo.environment["LC_HOME_PATH"] != nil
     }()
     private let lock = NSLock()
-    private(set) var manifestServed = 0
-    func servedManifest() { lock.lock(); manifestServed += 1; progress.readManifest = true; lock.unlock() }
-    var manifestCount: Int { lock.lock(); defer { lock.unlock() }; return manifestServed }
     /// How far the system has got with the current installation, as seen by
     /// the servers that hand it the install details and the package.
     struct Progress: Equatable {
-        var readManifest = false
         var sent: UInt64 = 0
         var total: UInt64 = 0
         var started: Bool { total > 0 }
@@ -69,12 +64,6 @@ final class LoopbackServer: @unchecked Sendable {
     private var starters: [CheckedContinuation<Void, Error>] = []
     private var registeredFiles: [String: URL] = [:]
     private var registeredData: [String: (Data, String)] = [:]
-    private var compatibilityFiles: [String: (url: URL, expiresAt: Date)] = [:]
-    private let identity: SecIdentity?
-    private let chain: [SecCertificate]
-    private let publicHost: String
-    private let port: UInt16?
-    private let compatibilityMode: Bool
     private let enableSAPRuntime: Bool
     private let token = UUID().uuidString
     private var readyURL: URL?
@@ -85,7 +74,6 @@ final class LoopbackServer: @unchecked Sendable {
     private let idleTimeout: UInt64 = 120
     private static let maxConnections = 32
     private static let headerTimeoutSeconds: TimeInterval = 30
-    private static let compatibilityTTL: TimeInterval = 600
     var baseURL: URL? {
         lock.lock(); defer { lock.unlock() }; return readyURL
     }
@@ -95,10 +83,8 @@ final class LoopbackServer: @unchecked Sendable {
         "https://auth.itunes.apple.com/auth/v1/otp/1.5/finish"
     ]
 
-    init(port: UInt16? = nil, compatibilityMode: Bool = false, enableSAPRuntime: Bool = false,
-         identity: SecIdentity? = nil, certificates: [SecCertificate] = [], publicHost: String = "127.0.0.1") {
-        self.port = port; self.compatibilityMode = compatibilityMode; self.enableSAPRuntime = enableSAPRuntime
-        self.identity = identity; self.chain = certificates; self.publicHost = publicHost
+    init(enableSAPRuntime: Bool = false) {
+        self.enableSAPRuntime = enableSAPRuntime
     }
 
     private let startCoordinatorLock = NSLock()
@@ -119,13 +105,7 @@ final class LoopbackServer: @unchecked Sendable {
                 if let url = self.baseURL, let port = url.port.flatMap({ UInt16(exactly: $0) }) {
                     if await Self.isListening(port: port) { return }
                     await self.reset()
-                    do { try await self.startListener() }
-                    catch {
-                        // A fixed port can take a moment to be released.
-                        guard self.port != nil else { throw error }
-                        try await Task.sleep(nanoseconds: 250_000_000)
-                        try await self.startListener()
-                    }
+                    try await self.startListener()
                     return
                 }
                 try await self.startListener()
@@ -144,7 +124,6 @@ final class LoopbackServer: @unchecked Sendable {
                 self.lock.lock()
                 self.readyURL = nil
                 self.registeredFiles.removeAll()
-                self.compatibilityFiles.removeAll()
                 self.registeredData.removeAll()
                 self.lock.unlock()
                 for deadline in self.headerDeadlines.values { deadline.cancel() }
@@ -204,22 +183,8 @@ final class LoopbackServer: @unchecked Sendable {
                 self.starters.append(continuation)
                 guard self.listener == nil else { return }
                 do {
-                    let parameters: NWParameters
-                    if let identity = self.identity {
-                        // Send intermediates too: iOS does not fetch a missing
-                        // issuer for the installer's TLS connection.
-                        let created = self.chain.count > 1
-                            ? sec_identity_create_with_certificates(identity, self.chain as CFArray)
-                            : sec_identity_create(identity)
-                        guard let localIdentity = created else { throw ToolError.message(AppText.text("无法加载安装服务证书")) }
-                        let tls = NWProtocolTLS.Options()
-                        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, localIdentity)
-                        sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
-                        parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
-                    } else { parameters = .tcp }
-                    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: self.port.flatMap(NWEndpoint.Port.init(rawValue:)) ?? .any)
-                    // A fixed port may still be in TIME_WAIT from the last session.
-                    if self.port != nil { parameters.allowLocalEndpointReuse = true }
+                    let parameters = NWParameters.tcp
+                    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
                     let listener = try NWListener(using: parameters, on: .any)
                     self.listener = listener
                     listener.stateUpdateHandler = { [weak self, weak listener] state in
@@ -229,8 +194,8 @@ final class LoopbackServer: @unchecked Sendable {
                             guard let port = listener.port else { return }
                             self.lock.lock()
                             var address = URLComponents()
-                            address.scheme = self.identity == nil ? "http" : "https"
-                            address.host = self.publicHost; address.port = Int(port.rawValue)
+                            address.scheme = "http"
+                            address.host = "127.0.0.1"; address.port = Int(port.rawValue)
                             address.path = "/\(self.token)/"
                             self.readyURL = address.url
                             self.lock.unlock()
@@ -325,14 +290,8 @@ final class LoopbackServer: @unchecked Sendable {
     func register(_ url: URL) throws -> URL {
         guard let baseURL = baseURL, url.isFileURL else { throw ToolError.message(AppText.text("安装服务未就绪，请重试")) }
         let key = UUID().uuidString
-        let now = Date()
         lock.lock()
         registeredFiles[key] = url
-        if compatibilityMode {
-            let nowRef = now.timeIntervalSinceReferenceDate
-            compatibilityFiles = compatibilityFiles.filter { $0.value.expiresAt.timeIntervalSinceReferenceDate > nowRef }
-            compatibilityFiles[url.lastPathComponent] = (url: url, expiresAt: now.addingTimeInterval(Self.compatibilityTTL))
-        }
         lock.unlock()
         return baseURL.appendingPathComponent("files").appendingPathComponent(key).appendingPathComponent(url.lastPathComponent)
     }
@@ -387,7 +346,7 @@ final class LoopbackServer: @unchecked Sendable {
     }
 
     private var allowedHosts: Set<String> {
-        ["127.0.0.1", "localhost", publicHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
+        ["127.0.0.1", "localhost"]
     }
 
     private func isAllowedHostHeader(_ raw: String) -> Bool {
@@ -416,26 +375,6 @@ final class LoopbackServer: @unchecked Sendable {
             }
         }
         guard let components = URLComponents(string: "http://localhost" + target) else { reply(connection, status: 400); return }
-        if compatibilityMode, ["GET", "HEAD"].contains(method), components.path.split(separator: "/").count == 1 {
-            let name = String(components.path.dropFirst())
-            let nowRef = Date().timeIntervalSinceReferenceDate
-            lock.lock()
-            let file: URL?
-            if let entry = compatibilityFiles[name] {
-                if entry.expiresAt.timeIntervalSinceReferenceDate > nowRef {
-                    file = entry.url
-                } else {
-                    compatibilityFiles.removeValue(forKey: name)
-                    file = nil
-                }
-            } else {
-                file = nil
-            }
-            lock.unlock()
-            if let file = file {
-                sendFile(connection, url: file, range: headers["range"], head: method == "HEAD", package: true); return
-            }
-        }
         guard components.path.hasPrefix("/\(token)/") else { reply(connection, status: 404); return }
         let path = String(components.path.dropFirst(token.count + 2))
         if method == "OPTIONS" { reply(connection, status: 204); return }
@@ -480,7 +419,6 @@ final class LoopbackServer: @unchecked Sendable {
         if parts.count == 2, parts[0] == "data" {
             lock.lock(); let resource = registeredData[parts[1]]; lock.unlock()
             guard let resource else { reply(connection, status: 404); return }
-            if resource.1 == "application/xml" { InstallLog.shared.servedManifest() }
             let header = responseHeader(status: 200, length: UInt64(resource.0.count), contentType: resource.1, extra: [:])
             var response = header
             if method != "HEAD" { response.append(resource.0) }

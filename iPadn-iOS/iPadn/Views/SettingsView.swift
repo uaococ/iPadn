@@ -7,19 +7,17 @@ struct SettingsView: View {
     /// Settings are grouped into pages, like the system's Settings app, so
     /// the first screen stays short.
     enum Page: String, Hashable, Codable {
-        case downloads, notifications, follow, sources, translation, maintenance
+        case notifications, sources, translation, maintenance
         var title: LocalizedStringKey {
             switch self {
-            case .downloads: return "下载"
             case .notifications: return "通知"
-            case .follow: return "关注"
             case .sources: return "历史版本来源"
             case .translation: return "翻译语言包"
             case .maintenance: return "备份与恢复"
             }
         }
     }
-    var page = Page.downloads
+    var page = Page.notifications
     @EnvironmentObject private var store: ToolStore
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -56,12 +54,6 @@ struct SettingsView: View {
     @State private var backupConflictPolicy: AccountBackupConflictPolicy = .skipExisting
     @State private var restoreDeviceIdentity = true
     @State private var backupPresentationTask: Task<Void, Never>?
-    private var supportsContinuedProcessingDownloadActivity: Bool {
-        if #available(iOS 26.0, *), !InstallLog.insideLiveContainer {
-            return DownloadActivity.supportsContinuedProcessingTask
-        }
-        return false
-    }
     var body: some View {
         Form {
             if page == .notifications {
@@ -81,79 +73,12 @@ struct SettingsView: View {
                         if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
                     }
                     .accessibilityIdentifier("settings.notifications.watch")
+                Toggle("目标价提醒", isOn: $store.settings.targetPrices)
+                    .accessibilityIdentifier("settings.target-prices")
             } header: { Group {
                 Text("通知类别")
             }.font(UX.Fonts.section) } footer: { Group {
                 Text("可按需单独开启或关闭各类本地通知。安装时启用「阻止 App Store 更新」的应用会自动静音该版本的新版本提醒。")
-            }.font(UX.Fonts.note) }
-            Section {
-                Button {
-                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    Label("打开系统通知设置", systemImage: "gear")
-                }
-            }
-            }
-            if page == .downloads {
-            Section {
-                Stepper("同时下载：\(store.settings.maxConcurrentDownloads)", value: $store.settings.maxConcurrentDownloads, in: 1...6)
-                Stepper("等待任务上限：\(store.settings.maxQueuedDownloads)", value: $store.settings.maxQueuedDownloads, in: 1...100)
-                Toggle("实时活动显示下载进度", isOn: $store.settings.downloadLiveActivity)
-                    .accessibilityIdentifier("settings.download-activity")
-                if store.settings.downloadLiveActivity && supportsContinuedProcessingDownloadActivity {
-                    Picker("灵动岛样式", selection: $store.settings.downloadLiveActivityStyle) {
-                        Text("系统进度环（推荐）").tag("system")
-                        Text("数字百分比").tag("percent")
-                    }
-                    .accessibilityIdentifier("settings.download-activity-style")
-                }
-                Toggle("搜索时优先显示已下架应用", isOn: $store.settings.prioritizeDelistedSearchResults)
-                    .accessibilityIdentifier("settings.prioritize-delisted-search")
-                Toggle("兼容下载模式", isOn: $store.settings.compatibleDownloadMode)
-                Toggle(isOn: $store.settings.autoInstall) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("免确认安装")
-                        Text("开启后点安装、获取、更新、下载都不再弹安装确认框，直接安装。")
-                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
-                    }
-                }
-                .accessibilityIdentifier("settings.auto-install")
-                Toggle(isOn: $store.settings.deletePackageAfterInstall) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("原生安装完成后自动删除安装包")
-                        Text("仅在原生安装明确成功后自动清理对应下载安装包，节省空间；网页安装与解密导出包不会自动删除。")
-                            .font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
-                    }
-                }
-                .accessibilityIdentifier("settings.delete-after-install")
-                if store.downloads.backgroundDownloadsUnavailable && !store.settings.compatibleDownloadMode && !InstallLog.insideLiveContainer {
-                    Button(AppText.text("重新尝试后台下载")) { UX.feedback(); store.downloads.retryBackgroundDownloads(); store.infoMessage = AppText.text("下一个下载任务会重新尝试后台下载") }
-                }
-            } header: { Group {
-                Text("下载")
-            }.font(UX.Fonts.section) } footer: { Group {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("关闭「新版本提醒」后，下载页不再显示新版本提示，也不发送通知。")
-                    Text("「系统进度环」使用 iOS 26 系统持续后台任务，后台不限时长不卡顿，展开或锁屏显示百分比与体积；「数字百分比」可在灵动岛收起态直接看百分比，但后台超过约 30 秒后受系统限制会暂停刷新。")
-                    Text("开启「搜索时优先显示已下架应用」后，关键词搜索会优先将已确认下架并匹配关键词的应用排在结果前排；关闭后恢复原有搜索排序。")
-                    if InstallLog.insideLiveContainer {
-                        Text("在 LiveContainer 中运行时已自动改用应用内下载，下载时请保持 iPadn 在前台。")
-                    } else if store.downloads.backgroundDownloadsUnavailable && !store.settings.compatibleDownloadMode {
-                        Text("当前签名下系统后台下载无法保存文件，已自动改用应用内下载，下载时请保持 iPadn 在前台。更换签名后可以点按「重新尝试后台下载」。")
-                    } else {
-                        Text("如在企业证书重签或特定环境下遇到“无法创建文件”报错，请开启兼容下载模式（使用应用前台直接下载，下载时请保持应用在前台）。")
-                    }
-                }
-            }.font(UX.Fonts.note) }
-            }
-            if page == .follow {
-            Section {
-                Toggle("目标价提醒", isOn: $store.settings.targetPrices)
-                    .accessibilityIdentifier("settings.target-prices")
-            } header: { Group { Text("关注") }.font(UX.Fonts.section) } footer: { Group {
-                Text("关注的应用有新版本、降价、限免或下架时通知你。后台检查的时间由系统决定，打开 iPadn 时也会检查。")
             }.font(UX.Fonts.note) }
             }
             if page == .sources {

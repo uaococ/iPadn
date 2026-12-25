@@ -1,40 +1,26 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// 安装设置, one page: pick 一键 or 原生 at the top, the native
+/// pairing cards in the middle, the one-tap notes at the bottom.
+/// Nothing opens a sub-page except pairing help and the file picker.
 struct InstallationSettingsView: View {
     // Encode the fragment explicitly because iOS 16 URL parsing requires it.
     static let helpURL = URL(string: "https://github.com/mengangs/ipadn#%E5%AE%89%E8%A3%85%E4%B8%8B%E8%BD%BD%E7%9A%84%E5%BA%94%E7%94%A8")
 
     @EnvironmentObject private var store: ToolStore
-    @Environment(\.openURL) private var openURL
-    @State private var deferredCertificateData: Data?
-    @State private var deferredImportIssue: String?
-    @State private var hasLocalProfile = false
-    @State private var replacingCertificate = false
-    @State private var password = ""
-    @State private var certificateName = Self.notImported
-    /// Stored value, not display text: the certificate is either present or not.
-    nonisolated private static let notImported = "未导入"
     @State private var issue: String?
     @State private var busy = false
-    /// Which action is running, shown with a spinner on its own row.
-    @State private var working: Action?
-    private enum Action { case create, profile }
-    /// What the file picker is importing.
-    private enum ImportKind: Equatable { case certificate, pairingFile(NativeInstaller.PairingKind) }
     private enum ActiveSheet: Identifiable {
         case pairingGuide
         case installHelp
-        case importFile(ImportKind)
-        case certificatePassword(Data)
+        case importPairingFile(NativeInstaller.PairingKind)
 
         var id: String {
             switch self {
             case .pairingGuide: return "pairing-guide"
             case .installHelp: return "install-help"
-            case .importFile(.certificate): return "import-certificate"
-            case .importFile(.pairingFile(let kind)): return "import-pairing-file-\(kind.rawValue)"
-            case .certificatePassword: return "certificate-password"
+            case .importPairingFile(let kind): return "import-pairing-file-\(kind.rawValue)"
             }
         }
     }
@@ -47,94 +33,42 @@ struct InstallationSettingsView: View {
         hasClassicPairingFile = NativeInstaller.hasClassicPairingFile
     }
     @StateObject private var pairing = OnDevicePairing()
-    @State private var certificateStatus: CertificateStatus = .checking
-    @State private var certificateCheckTask: Task<Void, Never>?
-    /// What the 本机证书 page shows in its status capsule, fed by the
-    /// same check the old 检查证书 button ran.
-    private enum CertificateStatus: Equatable {
-        case checking, notImported, valid, untrusted, outdated
-        case unavailable(String)
-    }
     @ObservedObject private var loopback = LiveLoopbackMonitor.shared
     @Environment(\.scenePhase) private var scenePhase
     private var showingPairingGuide: Bool {
         if case .pairingGuide = activeSheet { return true }
         return false
     }
-    private var showingCertificatePassword: Bool {
-        if case .certificatePassword = activeSheet { return true }
-        return false
-    }
-    private enum Method: Hashable { case native, automatic, localCertificate, proxy }
-    private var method: Binding<Method> {
-        Binding(get: {
-            store.settings.usesNativeInstallation ? .native
-                : store.settings.automaticInstallation ? .automatic
-                : store.settings.localInstallation ? .localCertificate : .proxy
-        }, set: { value in
-            // The other choices are kept, so leaving native returns to them.
-            store.settings.nativeInstallation = value == .native
-            guard value != .native else { return }
-            store.settings.automaticInstallation = value == .automatic
-            if value != .automatic { store.settings.localInstallation = value == .localCertificate }
-        })
-    }
-    /// Item 123: four setting rows instead of the segmented pills;
-    /// tapping a row opens that method's page and selects it. The
-    /// current method carries a checkmark.
-    private var methodRows: [(value: Method, title: LocalizedStringKey, icon: String)] {
-        var rows: [(value: Method, title: LocalizedStringKey, icon: String)] = [(.automatic, "一键安装", "bolt")]
-        if NativeInstaller.isAvailable { rows.append((.native, "原生安装", "iphone")) }
-        rows.append((.localCertificate, "本机证书", "lock.shield"))
-        rows.append((.proxy, "代理服务", "network"))
-        return rows
-    }
+
     var body: some View {
-        chrome(Form {
+        Form {
             Section {
-                ForEach(methodRows, id: \.value) { row in
-                    NavigationLink {
-                        methodPage(row.value, title: row.title)
-                    } label: {
-                        HStack {
-                            Label(row.title, systemImage: row.icon)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            if method.wrappedValue == row.value {
-                                Image(systemName: "checkmark")
-                                    .font(UX.Fonts.bodySemibold)
-                                    .foregroundStyle(UX.tint)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("installation.method.\(row.value)")
+                methodRow(title: "一键安装", icon: "bolt", native: false)
+                if NativeInstaller.isAvailable {
+                    methodRow(title: "原生安装", icon: "iphone", native: true)
                 }
             } header: { Group { Text("安装方式") }.font(UX.Fonts.section) }
-        })
-    }
 
-
-    /// One install method's own page (item 123). Opening it selects
-    /// the method, exactly like tapping its old pill did.
-    private func methodPage(_ selected: Method, title: LocalizedStringKey) -> some View {
-        Form {
-            if selected == .native {
+            if NativeInstaller.isAvailable {
+                // The two native notes on their own card.
                 Section {
                     if !NativeInstaller.isSystemVersionSupported {
-                        InlineIssue(message: AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」或「本机证书」。"))
+                        InlineIssue(message: AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。"))
                     }
                     if loopback.developerMode == false {
                         InlineIssue(message: AppText.text("开发者模式未开启，无法原生安装。请到「系统设置 › 隐私与安全性 › 开发者模式」开启并重启确认。"))
                     }
                     Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
                     Label("可保留数据覆盖 App Store 安装的应用", systemImage: "arrow.triangle.2.circlepath")
-                    pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "wifi",
+                } header: { Group { Text("原生安装") }.font(UX.Fonts.section) }
+                Section {
+                    pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "link",
                                has: hasClassicPairingFile, state: loopback.classicState,
                                identifier: "installation.pairing-classic")
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
                                state: loopback.directState,
                                identifier: "installation.direct-channel-status")
-                } header: { Group { Text("原生安装") }.font(UX.Fonts.section) } footer: { Group {
+                } footer: { Group {
                     if let classicIssue = loopback.classicIssue {
                         Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
                     }
@@ -187,265 +121,139 @@ struct InstallationSettingsView: View {
                         }
                     }
                 }
-            } else if selected == .automatic {
-                Section {
-                    Label("无需描述文件或证书", systemImage: "checkmark.seal")
-                    Label("安装包不会离开这台设备", systemImage: "iphone")
-                } header: { Group { Text("一键安装（推荐）") }.font(UX.Fonts.section) } footer: { Group {
-                    Text("安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。")
-                }.font(UX.Fonts.note) }
-            } else if selected == .localCertificate {
-                Section {
-                    TextField("服务器地址", text: $store.settings.localInstallHost)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    LabeledContent("证书", value: certificateName == Self.notImported ? AppText.text("未导入") : certificateName)
-                    Button {
-                        if certificateName == Self.notImported { createLocalCertificate() }
-                        else { replacingCertificate = true }
-                    } label: { actionLabel("创建证书", systemImage: "lock.shield", action: .create) }
-                    .disabled(busy).accessibilityIdentifier("installation.create-certificate")
-                    if hasLocalProfile {
-                        Button { installProfile() } label: {
-                            actionLabel("安装描述文件", systemImage: "doc.badge.gearshape", action: .profile)
-                        }
-                        .disabled(busy).accessibilityIdentifier("installation.local-profile")
-                    }
-                    Button("导入证书", systemImage: "square.and.arrow.down") { activeSheet = .importFile(.certificate) }
-                        .accessibilityIdentifier("installation.certificate")
-                    Button { checkCertificate() } label: {
-                        HStack {
-                            Label("证书状态", systemImage: "checkmark.shield")
-                            Spacer()
-                            certificateBadge
-                        }
-                    }
-                    .foregroundStyle(UX.Palette.primaryText)
-                    .accessibilityIdentifier("installation.certificate-status")
-                } header: { Group { Text("本机证书") }.font(UX.Fonts.section) } footer: { Group {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let advice = certificateAdvice {
-                            Text(verbatim: advice)
-                        }
-                        Text("此证书仅用于本机 HTTPS 安装清单服务，并非企业签名或个人自签的 .p12 签名证书。首次使用直接点「创建证书」并安装描述文件，然后在「设置 › 通用 › 关于本机 › 证书信任设置」中开启信任即可。使用代理工具时，请为 ipadn.localtest.me 添加直连（DIRECT）规则。")
-                    }
-                }.font(UX.Fonts.note) }
-            } else {
-                Section {
-                    TextField("清单服务地址", text: $store.settings.plistServer)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                } header: { Group { Text("代理服务") }.font(UX.Fonts.section) } footer: { Group {
-                    Text("适用于已配置 Surge、Loon 等代理规则的用户。")
-                }.font(UX.Fonts.note) }
             }
-        }.toolPage().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                if method.wrappedValue != selected { method.wrappedValue = selected }
-                // Entering the native page checks the connection by itself
-                // and feeds the two status capsules; there is no check row.
-                if selected == .native && NativeInstaller.isSystemVersionSupported {
-                    checkConnection()
-                }
-                // Entering the certificate page checks by itself; the
-                // capsule shows the result instead of an alert.
-                if selected == .localCertificate {
-                    checkCertificate()
+
+            // One-tap notes, right here at the bottom, no sub-page.
+            Section {
+                Label("无需描述文件或证书", systemImage: "checkmark.seal")
+                Label("安装包不会离开这台设备", systemImage: "iphone")
+            } header: { Group { Text("一键安装（推荐）") }.font(UX.Fonts.section) } footer: { Group {
+                Text("安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。")
+            }.font(UX.Fonts.note) }
+        }
+        .toolPage().navigationTitle("安装设置").navigationBarTitleDisplayMode(.inline)
+        .task {
+            let tryImportPairing = NativeInstaller.isSystemVersionSupported && !hasPairingFile
+            loopback.startLiveMonitoring()
+            if NativeInstaller.isSystemVersionSupported {
+                loopback.beginLiveCheck()
+            }
+            let imported = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard tryImportPairing else { return false }
+                return (try? NativeInstaller.importPairingFileFromDocuments()) ?? false
+            }.value
+            if imported {
+                refreshPairingState()
+                store.pairingFileRevision &+= 1
+                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
+            }
+        }
+        .onDisappear {
+            loopback.stopLiveMonitoring()
+        }
+        .compatibleOnChange(of: scenePhase) { phase in
+            if phase == .active {
+                refreshPairingState()
+                if NativeInstaller.isSystemVersionSupported && !hasPairingFile {
+                    Task {
+                        let imported = (try? await Task.detached(priority: .userInitiated) {
+                            try NativeInstaller.importPairingFileFromDocuments()
+                        }.value) ?? false
+                        if imported {
+                            refreshPairingState()
+                            store.pairingFileRevision &+= 1
+                            store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
+                        }
+                    }
                 }
             }
-            // Same alert/confirmation as the root page, attached here too:
-            // attached only at the root they were covered by this pushed
-            // page and appeared only after going back. Both share the same
-            // state, so dismissing clears it and nothing presents twice.
-            .actionConfirmation(isPresented: $replacingCertificate, title: "重新创建证书？", message: "需要重新安装并信任新的描述文件。", confirmTitle: "重新创建", destructive: false) { createLocalCertificate() }
-            .alert("安装设置", isPresented: Binding(get: { issue != nil && !showingCertificatePassword }, set: { if !$0 { issue = nil } })) {
-                Button("知道了", role: .cancel) { issue = nil }
-            } message: { Text(issue ?? "") }
+        }
+        .compatibleOnChange(of: store.pairingFileRevision) { _ in
+            // Importing or removing a pairing file re-checks at once:
+            // all four capsules go back to checking, then land one by
+            // one without leaving the page.
+            refreshPairingState()
+            if NativeInstaller.isSystemVersionSupported {
+                loopback.beginLiveCheck()
+            }
+        }
+        .compatibleOnChange(of: pairing.phase) { phase in
+            if phase == .finished {
+                refreshPairingState()
+                store.pairingFileRevision &+= 1
+                store.infoMessage = AppText.text("配对完成。安装前请在 LocalDevVPN 中连接。")
+            }
+        }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .pairingGuide:
+                PairingGuideView(pairing: pairing)
+                    .presentationDetents([.medium, .large])
+                    .compatibleFormSheetSizing()
+                    .interactiveDismissDisabled(pairing.phase.isActive)
+            case .installHelp:
+                NativeInstallHelpSheet(helpURL: Self.helpURL)
+                    .presentationDetents([.large])
+                    .compatibleFormSheetSizing()
+            case .importPairingFile:
+                // Pairing files come as .plist, .mobiledevicepairing, .rppairing or no extension at all.
+                // UIKit UIDocumentPickerViewController(asCopy: true) works reliably in self-signed & LiveContainer environments.
+                DocumentImportPicker(
+                    contentTypes: [.propertyList, .xml, .data, .item]
+                ) { urls in
+                    handlePickedPairingFile(urls.first)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .alert("安装设置", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("知道了", role: .cancel) { issue = nil }
+        } message: { Text(issue ?? "") }
     }
 
-    /// Sheets, alerts and lifecycle for the whole install-settings
-    /// stack, attached at the root so they present over method pages.
-    private func chrome<Content: View>(_ content: Content) -> some View {
-        content.toolPage().navigationTitle("安装设置").navigationBarTitleDisplayMode(.inline)
-            .task {
-                let tryImportPairing = store.settings.usesNativeInstallation && NativeInstaller.isSystemVersionSupported && !hasPairingFile
-                async let certLoad = refreshCertificate()
-                loopback.startLiveMonitoring()
-                async let pairingImported = Task.detached(priority: .userInitiated) { () -> Result<Bool, Error> in
-                    guard tryImportPairing else { return .success(false) }
-                    return Result { try NativeInstaller.importPairingFileFromDocuments() }
-                }.value
-                await certLoad
-                if case .success(true) = await pairingImported {
-                    refreshPairingState()
-                    store.pairingFileRevision &+= 1
-                    store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
+    /// One install-method row: tapping selects it in place, the
+    /// current method carries a checkmark. No sub-page.
+    private func methodRow(title: LocalizedStringKey, icon: String, native: Bool) -> some View {
+        Button {
+            UX.tapLight()
+            store.settings.nativeInstallation = native
+        } label: {
+            HStack {
+                Label(title, systemImage: icon)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                if store.settings.usesNativeInstallation == native {
+                    Image(systemName: "checkmark")
+                        .font(UX.Fonts.bodySemibold)
+                        .foregroundStyle(UX.tint)
                 }
             }
-            .onDisappear {
-                loopback.stopLiveMonitoring()
-            }
-            .compatibleOnChange(of: scenePhase) { phase in
-                if phase != .active, working == .profile { working = nil }
-                if phase == .active {
-                    refreshPairingState()
-                    if store.settings.usesNativeInstallation && NativeInstaller.isSystemVersionSupported && !hasPairingFile {
-                        Task {
-                            let imported = (try? await Task.detached(priority: .userInitiated) {
-                                try NativeInstaller.importPairingFileFromDocuments()
-                            }.value) ?? false
-                            if imported {
-                                refreshPairingState()
-                                store.pairingFileRevision &+= 1
-                                store.infoMessage = AppText.text("已从 iPadn 文件夹导入配对文件，正在自动检测通道。")
-                            }
-                        }
-                    }
-                }
-            }
-            .compatibleOnChange(of: store.pairingFileRevision) { _ in
-                // Importing or removing a pairing file re-checks at once:
-                // the channel capsule goes back to checking, then shows
-                // direct / external / disconnected without leaving the page.
-                refreshPairingState()
-                if NativeInstaller.isSystemVersionSupported {
-                    loopback.beginLiveCheck()
-                }
-            }
-            .compatibleOnChange(of: pairing.phase) { phase in
-                if phase == .finished {
-                    refreshPairingState()
-                    store.pairingFileRevision &+= 1
-                    store.infoMessage = AppText.text("配对完成。安装前请在 LocalDevVPN 中连接。")
-                }
-            }
-            .sheet(item: $activeSheet, onDismiss: {
-                if !showingCertificatePassword { password = "" }
-                scheduleImportPresentation()
-            }) { sheet in
-                switch sheet {
-                case .pairingGuide:
-                    PairingGuideView(pairing: pairing)
-                        .presentationDetents([.medium, .large])
-                        .compatibleFormSheetSizing()
-                        .interactiveDismissDisabled(pairing.phase.isActive)
-                case .installHelp:
-                    NativeInstallHelpSheet(helpURL: Self.helpURL)
-                        .presentationDetents([.large])
-                        .compatibleFormSheetSizing()
-                case .importFile(let kind):
-                    // Pairing files come as .plist, .mobiledevicepairing, .rppairing or no extension at all.
-                    // UIKit UIDocumentPickerViewController(asCopy: true) works reliably in self-signed & LiveContainer environments.
-                    DocumentImportPicker(
-                        contentTypes: kind != .certificate
-                            ? [.propertyList, .xml, .data, .item]
-                            : [.pkcs12, .data, .item]
-                    ) { urls in
-                        handlePickedFile(urls.first, kind: kind)
-                    }
-                    .ignoresSafeArea()
-                case .certificatePassword(let data):
-                    NavigationStack {
-                        Form {
-                            Section { SecureField("证书密码（可留空）", text: $password) } footer: { Group {
-                                Text("仅用于本机 HTTPS 安装清单服务（并非企业/个人签名证书），仅保存在这台设备上。")
-                            }.font(UX.Fonts.note) }
-                            if let issue { Section { Text(issue).foregroundStyle(UX.Palette.secondaryText) } }
-                        }.navigationTitle("导入证书").navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) { Button("取消") { activeSheet = nil; password = ""; issue = nil } }
-                                ToolbarItem(placement: .confirmationAction) { Button("导入") { saveCertificate(data) } }
-                            }
-                    }.presentationDetents([.medium, .large])
-                }
-            }
-            .actionConfirmation(isPresented: $replacingCertificate, title: "重新创建证书？", message: "需要重新安装并信任新的描述文件。", confirmTitle: "重新创建", destructive: false) { createLocalCertificate() }
-            .alert("安装设置", isPresented: Binding(get: { issue != nil && !showingCertificatePassword }, set: { if !$0 { issue = nil } })) {
-                Button("知道了", role: .cancel) { issue = nil }
-            } message: { Text(issue ?? "") }
+        }
+        .foregroundStyle(UX.Palette.primaryText)
+        .accessibilityIdentifier(native ? "installation.method.native" : "installation.method.automatic")
     }
-    private func handlePickedFile(_ url: URL?, kind: ImportKind) {
+
+    private func handlePickedPairingFile(_ url: URL?) {
         activeSheet = nil
         guard let url else { return }
         Task {
             do {
-                if kind != .certificate {
-                    let data = try await Task.detached(priority: .userInitiated) {
-                        try DocumentImportReader.readData(
-                            from: url,
-                            maxBytes: 64 * 1024,
-                            tooLargeError: ToolError.message(AppText.text("这不是有效的配对文件。"))
-                        )
-                    }.value
-                    let expected: NativeInstaller.PairingKind? = if case .pairingFile(let k) = kind { k } else { nil }
-                    let kind = try NativeInstaller.importPairingFile(data, expectedKind: expected)
-                    refreshPairingState()
-                    store.pairingFileRevision &+= 1
-                    store.infoMessage = kind == .classic
-                        ? AppText.text("已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），正在自动检测通道。")
-                        : AppText.text("已导入远程配对文件，正在自动检测通道。")
-                    return
-                }
                 let data = try await Task.detached(priority: .userInitiated) {
                     try DocumentImportReader.readData(
                         from: url,
-                        maxBytes: 2 * 1024 * 1024,
-                        tooLargeError: ToolError.message(AppText.text("请选择 .p12 或 .pfx 证书文件"))
+                        maxBytes: 64 * 1024,
+                        tooLargeError: ToolError.message(AppText.text("这不是有效的配对文件。"))
                     )
                 }.value
-                deferredCertificateData = data
-                scheduleImportPresentation()
+                let kind = try NativeInstaller.importPairingFile(data, expectedKind: nil)
+                refreshPairingState()
+                store.pairingFileRevision &+= 1
+                store.infoMessage = kind == .classic
+                    ? AppText.text("已导入经典配对文件（Wi-Fi / 个人热点免回环直连可用），正在自动检测通道。")
+                    : AppText.text("已导入远程配对文件，正在自动检测通道。")
             } catch {
-                deferredImportIssue = error.localizedDescription
-                scheduleImportPresentation()
+                issue = error.localizedDescription
             }
-        }
-    }
-    private func scheduleImportPresentation() {
-        guard activeSheet == nil, (deferredCertificateData != nil || deferredImportIssue != nil) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard activeSheet == nil else { return }
-            if let data = deferredCertificateData {
-                deferredCertificateData = nil
-                deferredImportIssue = nil
-                password = ""
-                issue = nil
-                activeSheet = .certificatePassword(data)
-            } else if let pendingIssue = deferredImportIssue {
-                deferredImportIssue = nil
-                issue = pendingIssue
-            }
-        }
-    }
-    /// One status capsule for the native/certificate pages: checking
-    /// spinner, green check, orange warning, or a grey neutral label.
-    private struct StatusBadge: View {
-        enum Kind { case checking, ok, warning, neutral }
-        let kind: Kind
-        let text: LocalizedStringKey
-        var body: some View {
-            Group {
-            switch kind {
-            case .checking:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("检测中…").font(UX.Fonts.note).foregroundStyle(UX.Palette.secondaryText)
-                }
-            case .ok, .warning, .neutral:
-                HStack(spacing: 5) {
-                    if kind != .neutral {
-                        Image(systemName: kind == .ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .font(UX.Fonts.capsuleSemibold)
-                    }
-                    Text(text).font(UX.Fonts.capsuleSemibold)
-                }
-                .foregroundStyle(kind == .ok ? UX.Semantic.positiveText : kind == .warning ? UX.Semantic.warningText : UX.Palette.secondaryText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background((kind == .ok ? UX.Semantic.positiveText : kind == .warning ? UX.Semantic.warningText : UX.Palette.secondaryText)
-                    .opacity(kind == .warning ? 0.16 : 0.14), in: Capsule())
-            }
-            }
-            // Fixed height so checking -> result never moves the rows.
-            .frame(height: 22)
         }
     }
 
@@ -540,42 +348,6 @@ struct InstallationSettingsView: View {
         .accessibilityIdentifier(identifier)
     }
 
-    private var certificateBadge: some View {
-        switch certificateStatus {
-        case .checking:
-            StatusBadge(kind: .checking, text: "检测中…")
-        case .notImported:
-            StatusBadge(kind: .neutral, text: "未导入")
-        case .valid:
-            StatusBadge(kind: .ok, text: "证书有效")
-        case .untrusted:
-            // Not installed and installed-but-untrusted look the same
-            // to SecTrust, so the capsule names both.
-            StatusBadge(kind: .warning, text: "未安装或未信任")
-        case .outdated:
-            StatusBadge(kind: .warning, text: "已过期")
-        case .unavailable:
-            StatusBadge(kind: .warning, text: "无法检查")
-        }
-    }
-
-    /// Guidance for a certificate that needs action, under its row.
-    private var certificateAdvice: String? {
-        switch certificateStatus {
-        case .untrusted:
-            return InstallationCertificate.CheckFailure.untrusted.errorDescription
-        case .outdated:
-            return InstallationCertificate.CheckFailure.outdated.errorDescription
-        case .unavailable(let message):
-            return message
-        case .checking, .notImported, .valid:
-            return nil
-        }
-    }
-
-    private func actionLabel(_ title: LocalizedStringKey, systemImage: String, action: Action) -> some View {
-        actionLabel(title, systemImage: systemImage, running: working == action)
-    }
     private func actionLabel(_ title: LocalizedStringKey, systemImage: String, running: Bool) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
@@ -583,71 +355,6 @@ struct InstallationSettingsView: View {
             if running { ProgressView().transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.15), value: running)
-    }
-    private func refreshCertificate() async {
-        do {
-            let loaded = try await Task.detached(priority: .userInitiated) {
-                (try InstallationCertificate.load()?.name ?? Self.notImported,
-                 try InstallationCertificate.localProfile() != nil)
-            }.value
-            certificateName = loaded.0
-            hasLocalProfile = loaded.1
-        }
-        catch { issue = error.localizedDescription }
-    }
-    private func createLocalCertificate() {
-        guard !busy else { return }; busy = true; working = .create
-        UX.feedback()
-        Task {
-            defer { busy = false; working = nil }
-            do {
-                let material = try await Task.detached(priority: .userInitiated) { try LocalInstallationIdentityFactory.create() }.value
-                try await Task.detached(priority: .userInitiated) {
-                    try InstallationCertificate.save(data: material.pkcs12, password: material.password,
-                        localRoot: material.rootCertificate, localIdentifier: material.identifier)
-                }.value
-                store.installation.stopHosting(); store.settings.localInstallation = true; store.settings.localInstallHost = ManifestBuilder.defaultLocalHost
-                ManifestBuilder.invalidateLoopbackHostCache()
-                await refreshCertificate(); checkCertificate()
-                store.infoMessage = AppText.text("证书已创建，请安装描述文件。")
-            } catch { issue = error.localizedDescription }
-        }
-    }
-    private func installProfile() {
-        guard !busy else { return }; busy = true; working = .profile
-        UX.feedback()
-        Task {
-            // The spinner stays until Settings opens with the profile (the app
-            // leaves the screen) or a few seconds pass.
-            defer { busy = false; Task { try? await Task.sleep(for: .seconds(8)); if working == .profile { working = nil } } }
-            do {
-                guard let profile = try await Task.detached(priority: .userInitiated, operation: {
-                    try InstallationCertificate.localProfile()
-                }).value else { throw ToolError.message(AppText.text("请先创建证书")) }
-                let url = try await store.installation.profileURL(data: profile)
-                openURL(url) { accepted in
-                    if accepted { store.infoMessage = AppText.text("请在「设置」中安装描述文件，然后在「通用 › 关于本机 › 证书信任设置」中开启信任。") }
-                    else { issue = AppText.text("无法打开描述文件，请稍后重试。"); working = nil }
-                }
-            } catch { issue = error.localizedDescription; working = nil }
-        }
-    }
-    private func saveCertificate(_ data: Data) {
-        guard !busy else { return }
-        let password = self.password
-        busy = true
-        Task {
-            defer { busy = false }
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try InstallationCertificate.save(data: data, password: password)
-                }.value
-                store.installation.stopHosting()
-                ManifestBuilder.invalidateLoopbackHostCache()
-                activeSheet = nil; self.password = ""; issue = nil
-                await refreshCertificate(); checkCertificate(); store.infoMessage = AppText.text("证书已导入。")
-            } catch { issue = error.localizedDescription }
-        }
     }
     /// Takes a pairing file from iPadn's own folder first; the system file
     /// picker is the fallback for files kept elsewhere.
@@ -674,41 +381,7 @@ struct InstallationSettingsView: View {
                 issue = error.localizedDescription
                 return
             }
-            activeSheet = .importFile(.pairingFile(kind ?? .classic))
-        }
-    }
-    /// Automatic channel check feeding the two channel rows: runs on
-    /// entering the native page. Pairing import / removal and channel
-    /// taps recheck every lane through the monitor directly.
-    private func checkConnection() {
-        loopback.beginLiveCheck()
-    }
-    /// Checks the local certificate and feeds the status capsule;
-    /// runs on entering the page and again when its row is tapped.
-    private func checkCertificate() {
-        certificateStatus = .checking
-        certificateCheckTask?.cancel()
-        let rawHost = store.settings.localInstallHost
-        certificateCheckTask = Task {
-            do {
-                let host = try ManifestBuilder.localHost(rawHost)
-                guard let certificate = try await Task.detached(priority: .userInitiated, operation: {
-                    try InstallationCertificate.load()
-                }).value else {
-                    certificateStatus = .notImported
-                    return
-                }
-                try await certificate.validateAsync(host: host)
-                guard !Task.isCancelled else { return }
-                certificateStatus = .valid
-            } catch is CancellationError {
-            } catch InstallationCertificate.CheckFailure.untrusted {
-                certificateStatus = .untrusted
-            } catch InstallationCertificate.CheckFailure.outdated {
-                certificateStatus = .outdated
-            } catch {
-                certificateStatus = .unavailable(error.localizedDescription)
-            }
+            activeSheet = .importPairingFile(kind ?? .classic)
         }
     }
 }

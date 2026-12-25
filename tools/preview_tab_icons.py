@@ -32,7 +32,7 @@ def render(path, scale=6, frame=-1):
                 d.polygon(pts, fill=(0,0,0,255) if f["opacity"] > .5 else None)
     return img, a["tracks"]
 
-names = ["tab_search", "tab_downloads", "tab_packages", "tab_purchased"]
+names = ["tab_search", "tab_downloads", "tab_purchased", "tab_account"]
 imgs = []
 for n in names:
     img, _ = render(f"iPadn-iOS/iPadn/Resources/RevealAnimations/{n}.json", scale=6)
@@ -43,15 +43,3 @@ for i in imgs:
     strip.paste(i, (x, 0)); x += i.width + 20
 strip.save("artifacts/icon-compare.png")
 print("wrote artifacts/icon-compare.png", strip.size)
-
-# animation frames for the packages icon
-frames = []
-for idx in [0, 6, 10, 16, 22, 30]:
-    img, _ = render("iPadn-iOS/iPadn/Resources/RevealAnimations/tab_packages.json", scale=6, frame=idx)
-    frames.append(img)
-strip2 = Image.new("RGBA", (sum(i.width for i in frames) + 12*len(frames), frames[0].height), (255,255,255,255))
-x = 0
-for i in frames:
-    strip2.paste(i, (x, 0)); x += i.width + 12
-strip2.save("artifacts/icon-anim-frames.png")
-print("wrote artifacts/icon-anim-frames.png", strip2.size)

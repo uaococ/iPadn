@@ -270,10 +270,6 @@ struct AppDetailView: View {
                 CardSection {
                     header.onScrolledUnderBar { headerObserver.scrolledAway = $0 }
                         .cardRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))
-                    if showsHeaderAccountRow {
-                        headerAccountRow
-                            .cardRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
-                    }
                     infoStrip.cardRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
                 }
                 .padding(.bottom, requiresNewerSystem ? 16 : 24)
@@ -577,6 +573,7 @@ struct AppDetailView: View {
                         Spacer(minLength: 0)
                     }
                 }
+                accountLine
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
 
@@ -652,97 +649,28 @@ struct AppDetailView: View {
         .accessibilityIdentifier("app.copy-id")
     }
 
-    private var activeAccountForHeader: AppleAccount? {
-        apple.active
-    }
-
-    private var showsHeaderAccountRow: Bool {
-        activeAccountForHeader != nil || otherAccountOwner != nil
-    }
-
+    /// The signed-in account, fixed display under the version/ID
+    /// line: region flag instead of an avatar icon, no tap, no
+    /// switching, and no other-account purchased banner.
     @ViewBuilder
-    private var accountSwitcherMenuItems: some View {
-        ForEach(apple.accounts) { item in
-            Button {
-                UX.feedback()
-                if item.needsReauthentication {
-                    reauthenticationID = item.id
-                    showLogin = true
-                } else {
-                    apple.select(item.id)
-                }
-            } label: {
-                let entry = item.switcherMenuDisplay(nameOrder: store.settings.accountNameOrder)
-                let isCurrent = !item.needsReauthentication && item.id == apple.activeID
-                let useRegionBadge = store.settings.accountAvatarStyle == .regionCode
-                Label {
-                    Text(verbatim: entry.title)
-                } icon: {
-                    if item.needsReauthentication {
-                        Image(systemName: "person.crop.circle.badge.exclamationmark")
-                    } else if useRegionBadge, let code = entry.regionCode, !code.isEmpty {
-                        Image(uiImage: MenuRegionBadge.image(for: code, filled: isCurrent))
-                    } else {
-                        Image(systemName: isCurrent ? "checkmark" : "person.crop.circle")
-                    }
-                }
-                if let subtitle = entry.subtitle {
-                    Text(verbatim: subtitle)
-                }
-            }
-        }
-    }
-
-    private func prewarmAccountMenuBadges() {
-        if store.settings.accountAvatarStyle == .regionCode {
-            MenuRegionBadge.prewarm(codes: apple.accounts.compactMap { StoreService.country(forStorefront: $0.storeFront) })
-        }
-    }
-
-    /// Unified full-width account & other-account ownership row between header and info strip.
-    @ViewBuilder
-    private var headerAccountRow: some View {
-        if let otherOwner = otherAccountOwner {
-            mergedOtherOwnerRow(otherOwner, activeAccount: activeAccountForHeader)
-        } else if let account = activeAccountForHeader {
-            if apple.accounts.count > 1 {
-                Menu {
-                    accountSwitcherMenuItems
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle")
-                            .font(UX.Fonts.value)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                        Text("使用 \(account.id)")
-                            .font(UX.Fonts.note)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(UX.Palette.tertiaryText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel(AppText.text("当前账号 \(account.id)，点按切换账号"))
-                .accessibilityIdentifier("detail.switch-account")
-                .onAppear { prewarmAccountMenuBadges() }
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle")
-                        .font(UX.Fonts.value)
-                        .foregroundStyle(UX.Palette.secondaryText)
-                    Text("使用 \(account.id)")
+    private var accountLine: some View {
+        if let account = apple.active {
+            HStack(spacing: 5) {
+                if let code = StoreService.country(forStorefront: account.storeFront), !code.isEmpty {
+                    Text(verbatim: StoreRegions.flag(code))
                         .font(UX.Fonts.note)
-                        .foregroundStyle(UX.Palette.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: account.id)
+                    .font(UX.Fonts.note)
+                    .foregroundStyle(UX.Palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(AppText.text("当前账号 \(account.id)"))
+            .accessibilityIdentifier("detail.current-account")
         }
     }
 
@@ -757,72 +685,6 @@ struct AppDetailView: View {
               let ver = installed.version?.trimmingCharacters(in: .whitespacesAndNewlines),
               !ver.isEmpty else { return nil }
         return "v\(ver)"
-    }
-
-    private var otherAccountOwner: AppleAccount? {
-        guard !store.isOwned(app) else { return nil }
-        return store.otherAccountOwners(of: app.id).first
-    }
-
-    @ViewBuilder
-    private func mergedOtherOwnerRow(_ owner: AppleAccount, activeAccount: AppleAccount?) -> some View {
-        let countryCode = StoreService.country(forStorefront: owner.storeFront)
-        let regionText = countryCode.map { "\(StoreRegions.flag($0)) \(StoreRegions.name($0))" }
-        let ownerName = owner.displayName(order: store.settings.accountNameOrder)
-        let label = regionText.map { AppText.text("已购于 \(ownerName)（\($0)）") }
-            ?? AppText.text("已购于 \(ownerName)")
-        HStack(spacing: 10) {
-            Image(systemName: "person.crop.circle.badge.checkmark")
-                .font(UX.Fonts.value)
-                .foregroundStyle(UX.tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: label)
-                    .font(UX.Fonts.note)
-                    .foregroundStyle(UX.Palette.primaryText)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let activeAccount {
-                    if apple.accounts.count > 1 {
-                        Menu {
-                            accountSwitcherMenuItems
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("使用 \(activeAccount.id)")
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9, weight: .semibold))
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(AppText.text("当前账号 \(activeAccount.id)，点按切换账号"))
-                        .accessibilityIdentifier("detail.switch-account")
-                        .onAppear { prewarmAccountMenuBadges() }
-                    } else {
-                        Text("使用 \(activeAccount.id)")
-                            .font(.caption2)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-            }
-            Spacer(minLength: 8)
-            Button("切换账号") {
-                UX.feedback()
-                apple.select(owner.id)
-                if let code = countryCode?.uppercased(), !code.isEmpty,
-                   store.settings.store.country.uppercased() != code {
-                    store.settings.store.country = code
-                }
-            }
-            .font(UX.Fonts.capsuleSemibold)
-            .buttonStyle(.borderless)
-            .fixedSize()
-        }
-        .accessibilityIdentifier("detail.other-owner-banner")
     }
 
     @ViewBuilder
