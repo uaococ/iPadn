@@ -1985,7 +1985,7 @@ enum NativeInstaller {
     static func verifyRemotePairing() async -> PairingVerifyOutcome {
         gate.lock(); let busy = running; gate.unlock()
         guard !busy else { return .unverified }
-        await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
+        return await withTaskGroup(of: PairingVerifyOutcome?.self) { group in
             group.addTask {
                 do {
                     _ = try await lookupOnRoute(bundleID: Bundle.main.bundleIdentifier ?? "app.local.iPadn", route: .rsdLoopback)
