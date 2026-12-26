@@ -64,6 +64,9 @@ struct InstallationSettingsView: View {
                 } header: { Group { Text("原生安装") }.font(UX.Fonts.section) } footer: { Group {
                     Text("同时具备免回环直连与 10.7.0.1 回环时，优先直连。")
                 }.font(UX.Fonts.note) }
+                // Pairing, channels and help on one card, six rows
+                // joined by the form separators; the issues and the
+                // pairing guidance sit under the whole card.
                 Section {
                     pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "link",
                                has: hasClassicPairingFile, state: loopback.classicState,
@@ -71,31 +74,12 @@ struct InstallationSettingsView: View {
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
                                state: loopback.directState,
                                identifier: "installation.direct-channel-status")
-                } footer: { Group {
-                    if let classicIssue = loopback.classicIssue {
-                        Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
-                    }
-                }.font(UX.Fonts.note) }
-                Section {
                     pairingRow(kind: .remote, title: "远程配对（本机回环）", systemImage: "link",
                                has: hasRemotePairingFile, state: loopback.remoteState,
                                identifier: "installation.pairing-remote")
                     channelRow(title: "本机回环通道", systemImage: "arrow.triangle.2.circlepath",
                                state: loopback.loopbackState,
                                identifier: "installation.loopback-live-status")
-                } footer: { Group {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let remoteIssue = loopback.remoteIssue {
-                            Text(verbatim: remoteIssue).foregroundStyle(UX.Semantic.warningText)
-                        }
-                        if !hasClassicPairingFile {
-                            Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
-                        } else if !hasRemotePairingFile {
-                            Text("如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
-                        }
-                    }
-                }.font(UX.Fonts.note) }
-                Section {
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
                             actionLabel(hasRemotePairingFile ? "重新本机配对（本机回环）" : "本机配对（本机回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
@@ -111,7 +95,21 @@ struct InstallationSettingsView: View {
                     }
                     .foregroundStyle(UX.Palette.primaryText)
                     .accessibilityIdentifier("installation.help")
-                }
+                } footer: { Group {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let classicIssue = loopback.classicIssue {
+                            Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
+                        }
+                        if let remoteIssue = loopback.remoteIssue {
+                            Text(verbatim: remoteIssue).foregroundStyle(UX.Semantic.warningText)
+                        }
+                        if !hasClassicPairingFile {
+                            Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
+                        } else if !hasRemotePairingFile {
+                            Text("如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
+                        }
+                    }
+                }.font(UX.Fonts.note) }
                 if pairing.phase != .idle, !showingPairingGuide {
                     Section {
                         PairingStatusRow(phase: pairing.phase)

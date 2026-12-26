@@ -20,7 +20,6 @@ struct DownloadsView: View {
         let job: DownloadJob?
     }
     @State private var inspectingPackage: PackageInspectTarget?
-    @State private var browsingContents: PackageInspectTarget?
     @State private var actionBusy = false
     @State private var viewingStoreApp: StoreApp?
     @State private var pendingStoreApp: StoreApp?
@@ -94,19 +93,6 @@ struct DownloadsView: View {
             ShareSheet(items: [file.url])
                 .compatibleFormSheetSizing()
                 .onAppear { presentedShareURL = file.url }
-        }
-        .sheet(item: $browsingContents) { target in
-            NavigationStack {
-                PackageContentsView(file: target.file)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { browsingContents = nil }
-                        }
-                    }
-            }
-            .presentationDetents([.medium, .large])
-            .compatibleFormSheetSizing()
-            .presentationDragIndicator(.visible)
         }
         .sheet(item: $inspectingPackage, onDismiss: {
             if let storeApp = pendingStoreApp {
@@ -270,18 +256,15 @@ struct DownloadsView: View {
                                         if store.keepsVersion(job) {
                                             Button("恢复更新提醒", systemImage: "bell") { store.keepVersion(false, of: job); UX.feedback() }
                                         } else {
-                                            Button("保留此版本", systemImage: "pin") {
+                                            Button("不再提醒更新", systemImage: "bell.slash") {
                                                 store.keepVersion(true, of: job); UX.feedback()
-                                                store.infoMessage = AppText.text("已保留此版本，不再提醒更新")
+                                                store.infoMessage = AppText.text("已设置，不再提醒更新")
                                             }
                                         }
                                     }
                                     if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job) {
                                         Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
                                             inspectingPackage = PackageInspectTarget(file: file, job: job)
-                                        }
-                                        Button("浏览安装包内容", systemImage: "folder") {
-                                            browsingContents = PackageInspectTarget(file: file, job: job)
                                         }
                                     }
                                     if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
@@ -302,7 +285,7 @@ struct DownloadsView: View {
                                     if let file = manager.fileURL(job) {
                                         Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
                                         if let record = packageRecord(job), let output = packages.currentOutput(record) {
-                                            Button("导出解密文件", systemImage: "lock.open") {
+                                            Button("导出解密文件", systemImage: "square.and.arrow.up") {
                                                 share = SharedFile(url: decryptedExportURL(output, job: job))
                                             }
                                         }
@@ -310,7 +293,20 @@ struct DownloadsView: View {
                                         // no install menu item — it cannot be installed.
                                         if job.canInstallOnCurrentDevice,
                                            PackageService.boundAccount(of: file) != nil {
-                                            Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
+                                            // Title follows the row state:
+                                            // not installed 安装, same
+                                            // version installed 重新安装,
+                                            // downloaded package newer 更新
+                                            // (isUpdate only for 更新, as
+                                            // the row button passes it).
+                                            switch store.installedButtonState(for: job) {
+                                            case .update:
+                                                Button("更新", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: true) }
+                                            case .installed:
+                                                Button("重新安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
+                                            case .install, .get:
+                                                Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
+                                            }
                                         }
                                     }
                                     if job.status != .processing && job.status != .pausing {
@@ -493,7 +489,7 @@ struct DownloadTaskRow: View {
             .font(UX.Fonts.noteMedium)
             .foregroundStyle(UX.Palette.secondaryText)
             .frame(minWidth: 16)
-            .accessibilityLabel(kept ? "已保留此版本，不再提醒更新" : "未保留此版本")
+            .accessibilityLabel(kept ? "不再提醒更新" : "会提醒更新")
             .accessibilityIdentifier("download.kept." + job.app.id)
     }
     private var appHeading: some View {

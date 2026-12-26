@@ -792,6 +792,33 @@ struct SignerWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) { }
 }
 
+/// One tab-bar icon: an SF Symbol, or a bundled template asset
+/// drawn to the same 24pt canvas and visual weight (the selected
+/// search magnifier: double-line outline, no fill, which SF
+/// Symbols has no variant of).
+enum TabBarIcon: Equatable {
+    case system(String)
+    case asset(String)
+
+    var uiImage: UIImage? {
+        switch self {
+        case .system(let name): return UIImage(systemName: name)
+        case .asset(let name): return UIImage(named: name)?.withRenderingMode(.alwaysTemplate)
+        }
+    }
+
+    @ViewBuilder var image: some View {
+        switch self {
+        case .system(let name):
+            Image(systemName: name)
+        case .asset(let name):
+            Image(name).renderingMode(.template)
+                .resizable().scaledToFit()
+                .frame(width: 23, height: 23)
+        }
+    }
+}
+
 struct RootView: View {
     @ObservedObject private var packages = FairPlayPresentation.shared
 
@@ -807,15 +834,21 @@ struct RootView: View {
     private struct Destination {
         let id: TabID
         let title: LocalizedStringKey
-        let symbol: String
-        let selectedSymbol: String
+        let symbol: TabBarIcon
+        let selectedSymbol: TabBarIcon
         let kind: RevealAnimationKind
+
+        func icon(selected: Bool) -> TabBarIcon { selected ? selectedSymbol : symbol }
     }
 
-    private let searchDestination = Destination(id: .search, title: "搜索", symbol: "magnifyingglass", selectedSymbol: "magnifyingglass", kind: .tabSearch)
-    private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: "arrow.down.circle", selectedSymbol: "arrow.down.circle.fill", kind: .tabDownloads)
-    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: "bag", selectedSymbol: "bag.fill", kind: .tabPurchased)
-    private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: "gearshape", selectedSymbol: "gearshape.fill", kind: .tabAccount)
+    // 搜索 selected is the bundled double-line magnifier (outer
+    // ring joined to the handle in one contour, full inner
+    // circle, unfilled); 已购 is the system basket, whose filled
+    // form keeps its slats instead of going solid black.
+    private let searchDestination = Destination(id: .search, title: "搜索", symbol: .system("magnifyingglass"), selectedSymbol: .asset("SearchDoubleLine"), kind: .tabSearch)
+    private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: .system("arrow.down.circle"), selectedSymbol: .system("arrow.down.circle.fill"), kind: .tabDownloads)
+    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: .system("basket"), selectedSymbol: .system("basket.fill"), kind: .tabPurchased)
+    private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: .system("gearshape"), selectedSymbol: .system("gearshape.fill"), kind: .tabAccount)
 
     /// 已购 sits between 搜索 and 下载.
     private var destinations: [Destination] {
@@ -1039,23 +1072,25 @@ struct RootView: View {
     @available(iOS 18.0, *)
     @ViewBuilder private var iPadAdaptableTabView: some View {
         TabView(selection: tabSelectionBinding) {
-            Tab(searchDestination.title, systemImage: tabs.id == searchDestination.id ? searchDestination.selectedSymbol : searchDestination.symbol, value: TabID.search) {
-                pageStack(.search)
-            }
-            Tab(purchasedDestination.title, systemImage: tabs.id == purchasedDestination.id ? purchasedDestination.selectedSymbol : purchasedDestination.symbol, value: TabID.purchased) {
-                pageStack(.purchased)
-            }
-            Tab(downloadsDestination.title, systemImage: tabs.id == downloadsDestination.id ? downloadsDestination.selectedSymbol : downloadsDestination.symbol, value: TabID.downloads) {
-                pageStack(.downloads)
-            }
-            .badge(downloadsBadge)
-            Tab(accountsDestination.title, systemImage: tabs.id == accountsDestination.id ? accountsDestination.selectedSymbol : accountsDestination.symbol, value: TabID.accounts) {
-                pageStack(.accounts)
-            }
+            adaptableTab(searchDestination)
+            adaptableTab(purchasedDestination)
+            adaptableTab(downloadsDestination)
+                .badge(downloadsBadge)
+            adaptableTab(accountsDestination)
         }
         .tabViewStyle(.sidebarAdaptable)
         .environment(\.iPadTopBarActive, false)
         .environment(\.iPadNativeTopTabBar, true)
+    }
+
+    @available(iOS 18.0, *)
+    @ViewBuilder private func adaptableTab(_ item: Destination) -> some TabContent<TabID> {
+        switch item.icon(selected: tabs.id == item.id) {
+        case .system(let name):
+            Tab(item.title, systemImage: name, value: item.id) { pageStack(item.id) }
+        case .asset(let name):
+            Tab(item.title, image: name, value: item.id) { pageStack(item.id) }
+        }
     }
 
     @ViewBuilder private var iPadSplitNavigationView: some View {
@@ -1064,7 +1099,7 @@ struct RootView: View {
             List(selection: sidebarSelectionBinding) {
                 Section {
                     ForEach(destinations, id: \.id) { item in
-                        Label(item.title, systemImage: tabs.id == item.id ? item.selectedSymbol : item.symbol)
+                        Label { Text(item.title) } icon: { item.icon(selected: tabs.id == item.id).image }
                             .badge(item.id == .downloads ? downloadsBadge : 0)
                             .tag(item.id)
                     }
@@ -1116,9 +1151,10 @@ struct RootView: View {
         }
     }
     /// Bottom bar: outline when unselected, filled when selected
-    /// (ucoooa, 2026-12-25). Settings is the standard gearshape.
+    /// (ucoooa, 2026-12-25). Settings is the standard gearshape;
+    /// search selected is the double-line magnifier asset.
     @ViewBuilder private func tabLabel(_ item: Destination) -> some View {
-        Label(item.title, systemImage: tabs.id == item.id ? item.selectedSymbol : item.symbol)
+        Label { Text(item.title) } icon: { item.icon(selected: tabs.id == item.id).image }
     }
     @ViewBuilder private func page(_ id: TabID) -> some View {
         switch id {
@@ -1668,11 +1704,11 @@ struct TabReselectScroll: UIViewRepresentable {
     let selectedID: TabID
     let reduceMotion: Bool
     let kinds: [RevealAnimationKind]
-    /// (unselected outline, selected filled) SF Symbol names, in tab
+    /// (unselected outline, selected filled) tab icons, in tab
     /// order. Applied straight to the UITabBar items: SwiftUI caches
     /// the tabItem image, so swapping the symbol in `tabLabel` alone
     /// never repainted the bar.
-    let symbols: [(normal: String, selected: String)]
+    let symbols: [(normal: TabBarIcon, selected: TabBarIcon)]
     let enableVectorIcons: Bool
     let onVectorFallback: () -> Void
     /// Whether the home root page itself is currently on screen
@@ -1699,7 +1735,7 @@ struct TabReselectScroll: UIViewRepresentable {
         private var lastAppliedEnableVector: Bool?
         var reduceMotion = false
         var kinds: [RevealAnimationKind] = []
-        var symbols: [(normal: String, selected: String)] = []
+        var symbols: [(normal: TabBarIcon, selected: TabBarIcon)] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
         var isRootVisible: (() -> Bool)?
@@ -1788,7 +1824,7 @@ struct TabReselectScroll: UIViewRepresentable {
         }
 
         func updateSelection(_ selected: Int, selectedID: TabID, reduceMotion: Bool, kinds: [RevealAnimationKind],
-                             symbols: [(normal: String, selected: String)],
+                             symbols: [(normal: TabBarIcon, selected: TabBarIcon)],
                              enableVectorIcons: Bool, onVectorFallback: @escaping () -> Void) {
             self.symbols = symbols
             if let bar = watched { TabReselectScroll.applyTabIcons(in: bar, symbols: symbols) }
@@ -2078,17 +2114,17 @@ struct TabReselectScroll: UIViewRepresentable {
     /// (`.label`, so dark mode stays readable). Search has no filled
     /// variant, so its selected state is the same glyph in semibold.
     @MainActor
-    static func applyTabIcons(in bar: UITabBar, symbols: [(normal: String, selected: String)]) {
+    static func applyTabIcons(in bar: UITabBar, symbols: [(normal: TabBarIcon, selected: TabBarIcon)]) {
         guard let items = bar.items, items.count == symbols.count else { return }
         bar.unselectedItemTintColor = .secondaryLabel
         bar.tintColor = .label
         for (item, pair) in zip(items, symbols) {
-            item.image = UIImage(systemName: pair.normal)
-            if pair.selected == pair.normal {
+            item.image = pair.normal.uiImage
+            if pair.selected == pair.normal, case .system(let name) = pair.selected {
                 let config = UIImage.SymbolConfiguration(weight: .semibold)
-                item.selectedImage = UIImage(systemName: pair.selected, withConfiguration: config)
+                item.selectedImage = UIImage(systemName: name, withConfiguration: config)
             } else {
-                item.selectedImage = UIImage(systemName: pair.selected)
+                item.selectedImage = pair.selected.uiImage
             }
         }
     }
