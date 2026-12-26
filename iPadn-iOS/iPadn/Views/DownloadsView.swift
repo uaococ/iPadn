@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 
 struct DownloadsView: View {
@@ -10,7 +9,6 @@ struct DownloadsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var term = ""
     @State private var headerAway = false
-    @State private var showingImportPicker = false
     @State private var share: SharedFile?
     @State private var presentedShareURL: URL?
     @State private var swipingDelete: Set<UUID> = []
@@ -87,16 +85,6 @@ struct DownloadsView: View {
         .onAppear { store.refreshInstalledAppsIfStale() }
         .dismissKeyboardOnOutsideTap()
         .toolPage().rootTabBar("下载", headerScrolledAway: headerAway)
-        .background {
-            PackageDocumentPicker(isPresented: $showingImportPicker) { result in
-                switch result {
-                case .success(let urls):
-                    importPicked(urls)
-                case .failure(let error):
-                    store.errorMessage = error.localizedDescription
-                }
-            }.frame(width: 0, height: 0)
-        }
         .sheet(item: $share, onDismiss: {
             if let url = presentedShareURL {
                 presentedShareURL = nil
@@ -185,29 +173,8 @@ struct DownloadsView: View {
     }
     private func startDecrypt(_ job: DownloadJob) {
         guard job.status == .completed, let url = manager.fileURL(job) else { return }
-        // 进度直接在本页顶部的解密卡片里看，不跳页面。
+        // 进度直接显示在这一行的状态行里，不跳页面。
         packages.requestStart(url: url, job: job)
-    }
-    /// Import entry (item 101): on the section-header row, the nav
-    /// bar stays empty like the other pages. White circle with a
-    /// medium-gray plus (item 112), matching the segmented bar's
-    /// selected capsule.
-    private var importButton: some View {
-        Button { showingImportPicker = true } label: {
-            Image(systemName: "plus")
-                .font(UX.Fonts.valueSemibold)
-                .foregroundStyle(Color.primary.opacity(0.62))
-                .frame(width: 28, height: 28)
-                .background(UX.Palette.card, in: Circle())
-                .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        // One digit character's width left of the trailing edge.
-        .padding(.trailing, ("0" as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .footnote)]).width)
-        .disabled(actionBusy)
-        .accessibilityLabel("导入 IPA")
-        .accessibilityIdentifier("downloads.add")
     }
     private func shareAction(_ job: DownloadJob) -> [RevealAction] {
         guard job.status == .completed, manager.fileURL(job) != nil else { return [] }
@@ -255,7 +222,6 @@ struct DownloadsView: View {
                         LiveContainerTip { withAnimation { liveContainerTipDismissed = true } }
                     }
                 }
-                DecryptLiveSummary()
                 if let warning = manager.discoveryWarning { Section { InlineIssue(message: warning) } }
                 if let warning = manager.saveWarning { Section { InlineIssue(message: warning) } }
                 if entries.isEmpty {
@@ -269,7 +235,6 @@ struct DownloadsView: View {
                         HStack(alignment: .center) {
                             Text(headerSummary(totalCount: 0, updates: updates)).monospacedDigit().padding(.leading, 8)
                             Spacer()
-                            importButton
                         }
                         .cardAlignedHeader()
                     }
@@ -370,7 +335,6 @@ struct DownloadsView: View {
                                     .disabled(actionBusy)
                                     .accessibilityIdentifier("downloads.update-all")
                             }
-                            importButton
                         }
                         .cardAlignedHeader()
                     }
@@ -410,21 +374,6 @@ struct DownloadsView: View {
         let trimmedID = job.app.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedID.isEmpty, trimmedID.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return job.app
-    }
-    private func importPicked(_ files: [URL]) {
-        guard !files.isEmpty else { return }
-        perform {
-            var imported = 0
-            var failures: [String] = []
-            for url in files {
-                do { try await manager.importFile(url); imported += 1 }
-                catch { failures.append(AppText.text("\(url.lastPathComponent)：\(error.localizedDescription)")) }
-                // The picker hands over a private copy; don't leave a second copy of a large IPA behind.
-                DocumentImportReader.cleanupImportedCopyIfTemporary(url)
-            }
-            if imported > 0 { term = "" }
-            if !failures.isEmpty { store.errorMessage = failures.joined(separator: "\n") }
-        }
     }
     private func primary(_ job: DownloadJob) {
         #if DEBUG
@@ -517,6 +466,9 @@ struct DownloadTaskRow: View {
     /// Kept at this version: no update reminders.
     var kept = false
     var decrypted = false
+    /// This row is the one currently decrypting: the status line
+    /// shows live progress where 已有解密产物 will appear.
+    var decrypting = false
     var encryptionState: EncryptionState? = nil
     var detecting = false
     var primary: () -> Void
@@ -639,7 +591,9 @@ struct DownloadTaskRow: View {
             .foregroundStyle(UX.Palette.primaryText)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
-            if decrypted {
+            if decrypting {
+                DecryptProgressLabel()
+            } else if decrypted {
                 HStack(spacing: 3) {
                     Image(systemName: "checkmark.circle.fill").imageScale(.small).accessibilityHidden(true)
                     Text("已有解密产物")
@@ -832,44 +786,6 @@ struct DownloadTaskRow: View {
     }
 }
 
-/// Reads the platforms a downloaded IPA declares (UIDeviceFamily and
-/// CFBundleSupportedPlatforms) off the main thread.
-private struct PackagePlatformRow: View {
-    let file: URL
-    @State private var summary: String?
-    var body: some View {
-        LabeledContent("适用设备", value: summary ?? "…")
-            .accessibilityIdentifier("download.package-platform")
-            .task(id: file) {
-                let url = file
-                summary = await Task.detached(priority: .utility) {
-                    (try? PackageService.platformSummary(url)) ?? AppText.text("未知")
-                }.value
-            }
-    }
-}
-
-/// Size rows of a task's details. Running and paused tasks read the live
-/// byte counter, which the stored task only catches up with on save.
-private struct TaskSizeRows: View {
-    let job: DownloadJob
-    @ObservedObject var progress: DownloadProgressState
-    var body: some View {
-        let current = progress.applying(to: job)
-        let total = current.expected > 0 ? current.expected : current.app.size
-        if current.status == .completed {
-            if total > 0 { LabeledContent("大小", value: total.byteLabel) }
-        } else {
-            let pct = total > 0 ? Int((Double(current.downloaded) / Double(total) * 100).rounded(.down)) : 0
-            LabeledContent("已下载", value: total > 0 && current.downloaded > 0
-                           ? AppText.text("\(current.downloaded.byteLabel)（\(pct)%）")
-                           : current.downloaded.byteLabel)
-                .accessibilityIdentifier("download.detail.downloaded")
-            if total > 0 { LabeledContent("大小", value: total.byteLabel) }
-        }
-    }
-}
-
 /// The download list card, shared with PackageInfo (item 126) so the
 /// card above 概览 is the same component reading live state by job id:
 /// install button, encryption/decrypted state and bound account stay
@@ -880,6 +796,7 @@ struct DownloadJobCard: View {
     @EnvironmentObject private var manager: DownloadManager
     @ObservedObject private var decryptRecords = DecryptRecordStore.shared
     @ObservedObject private var packages = FairPlayPresentation.shared
+    @ObservedObject private var decryptService = FairPlayHub.shared.service
     let jobID: UUID
     var fallback: DownloadJob? = nil
     var primaryAction: ((DownloadJob) -> Void)? = nil
@@ -906,9 +823,12 @@ struct DownloadJobCard: View {
 
     var body: some View {
         if let job {
+            let record = packageRecord(job)
             let hasDecrypted = job.status == .completed
                 && job.rawFormat == nil
-                && packageRecord(job).map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+                && record.map { DecryptOutcomeStyle($0) == .success && packages.currentOutput($0) != nil } == true
+            let decrypting = decryptService.isRunning
+                && record != nil && record?.id == decryptService.activeRecordID
             let fileURL = manager.fileURL(job)
             let encryptionState = fileURL.flatMap { packages.listedEncryptionState(for: $0, jobID: job.id) }
             let detecting = fileURL.map { packages.detecting.contains($0) } ?? false
@@ -920,6 +840,7 @@ struct DownloadJobCard: View {
                 installable: fileURL.map { PackageService.boundAccount(of: $0) != nil } ?? false,
                 kept: store.keepsVersion(job),
                 decrypted: hasDecrypted,
+                decrypting: decrypting,
                 encryptionState: encryptionState,
                 detecting: detecting,
                 primary: { primary(job) },
@@ -952,5 +873,24 @@ struct DownloadJobCard: View {
         if let updatingAction { updatingAction(job); return }
         UX.feedback()
         Task { try? await store.downloadUpdate(of: job) }
+    }
+}
+
+/// Live decrypt percentage for the row being decrypted, in the
+/// same status-line slot as 已有解密产物. Observes only the
+/// throttled progress channel, so ticks re-render this label
+/// alone, never the whole list.
+private struct DecryptProgressLabel: View {
+    @ObservedObject private var progress = FairPlayHub.shared.service.liveProgress
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "lock.open").imageScale(.small).accessibilityHidden(true)
+            Text("正在解密 \(Int(progress.fraction * 100))%")
+                .monospacedDigit()
+        }
+        .font(UX.Fonts.capsuleMedium)
+        .foregroundStyle(UX.tint)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
     }
 }

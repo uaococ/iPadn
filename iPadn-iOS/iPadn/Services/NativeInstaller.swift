@@ -1909,17 +1909,6 @@ enum RemotePairingPort {
             entry = nil
         }
 
-        func existingTask() -> Task<(port: UInt16, fromCache: Bool), Never>? {
-            lock.lock(); defer { lock.unlock() }
-            return inFlight
-        }
-
-        func setTask(_ task: Task<(port: UInt16, fromCache: Bool), Never>?) {
-            lock.lock(); defer { lock.unlock() }
-            inFlightID = task == nil ? nil : UUID()
-            inFlight = task
-        }
-
         func getOrCreateTask(forceRefresh: Bool, create: (UUID) -> Task<(port: UInt16, fromCache: Bool), Never>) -> Task<(port: UInt16, fromCache: Bool), Never> {
             lock.lock(); defer { lock.unlock() }
             if !forceRefresh, let existing = inFlight { return existing }
@@ -1948,10 +1937,6 @@ enum RemotePairingPort {
     }()
 
     static func invalidateCache() { cache.invalidate() }
-
-    static func rememberVerifiedPort(_ port: UInt16) {
-        cache.store(port: port, fromDiscovery: port != NativeInstaller.fallbackPort)
-    }
 
     static func normalizedAddress(_ raw: String) -> String {
         var candidate = raw.split(separator: "%", maxSplits: 1).first.map(String.init) ?? raw
@@ -2162,28 +2147,6 @@ enum RemotePairingPort {
                 rejectedRemotePeerCount: rejectedCount
             ))
         }
-    }
-
-    static func discoverReport(timeout: TimeInterval = 2.5) async -> DiscoveryReport {
-        cache.invalidate()
-        let report = await Search().runReport(timeout: timeout)
-        if !Task.isCancelled {
-            if report.fromDiscovery {
-                NativeInstaller.rememberLocalPort(report.port)
-                cache.store(port: report.port, fromDiscovery: true)
-                return report
-            }
-            if let persisted = NativeInstaller.cachedLocalPort() {
-                cache.store(port: persisted, fromDiscovery: false)
-                return DiscoveryReport(
-                    port: persisted,
-                    fromDiscovery: false,
-                    rejectedRemotePeerCount: report.rejectedRemotePeerCount
-                )
-            }
-            cache.store(port: report.port, fromDiscovery: false)
-        }
-        return report
     }
 
     static func resolveWithStatus(timeout: TimeInterval = 2.5, forceRefresh: Bool = false) async -> (port: UInt16, fromCache: Bool) {

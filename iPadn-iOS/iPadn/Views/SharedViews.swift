@@ -518,7 +518,7 @@ struct AppRow<Accessory: View>: View {
                     }
                 }
                 if let footer, !footer.isEmpty {
-                    Text(footer).font(UX.Fonts.capsule).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
+                    Text(footer).font(UX.Fonts.micro).foregroundStyle(UX.Palette.secondaryText).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

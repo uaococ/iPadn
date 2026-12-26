@@ -143,15 +143,6 @@ final class DownloadActivity {
         if pending.activityState == .active { activity = pending }
     }
 
-    private func endFinishingImmediately() {
-        guard #available(iOS 16.2, *) else { return }
-        finishingTask?.cancel(); finishingTask = nil
-        if let pending = finishingActivity as? Activity<DownloadActivityAttributes> {
-            finishingActivity = nil
-            Task { await pending.end(nil, dismissalPolicy: .immediate) }
-        }
-    }
-
     private func collectSnapshots(manager: DownloadManager, uptime: TimeInterval) -> [ActivityTaskSnapshot] {
         var result: [ActivityTaskSnapshot] = []
         result.reserveCapacity(16)
@@ -387,56 +378,6 @@ final class DownloadActivity {
         }
         return .init(phase: 7, name: paused.first?.name ?? "", count: paused.count,
                      written: written, expected: expected, updated: now, estimatedEnd: nil, speed: 0)
-    }
-
-    @available(iOS 16.1, *)
-    nonisolated static func computeState(
-        active: [DownloadJob],
-        progress: (DownloadJob) -> (written: Int64, expected: Int64),
-        rate: (UUID) -> Double,
-        now: Date = Date()
-    ) -> DownloadActivityAttributes.ContentState {
-        let snapshots = active.map { job -> ActivityTaskSnapshot in
-            let p = progress(job)
-            let phase: ActivityTaskSnapshot.Phase = switch job.status {
-            case .running: .running
-            case .processing: .processing
-            case .queued: .queued
-            case .pausing: .pausing
-            case .paused: .paused
-            case .completed: .completed
-            case .failed: .failed
-            }
-            return ActivityTaskSnapshot(
-                key: "job:" + job.id.uuidString,
-                name: job.app.name,
-                phase: phase,
-                written: p.written,
-                expected: p.expected,
-                speed: phase == .running ? rate(job.id) : 0,
-            )
-        }
-        return computeSnapshotState(active: snapshots, now: now)
-    }
-
-    @available(iOS 16.1, *)
-    nonisolated static func computePausedState(
-        paused: [DownloadJob],
-        progress: (UUID) -> (written: Int64, expected: Int64),
-        now: Date = Date()
-    ) -> DownloadActivityAttributes.ContentState {
-        let snapshots = paused.map { job -> ActivityTaskSnapshot in
-            let p = progress(job.id)
-            return ActivityTaskSnapshot(
-                key: "job:" + job.id.uuidString,
-                name: job.app.name,
-                phase: .paused,
-                written: p.written,
-                expected: p.expected,
-                speed: 0,
-            )
-        }
-        return computePausedSnapshotState(paused: snapshots, now: now)
     }
 
     @available(iOS 16.1, *)

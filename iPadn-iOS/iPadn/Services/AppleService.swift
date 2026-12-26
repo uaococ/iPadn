@@ -1502,13 +1502,6 @@ final class AppleService: ObservableObject {
         let fileSize: Int64?
     }
 
-    /// Download ticket for one version, used only to read that version's
-    /// Info.plist. Unlike a download it never acquires a license or signs in
-    /// again, so browsing a version list cannot trigger a verification prompt.
-    func versionTicket(appID: String, versionID: String, useCache: Bool) async throws -> URL {
-        try await versionTicketDetails(appID: appID, versionID: versionID, useCache: useCache).url
-    }
-
     func versionTicketDetails(appID: String, versionID: String, useCache: Bool) async throws -> VersionTicket {
         guard let account = active, account.hasValidSession else { throw AppleAuthError.reauthenticationRequired }
         guard let app = UInt64(appID), app > 0, UInt64(versionID).map({ $0 > 0 }) == true else {

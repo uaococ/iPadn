@@ -123,20 +123,6 @@ struct PackageInfo: Equatable {
     }
 }
 
-struct QuickBuildInfo: Equatable, Sendable {
-    let sdk: String
-    let xcode: String
-    let minimumOS: String
-    var platformKey: String = "ios"
-
-    var isEmpty: Bool { sdk.isEmpty && xcode.isEmpty }
-    private static func stripBuildSuffix(_ value: String) -> String {
-        guard let range = value.range(of: " ("), value.hasSuffix(")") else { return value }
-        let prefix = String(value[..<range.lowerBound])
-        return prefix == "Xcode" ? value : prefix
-    }
-}
-
 enum PackageInfoService {
     static func read(_ url: URL) throws -> PackageInfo {
         let archive = try Archive(url: url, accessMode: .read)
@@ -236,28 +222,6 @@ enum PackageInfoService {
         }
         info.extensions.sort { ($0.point, $0.name, $0.path) < ($1.point, $1.name, $1.path) }
         return info
-    }
-
-    /// Fast read of SDK version, Xcode version and MinimumOSVersion from an IPA without scanning all bundle entries.
-    static func quickBuildInfo(_ url: URL) -> QuickBuildInfo? {
-        guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil),
-              let main = archive.first(where: { entry in
-                  let parts = entry.path.split(separator: "/")
-                  return parts.count == 3 && parts[0] == "Payload" && parts[1].hasSuffix(".app") && parts[2] == "Info.plist"
-              }),
-              let plist = try? readPlist(main, archive: archive) else { return nil }
-        let prefix = String(main.path.dropLast("Info.plist".count))
-        var info = describe(plist)
-        let executableName = plistString(plist["CFBundleExecutable"])
-        if !executableName.isEmpty {
-            info.machOSDKVersion = readMachOSDKVersion(executableName: executableName, appPrefix: prefix, archive: archive)
-        }
-        return QuickBuildInfo(
-            sdk: info.formattedSDK,
-            xcode: info.formattedXcode,
-            minimumOS: info.formattedMinimumOS,
-            platformKey: info.platformKey
-        )
     }
 
     /// The parts of a main Info.plist the page shows. Internal for tests.

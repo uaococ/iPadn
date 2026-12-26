@@ -44,7 +44,7 @@ enum UX {
     }
 
     /// Type scale from the same example: row/body 16, value 15,
-    /// section 14, note 13, capsule 12. UIFontMetrics keeps Dynamic
+    /// section 14, note 13, capsule 12, micro 11. UIFontMetrics keeps Dynamic
     /// Type scaling; large titles and the tab bar stay system-sized.
     enum Fonts {
         private static func scaled(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> Font {
@@ -66,6 +66,7 @@ enum UX {
         static var capsuleMedium: Font { scaled(12, .medium, .caption1) }
         static var capsuleSemibold: Font { scaled(12, .semibold, .caption1) }
         static var capsuleBold: Font { scaled(12, .bold, .caption1) }
+        static var micro: Font { scaled(11, .regular, .caption2) }
     }
 
     enum Semantic {
@@ -162,9 +163,6 @@ enum UX {
         notificationGenerator.notificationOccurred(.error)
         notificationGenerator.prepare()
     }
-    @MainActor static func dismissKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
     static var toolbarMoreSymbol: String {
         if #available(iOS 26, *) { return "ellipsis" }
         return "ellipsis.circle"
@@ -190,19 +188,6 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 typealias MonochromeButtonStyle = PrimaryButtonStyle
-
-/// Crisp tactile press feedback (`0.97` spring scale + light dim) for capsule filter pills and menus.
-struct TactilePillButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.80 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(UX.Motion.interactive(reduceMotion), value: configuration.isPressed)
-            .hoverEffect(.highlight)
-            .compatibleOnChange(of: configuration.isPressed) { down in if down { UX.prepare() } }
-    }
-}
 
 /// RTL-safe disclosure indicator with fixed horizontal footprint and smooth optional rotation.
 struct DisclosureChevron: View {
@@ -2220,11 +2205,6 @@ extension View {
         else { contentShape(.interaction, shape) }
     }
 
-    @ViewBuilder func compatibleScrollBounce() -> some View {
-        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize) }
-        else { self }
-    }
-
     /// Digits roll down as a countdown ticks, like Telegram's undo timer.
     @ViewBuilder func compatibleCountdownTransition() -> some View {
         if #available(iOS 17, *) { contentTransition(.numericText(countsDown: true)) }
@@ -2233,11 +2213,6 @@ extension View {
 
     @ViewBuilder func compatibleNumericTransition() -> some View {
         contentTransition(.numericText())
-    }
-
-    @ViewBuilder func compatibleBounce(trigger: some Equatable) -> some View {
-        if #available(iOS 17, *) { symbolEffect(.bounce, value: trigger) }
-        else { self }
     }
 
     @ViewBuilder func compatibleHorizontalScrollMargins(_ margin: CGFloat) -> some View {

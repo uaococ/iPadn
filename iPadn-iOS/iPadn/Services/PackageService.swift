@@ -192,10 +192,6 @@ enum PackageService {
         return listFormatter.string(from: devices) ?? devices.joined(separator: ", ")
     }
 
-    static func platformSummary(_ url: URL) throws -> String {
-        describePlatforms(families: try deviceFamilies(url), platforms: try supportedPlatforms(url))
-    }
-
     private static func readPlist(_ entry: Entry, archive: Archive) throws -> [String: Any] {
         let limit = 2 * 1024 * 1024
         guard entry.type == .file, entry.uncompressedSize <= UInt64(limit) else { throw ToolError.message(AppText.text("安装包已损坏")) }

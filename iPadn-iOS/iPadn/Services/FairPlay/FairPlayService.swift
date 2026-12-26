@@ -3,7 +3,7 @@ import Combine
 import UIKit
 
 /// 4Hz-throttled FairPlay progress channel isolated from `FairPlayService` so
-/// progress ticks only re-render `DecryptLiveSummary` and `DecryptDetailView`.
+/// progress ticks only re-render the decrypting row's percentage label.
 @MainActor
 final class FairPlayLiveProgress: ObservableObject {
     @Published private(set) var fraction: Double = 0
@@ -28,7 +28,7 @@ final class FairPlayLiveProgress: ObservableObject {
 }
 
 /// 200ms batched FairPlay log buffer isolated from `FairPlayService` so per-line
-/// C-core logs only invalidate `DecryptLogView`, never `DownloadsView`.
+/// C-core logs never invalidate the download list.
 @MainActor
 final class FairPlayLogBuffer: ObservableObject {
     @Published private(set) var lines: [FairPlayLine] = []
@@ -73,8 +73,9 @@ final class FairPlayLogBuffer: ObservableObject {
     }
 }
 
-/// Drives one "decrypt and export" run for the UI: phases, progress, log tail,
-/// cancellation and the verification report of the exported IPA.
+/// Drives one "decrypt and export" run for the UI: phases, progress, log tail
+/// and the verification report of the exported IPA. There is no cancel entry
+/// point; the internal flag only stops a run on reset or background expiry.
 @MainActor
 final class FairPlayService: ObservableObject {
 
@@ -257,11 +258,6 @@ final class FairPlayService: ObservableObject {
                 self.append(FairPlayLine(kind: .fail, text: message))
             }
         }
-    }
-
-    func cancel() {
-        cancelFlag.cancel()
-        step = "正在取消…"
     }
 
     func reset() {

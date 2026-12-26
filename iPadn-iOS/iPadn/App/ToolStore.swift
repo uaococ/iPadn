@@ -2643,10 +2643,6 @@ final class ToolStore: ObservableObject {
         }
     }
 
-    func versionMetadataKey(app: StoreApp, versionID: String) -> String {
-        VersionMetadataStore.key(platform: settings.store.platform, appID: app.id, versionID: versionID)
-    }
-
     var isVisualPreview: Bool {
         #if DEBUG
         return visualPreview

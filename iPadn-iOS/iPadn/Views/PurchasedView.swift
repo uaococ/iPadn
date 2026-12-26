@@ -156,20 +156,6 @@ struct PurchasedView: View {
         guard displayLimit < cachedFiltered.count else { return }
         displayLimit = min(cachedFiltered.count, displayLimit + Self.pageSize)
     }
-    /// Download state per App ID: a newer store version first, then downloaded.
-    private var downloadBadges: [String: (text: LocalizedStringKey, tint: Color)] {
-        var badges: [String: (text: LocalizedStringKey, tint: Color)] = [:]
-        // Purchases are iPhone and iPad apps; a Mac or Apple TV download under
-        // a shared App ID is a different package.
-        for job in manager.jobs where job.status == .completed && (job.updatePlatform == .iOS || job.updatePlatform == .iPadOS) {
-            if let key = job.updateKey, let latest = store.availableUpdates[key] {
-                badges[job.app.id] = ("有新版本 \(latest.version)", UX.tint)
-            } else if badges[job.app.id] == nil {
-                badges[job.app.id] = (job.app.version.isEmpty ? "已下载" : "已下载 \(job.app.version)", .green)
-            }
-        }
-        return badges
-    }
     private func storeApp(_ app: OwnedApp, artworkMap: [String: URL]) -> StoreApp {
         var listing = app.storeApp
         // Item 134: fill version/size (and bundle/icon if missing)
@@ -256,7 +242,6 @@ struct PurchasedView: View {
                             .listRowSeparator(.hidden)
                     }
                 }
-                let badges = downloadBadges
                 let artworkMap = store.localArtworkMap()
                 if !visible.isEmpty {
                     Section {
@@ -268,7 +253,7 @@ struct PurchasedView: View {
                             // Separated card + four-state button
                             // (items 109/111).
                             Button { viewingApp = listing } label: {
-                                AppRow(app: listing, footer: footer, badge: badges[app.id]) {
+                                AppRow(app: listing, footer: footer) {
                                     StoreDownloadActionButton(app: listing, idleTitle: store.isOwned(listing) ? "下载" : "获取", showsInstalledState: true,
                                                               insideNavigationLink: true)
                                 }

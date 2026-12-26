@@ -99,17 +99,17 @@ struct PackageInstallationView: View {
     /// and the sheet height is the same in both methods.
     private var explanationText: LocalizedStringKey {
         guard native else {
-            return "安装时需要联网，完成前请勿退出 iPadn，请在系统弹窗中确认安装。安装包不会离开这台设备，无需描述文件或证书。"
+            return "安装时需要联网，完成前请勿退出 iPadn，请在系统弹窗中确认。安装包不会离开这台设备。"
         }
         if let viaHotspot = directReadyHotspot {
             return viaHotspot
-                ? "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
-                : "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+                ? "个人热点直连已就绪，无需 VPN。完成前请勿退出 iPadn；覆盖安装保留数据，App Store 可识别更新。"
+                : "Wi-Fi 直连已就绪，无需 VPN。完成前请勿退出 iPadn；覆盖安装保留数据，App Store 可识别更新。"
         }
         if showsCellularHotspotGuide {
-            return "当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。"
+            return "纯蜂窝网络：开启「个人热点」即可直连安装；不开热点时，先开回环工具再临时关闭「蜂窝数据」。覆盖安装保留数据。"
         }
-        return "安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。完成前请勿退出 iPadn。"
+        return "覆盖安装保留数据，App Store 可识别更新。完成前请勿退出 iPadn。"
     }
     private var explanationIcon: String {
         if !native { return "bolt" }

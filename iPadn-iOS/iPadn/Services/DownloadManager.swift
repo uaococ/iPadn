@@ -1022,34 +1022,6 @@ final class DownloadManager: NSObject, ObservableObject {
         }
     }
 
-    /// Async off-main variant of `exportURL(_:)` so hard-link / fallback full-IPA copy never stalls `@MainActor`.
-    func exportURLAsync(_ job: DownloadJob) async -> URL? {
-        guard let file = fileURL(job) else { return nil }
-        let jobID = job.id
-        let appName = job.app.name
-        let storeVersion = job.storeVersion
-        return await Task.detached(priority: .userInitiated) {
-            let illegal = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
-            let clean = { (s: String) in s.components(separatedBy: illegal).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
-            let name = clean(appName), version = clean(storeVersion)
-            let base = [name, version].filter { !$0.isEmpty }.joined(separator: " ")
-            guard !base.isEmpty else { return file }
-            let ext = file.pathExtension
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true)
-                .appendingPathComponent(jobID.uuidString, isDirectory: true)
-            let target = folder.appendingPathComponent(String(base.prefix(120))).appendingPathExtension(ext)
-            do {
-                try? FileManager.default.removeItem(at: folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                do { try FileManager.default.linkItem(at: file, to: target) }
-                catch { try FileManager.default.copyItem(at: file, to: target) }
-                return target
-            } catch {
-                return file
-            }
-        }.value
-    }
-
     func packageIconURL(_ job: DownloadJob) -> URL? {
         let url = PackageIconService.cacheURL(job.id)
         if let exists = packageIconCache[job.id] { return exists ? url : nil }
@@ -1469,11 +1441,6 @@ final class DownloadManager: NSObject, ObservableObject {
         guard notifications else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
-    func notifyDownloadCompleted(name: String, version: String) {
-        let detail = version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : "\(name) \(version)"
-        notify(title: AppText.text("安装包已准备好"), body: detail)
-    }
-
     private func notify(title: String, body: String) {
         guard notifications else { return }
         let content = UNMutableNotificationContent(); content.title = title; content.body = body; content.sound = .default

@@ -1,9 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 安装设置, one page: pick 一键 or 原生 at the top, the one-tap
-/// notes next, then the native pairing cards. Nothing opens a
-/// sub-page except pairing help and the file picker.
+/// 安装设置, one page: the one-tap notes first, then the native
+/// notes and pairing cards. The install method itself is picked
+/// in the install sheet (native by default), not here. Nothing
+/// opens a sub-page except pairing help and the file picker.
 struct InstallationSettingsView: View {
     // Encode the fragment explicitly because iOS 16 URL parsing requires it.
     static let helpURL = URL(string: "https://github.com/mengangs/ipadn#%E5%AE%89%E8%A3%85%E4%B8%8B%E8%BD%BD%E7%9A%84%E5%BA%94%E7%94%A8")
@@ -42,19 +43,12 @@ struct InstallationSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                methodRow(title: "一键安装", icon: "bolt", native: false)
-                if NativeInstaller.isAvailable {
-                    methodRow(title: "原生安装", icon: "iphone", native: true)
-                }
-            } header: { Group { Text("安装方式") }.font(UX.Fonts.section) }
-
             // One-tap notes above the native pairing cards, no sub-page.
             Section {
                 Label("无需描述文件或证书", systemImage: "checkmark.seal")
                 Label("安装包不会离开这台设备", systemImage: "iphone")
-            } header: { Group { Text("一键安装（推荐）") }.font(UX.Fonts.section) } footer: { Group {
-                Text("安装时需要联网。安装完成前请勿退出 iPadn。使用代理工具时，请为 api.palera.in 添加直连（DIRECT）规则。")
+            } header: { Group { Text("一键安装") }.font(UX.Fonts.section) } footer: { Group {
+                Text("安装时需要联网，完成前请勿退出 iPadn。代理工具请为 api.palera.in 添加直连规则。")
             }.font(UX.Fonts.note) }
 
             if NativeInstaller.isAvailable {
@@ -65,13 +59,19 @@ struct InstallationSettingsView: View {
                     if loopback.developerMode == false {
                         InlineIssue(message: AppText.text("开发者模式未开启，无法原生安装。请到「系统设置 › 隐私与安全性 › 开发者模式」开启并重启确认。"))
                     }
+                    Label("App Store 能识别并更新安装的应用", systemImage: "checkmark.seal")
+                    Label("可保留数据覆盖 App Store 安装的应用", systemImage: "arrow.triangle.2.circlepath")
+                } header: { Group { Text("原生安装") }.font(UX.Fonts.section) } footer: { Group {
+                    Text("同时具备免回环直连与 10.7.0.1 回环时，优先直连。")
+                }.font(UX.Fonts.note) }
+                Section {
                     pairingRow(kind: .classic, title: "经典配对（免回环）", systemImage: "link",
                                has: hasClassicPairingFile, state: loopback.classicState,
                                identifier: "installation.pairing-classic")
                     channelRow(title: "Wi-Fi 直连通道", systemImage: "wifi",
                                state: loopback.directState,
                                identifier: "installation.direct-channel-status")
-                } header: { Group { Text("原生安装") }.font(UX.Fonts.section) } footer: { Group {
+                } footer: { Group {
                     if let classicIssue = loopback.classicIssue {
                         Text(verbatim: classicIssue).foregroundStyle(UX.Semantic.warningText)
                     }
@@ -88,7 +88,6 @@ struct InstallationSettingsView: View {
                         if let remoteIssue = loopback.remoteIssue {
                             Text(verbatim: remoteIssue).foregroundStyle(UX.Semantic.warningText)
                         }
-                        Text("App Store 能识别更新且可保留数据覆盖已安装的应用。同时具备免回环直连与 10.7.0.1 回环双通道时，优先直连。")
                         if !hasClassicPairingFile {
                             Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
                         } else if !hasRemotePairingFile {
@@ -204,28 +203,6 @@ struct InstallationSettingsView: View {
         .alert("安装设置", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
             Button("知道了", role: .cancel) { issue = nil }
         } message: { Text(issue ?? "") }
-    }
-
-    /// One install-method row: tapping selects it in place, the
-    /// current method carries a checkmark. No sub-page.
-    private func methodRow(title: LocalizedStringKey, icon: String, native: Bool) -> some View {
-        Button {
-            UX.tapLight()
-            store.settings.nativeInstallation = native
-        } label: {
-            HStack {
-                Label(title, systemImage: icon)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                if store.settings.usesNativeInstallation == native {
-                    Image(systemName: "checkmark")
-                        .font(UX.Fonts.bodySemibold)
-                        .foregroundStyle(UX.tint)
-                }
-            }
-        }
-        .foregroundStyle(UX.Palette.primaryText)
-        .accessibilityIdentifier(native ? "installation.method.native" : "installation.method.automatic")
     }
 
     private func handlePickedPairingFile(_ url: URL?) {

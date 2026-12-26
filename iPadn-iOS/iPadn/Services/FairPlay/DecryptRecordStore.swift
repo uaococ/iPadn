@@ -229,14 +229,6 @@ final class DecryptRecordStore: ObservableObject {
         pruneUnusedIcons()
     }
 
-    /// Removes all inactive records while keeping IPA files on disk intact.
-    func removeInactive(keeping activeID: UUID?) {
-        records.removeAll { $0.id != activeID && $0.state != .running }
-        invalidateFileCaches()
-        persist()
-        pruneUnusedIcons()
-    }
-
     private func pruneUnusedIcons() {
         let keep = Set(records.compactMap(\.iconName))
         let directory = iconDirectory

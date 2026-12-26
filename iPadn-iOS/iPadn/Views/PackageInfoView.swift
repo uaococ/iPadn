@@ -300,61 +300,6 @@ struct PackageInfoView: View {
     }
 }
 
-/// Fast inline rows showing an IPA's build SDK and Xcode version off the main thread.
-struct PackageBuildInfoRows: View {
-    let file: URL
-    var preloaded: QuickBuildInfo? = nil
-    var preloadedReady: Bool = false
-    @State private var buildInfo: QuickBuildInfo?
-    @State private var loaded = false
-
-    private var effectiveInfo: QuickBuildInfo? { preloaded ?? buildInfo }
-    private var effectiveLoaded: Bool { preloaded != nil || preloadedReady || loaded }
-
-    var body: some View {
-        Group {
-            if let info = effectiveInfo {
-                if !info.sdk.isEmpty {
-                    LabeledContent("编译 SDK") {
-                        Text(verbatim: info.sdk)
-                            .monospacedDigit()
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .textSelection(.enabled)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .accessibilityIdentifier("package.build-sdk")
-                }
-                if !info.xcode.isEmpty {
-                    LabeledContent("Xcode 版本") {
-                        Text(verbatim: info.xcode)
-                            .monospacedDigit()
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .textSelection(.enabled)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .accessibilityIdentifier("package.build-xcode")
-                }
-            } else if !effectiveLoaded {
-                LabeledContent("编译 SDK", value: "…")
-            }
-        }
-        .task(id: file) {
-            guard preloaded == nil && !preloadedReady else { return }
-            loaded = false
-            let url = file
-            let result = await Task.detached(priority: .utility) {
-                PackageInfoService.quickBuildInfo(url)
-            }.value
-            if !Task.isCancelled {
-                buildInfo = result
-                loaded = true
-            }
-        }
-    }
-}
-
 private struct PackageSizeBreakdownView: View {
     let info: PackageInfo
 

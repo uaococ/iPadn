@@ -24,8 +24,6 @@ final class FairPlayPresentation: ObservableObject {
     private var detectedIdentities: [URL: String] = [:]
     private var metadataIdentities: [URL: String] = [:]
     private var detectionTasks: [URL: Task<Void, Never>] = [:]
-    private var metadataTasks: [URL: Task<Void, Never>] = [:]
-    private var cancellation = Set<UUID>()
     private enum CachedURL {
         case found(URL)
         case missing
@@ -333,15 +331,6 @@ final class FairPlayPresentation: ObservableObject {
         return record.sourceBytes == size
     }
 
-    func cancel() {
-        guard let id = service.activeRecordID, service.isRunning, cancellation.insert(id).inserted else { return }
-        UX.tapLight()
-        service.cancel()
-    }
-
-    var isCancelling: Bool { service.activeRecordID.map { cancellation.contains($0) } ?? false }
-    var canCancel: Bool { service.isRunning && !isCancelling && !["重新打包", "校验产物", "完成"].contains(service.step) }
-
     func detect(_ url: URL, force: Bool = false) async {
         if let running = detectionTasks[url] {
             await running.value
@@ -443,46 +432,6 @@ final class FairPlayPresentation: ObservableObject {
         }
     }
 
-    func loadMetadata(for url: URL) async {
-        if let running = metadataTasks[url] {
-            await running.value
-            return
-        }
-        let identity = signature(url)
-        guard localMetadata[url] == nil || metadataIdentities[url] != identity else { return }
-        let task = Task { @MainActor in
-            let meta = await Task.detached(priority: .utility) { () -> StandalonePackageMeta? in
-                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-                let bytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-                let inspected = try? PackageService.inspect(url)
-                let iconFolder = LocalResources.support.appendingPathComponent("StandaloneIcons", isDirectory: true)
-                let key = "\(PackageService.safeName(url.deletingPathExtension().lastPathComponent))-\(bytes).png"
-                let iconTarget = iconFolder.appendingPathComponent(key)
-                var iconURL: URL? = FileManager.default.fileExists(atPath: iconTarget.path) ? iconTarget : nil
-                if iconURL == nil, let png = try? PackageIconService.png(from: url) {
-                    try? FileManager.default.createDirectory(at: iconFolder, withIntermediateDirectories: true)
-                    if (try? png.write(to: iconTarget, options: .atomic)) != nil {
-                        iconURL = iconTarget
-                    }
-                }
-                let rawName = inspected?.name ?? url.deletingPathExtension().lastPathComponent
-                return StandalonePackageMeta(
-                    name: rawName,
-                    version: inspected?.version ?? "",
-                    bundleID: inspected?.bundleID ?? "",
-                    bytes: bytes,
-                    iconURL: iconURL
-                )
-            }.value
-            if let meta {
-                localMetadata[url] = meta
-                metadataIdentities[url] = identity
-            }
-            metadataTasks[url] = nil
-        }
-        metadataTasks[url] = task
-        await task.value
-    }
 }
 
 /// Existing icon cache location, no archive read on the main thread.
