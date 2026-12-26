@@ -2195,8 +2195,25 @@ final class ToolStore: ObservableObject {
 
     func removeDownloadsBatchImmediately(jobIDs: Set<UUID>) async throws {
         guard !jobIDs.isEmpty else { return }
+        // Capture each job's source identity before removal so its
+        // decrypted product and record can go with it; a source still
+        // matched by a remaining job keeps its unattached records.
+        func sourceKey(_ job: DownloadJob) -> (name: String, bytes: Int)? {
+            guard let url = downloads.fileURL(job) else { return nil }
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            return (url.lastPathComponent, bytes)
+        }
+        let removedJobs = downloads.jobs.filter { jobIDs.contains($0.id) }.map { job in
+            let key = sourceKey(job)
+            return (id: job.id, sourceName: key?.name, sourceBytes: key?.bytes ?? 0)
+        }
+        let remainingSourceKeys = Set(downloads.jobs
+            .filter { !jobIDs.contains($0.id) }
+            .compactMap { sourceKey($0).map { "\($0.name)|\($0.bytes)" } })
         let removed = try await downloads.removeBatch(jobIDs)
         if removed > 0 {
+            FairPlayPresentation.shared.deleteOutputs(forRemovedJobs: removedJobs,
+                                                      remainingSourceKeys: remainingSourceKeys)
             FairPlayPresentation.shared.markFilesChanged()
         }
     }

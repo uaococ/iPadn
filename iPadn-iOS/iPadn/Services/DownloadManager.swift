@@ -780,34 +780,6 @@ final class DownloadManager: NSObject, ObservableObject {
         jobs.insert(contentsOf: selected, at: max(0, min(adjusted, jobs.count)))
         persist()
     }
-    func remove(_ id: UUID) throws {
-        guard storageError == nil else { throw ToolError.message(storageError!) }
-        guard let job = jobs.first(where: { $0.id == id }) else { return }
-        guard job.status != .processing, job.status != .pausing else { throw ToolError.message(AppText.text("请等待当前文件处理或暂停完成后再删除")) }
-        let file = fileURL(job)
-        let removal = LocalResources.support.appendingPathComponent("\(id.uuidString).removing.ipa")
-        if let file { try FileManager.default.moveItem(at: file, to: removal) }
-        do { try saveNewJobs(jobs.filter { $0.id != id }) }
-        catch {
-            if let file { try FileManager.default.moveItem(at: removal, to: file) }
-            throw error
-        }
-        tasks.removeValue(forKey: id)?.cancel()
-        rowProgress.removeValue(forKey: id)
-        fallbackForegroundIDs.remove(id)
-        updateBackgroundTask()
-        progressPublishedAt.removeValue(forKey: id)
-        transferMetrics.removeValue(forKey: id)
-        if file != nil { try? FileManager.default.removeItem(at: removal) }
-        try? FileManager.default.removeItem(at: LocalResources.resumeURL(id))
-        try? FileManager.default.removeItem(at: LocalResources.stagingURL(id))
-        try? FileManager.default.removeItem(at: PackageIconService.cacheURL(id))
-        packageIconCache.removeValue(forKey: id)
-        try? FileManager.default.removeItem(at: Self.decryptedURL(id))
-        LocalResources.defaults.removeObject(forKey: Self.pendingFilenameKey(id))
-        catalogArtworkAttempted.remove(id)
-        schedule()
-    }
 
     /// One durable commit for a batch. Pause live transfers first; move packages
     /// aside and roll them back if the task-list write fails. Disk work is serial

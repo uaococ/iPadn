@@ -221,9 +221,9 @@ final class DecryptRecordStore: ObservableObject {
         persist()
     }
 
-    /// Removes the record only; the IPA on disk is untouched.
-    func remove(id: UUID) {
-        records.removeAll { $0.id == id }
+    /// Removes the records only; IPAs on disk are untouched.
+    func remove(ids: Set<UUID>) {
+        records.removeAll { ids.contains($0.id) }
         invalidateFileCaches()
         persist()
         pruneUnusedIcons()

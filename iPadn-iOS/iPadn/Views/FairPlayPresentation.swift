@@ -296,7 +296,43 @@ final class FairPlayPresentation: ObservableObject {
             throw ToolError.message(AppText.text("解密文件已不存在。"))
         }
         try FileManager.default.removeItem(at: url)
-        records.remove(id: record.id)
+        records.remove(ids: [record.id])
+        markFilesChanged()
+    }
+
+    /// Deletes the decrypted products and records of download jobs that
+    /// were just removed, so no orphan output is left without an entry
+    /// point. A record belongs to a removed job when its sourceJobID
+    /// matches, or when it is unattached (no sourceJobID) and matches a
+    /// removed job's source name and byte size that no remaining job
+    /// still matches. A physical output shared with a surviving record
+    /// is kept. The record of a decryption still in flight is never
+    /// touched; the downloads page already refuses to delete its job.
+    func deleteOutputs(forRemovedJobs removed: [(id: UUID, sourceName: String?, sourceBytes: Int)],
+                       remainingSourceKeys: Set<String>) {
+        guard !removed.isEmpty else { return }
+        let removedIDs = Set(removed.map(\.id))
+        let removedSourceKeys = Set(removed.compactMap { job in
+            job.sourceName.map { "\($0)|\(job.sourceBytes)" }
+        })
+        let activeID = service.isRunning ? service.activeRecordID : nil
+        let doomed = records.records.filter { record in
+            guard record.id != activeID else { return false }
+            if let jobID = record.sourceJobID { return removedIDs.contains(jobID) }
+            let key = "\(record.sourceName)|\(record.sourceBytes)"
+            return removedSourceKeys.contains(key) && !remainingSourceKeys.contains(key)
+        }
+        guard !doomed.isEmpty else { return }
+        let doomedIDs = Set(doomed.map(\.id))
+        let survivingOutputNames = Set(records.records
+            .filter { !doomedIDs.contains($0.id) }
+            .compactMap(\.outputName))
+        for record in doomed {
+            guard let name = record.outputName, !survivingOutputNames.contains(name),
+                  let url = records.outputURL(for: record) else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+        records.remove(ids: doomedIDs)
         markFilesChanged()
     }
 
