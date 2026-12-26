@@ -793,9 +793,10 @@ struct SignerWebView: UIViewRepresentable {
 }
 
 /// One tab-bar icon: an SF Symbol, or a bundled template asset
-/// drawn to the same 24pt canvas and visual weight (the selected
-/// search magnifier: double-line outline, no fill, which SF
-/// Symbols has no variant of).
+/// drawn to the same 24pt canvas and visual weight (the search
+/// magnifier in both states and the purchased basket, whose
+/// handle is joined with an arched connector; SF Symbols has
+/// no matching variants).
 enum TabBarIcon: Equatable {
     case system(String)
     case asset(String)
@@ -841,13 +842,15 @@ struct RootView: View {
         func icon(selected: Bool) -> TabBarIcon { selected ? selectedSymbol : symbol }
     }
 
-    // 搜索 selected is the bundled double-line magnifier (outer
-    // ring joined to the handle in one contour, full inner
-    // circle, unfilled); 已购 is the system basket, whose filled
-    // form keeps its slats instead of going solid black.
-    private let searchDestination = Destination(id: .search, title: "搜索", symbol: .system("magnifyingglass"), selectedSymbol: .asset("SearchDoubleLine"), kind: .tabSearch)
+    // 搜索 is the bundled magnifier in both states: unselected
+    // the double-line outline (outer ring joined to the handle
+    // in one contour, full inner circle, unfilled), selected
+    // the same shape filled in. 已购 is the bundled basket
+    // (system basket geometry, handles joined by an arched
+    // connector), outline unselected and filled selected.
+    private let searchDestination = Destination(id: .search, title: "搜索", symbol: .asset("SearchDoubleLine"), selectedSymbol: .asset("SearchFilled"), kind: .tabSearch)
     private let downloadsDestination = Destination(id: .downloads, title: "下载", symbol: .system("arrow.down.circle"), selectedSymbol: .system("arrow.down.circle.fill"), kind: .tabDownloads)
-    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: .system("basket"), selectedSymbol: .system("basket.fill"), kind: .tabPurchased)
+    private let purchasedDestination = Destination(id: .purchased, title: "已购", symbol: .asset("BasketJoined"), selectedSymbol: .asset("BasketJoinedFill"), kind: .tabPurchased)
     private let accountsDestination = Destination(id: .accounts, title: "设置", symbol: .system("gearshape"), selectedSymbol: .system("gearshape.fill"), kind: .tabAccount)
 
     /// 已购 sits between 搜索 and 下载.

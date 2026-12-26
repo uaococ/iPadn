@@ -121,7 +121,7 @@ enum DecryptFailureMapper {
                         kind: .unsupportedBinary,
                         title: AppText.text("此应用使用 Apple 通用加密授权，暂不支持本机解密"),
                         reason: AppText.text("检测到该 IPA 的授权文件（SC_Info/*.sinf）为 Apple 非个性化 UUID 通用格式，而非传统的账号绑定 sinf 格式。系统内核在免越狱解密路径下虽返回成功，但输出内容仍为高熵密文，无法还原有效代码。"),
-                        advice: AppText.text("请删除此旧版或外部导入的 IPA，改用当前版本 iPadn（登录与系统 App Store 一致的 Apple 账号）重新下载以获取传统账号绑定授权后再解密；若暂不解密且已配置本机配对，也可直接通过「原生安装」使用。"),
+                        advice: AppText.text("请删除此旧版或外部导入的 IPA，改用当前版本 iPadn（登录与系统 App Store 一致的 Apple 账号）重新下载以获取传统账号绑定授权后再解密；若暂不解密且已配置配对，也可直接通过「原生安装」使用。"),
                         isCertain: true,
                         details: details,
                         errno: nil)

@@ -36,7 +36,6 @@ private struct AccountsListContent: View {
     @EnvironmentObject private var apple: AppleService
     @ObservedObject private var avatarStore = AccountAvatarStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var signingOut = false
     @State private var headerAway = false
     @State private var activeSheet: ActiveSheet?
@@ -104,25 +103,25 @@ private struct AccountsListContent: View {
                     .listRowSeparator(.hidden)
                     .simultaneousGesture(collapseAccountsGesture)
                 if let account = apple.active {
-                    HStack(spacing: 14) {
+                    HStack(spacing: 12) {
                         // Keep `AccountAvatar` outside `Menu`'s label with `isEnabled = true` so
                         // `.revealDelete`'s disabled state never dims/masks the avatar while swiping.
                         ZStack {
-                            AccountAvatar(account: account, size: 60, nameOrder: nameOrder)
+                            AccountAvatar(account: account, size: 36, nameOrder: nameOrder)
                                 .environment(\.isEnabled, true)
                             Menu {
                                 accountCustomizationMenu(for: account)
                             } label: {
                                 Circle()
                                     .fill(Color.clear)
-                                    .frame(width: 60, height: 60)
+                                    .frame(width: 36, height: 36)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("自定义账号头像与姓名顺序")
                             .accessibilityIdentifier("account.avatar-menu")
                         }
-                        .frame(width: 60, height: 60)
+                        .frame(width: 36, height: 36)
 
                         Button {
                             UX.feedback()
@@ -131,8 +130,8 @@ private struct AccountsListContent: View {
                             }
                         } label: {
                             HStack(spacing: 10) {
-                                ActiveAccountHeaderDetails(account: account, nameOrder: nameOrder,
-                                                           isChecking: checkingAccountID == account.id)
+                                AccountRowDetails(account: account, nameOrder: nameOrder,
+                                                  isChecking: checkingAccountID == account.id)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 DisclosureChevron(rotated: accountsExpanded)
                             }
@@ -142,11 +141,10 @@ private struct AccountsListContent: View {
                         .accessibilityIdentifier("account." + account.id)
                         .accessibilityHint(AppText.text("当前下载账号，点按展开或收起，侧滑移除"))
                     }
-                    .padding(.vertical, 6)
                     // The reveal row already pads its content 20pt horizontally; an extra
                     // leading/trailing inset here would push the avatar and chevron 20pt
                     // in from the other account rows below.
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(
                         CompatibleCardShape(
                             top: CardSection<EmptyView, EmptyView>.cornerRadius,
@@ -160,7 +158,7 @@ private struct AccountsListContent: View {
                     )
                     .revealDelete(id: "account." + account.id, enabled: true,
                                   grouping: .first,
-                                  separatorInset: 74, title: "移除") { removeAccount(account) }
+                                  separatorInset: 68, title: "移除") { removeAccount(account) }
                     .contextMenu {
                         accountCustomizationMenu(for: account)
                     } preview: {
@@ -369,39 +367,7 @@ private struct AccountsListContent: View {
         } label: {
             HStack(spacing: 12) {
                 AccountAvatar(account: account, size: 36, nameOrder: nameOrder)
-                VStack(alignment: .leading, spacing: 2) {
-                    let displayName = account.displayName(order: nameOrder)
-                    let textLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
-                    Text(displayName)
-                        .foregroundStyle(UX.Palette.primaryText)
-                        .lineLimit(textLimit)
-                    if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
-                        Text(account.id)
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .lineLimit(textLimit)
-                    }
-                    if let country = StoreService.country(forStorefront: account.storeFront) {
-                        let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !credit.isEmpty {
-                            Text("商店地区：\(country) · 余额：\(credit)")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(UX.Palette.secondaryText)
-                                .lineLimit(textLimit)
-                        } else {
-                            Text("商店地区：\(country)")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(UX.Palette.secondaryText)
-                                .lineLimit(textLimit)
-                        }
-                    }
-                    if account.needsReauthentication {
-                        Text("需重新登录以恢复下载凭据")
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Semantic.warningText)
-                            .lineLimit(textLimit)
-                    }
-                }
+                AccountRowDetails(account: account, nameOrder: nameOrder)
                 Spacer(minLength: 8)
                 if checkingAccountID == account.id {
                     ProgressView().controlSize(.small)
@@ -727,12 +693,11 @@ private struct AccountContextPreview: View {
         let country = StoreService.country(forStorefront: account.storeFront)
         let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
-        HStack(spacing: isActive ? 14 : 12) {
-            AccountAvatar(account: account, size: isActive ? 60 : 44, nameOrder: nameOrder)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 12) {
+            AccountAvatar(account: account, size: 36, nameOrder: nameOrder)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(displayName)
-                        .font(isActive ? .title3.weight(.semibold) : .headline)
                         .foregroundStyle(UX.Palette.primaryText)
                         .lineLimit(1)
                     if isActive {
@@ -741,35 +706,38 @@ private struct AccountContextPreview: View {
                 }
                 if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
                     Text(account.id)
-                        .font(isActive ? .subheadline : .footnote)
+                        .font(UX.Fonts.capsule)
                         .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(1)
                 }
                 if let country {
                     if !credit.isEmpty {
                         Text("商店地区：\(country) · 余额：\(credit)")
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Palette.tertiaryText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(1)
                     } else {
                         Text("商店地区：\(country)")
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Palette.tertiaryText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
                             .lineLimit(1)
                     }
                 }
             }
             Spacer(minLength: 4)
         }
-        .padding(.horizontal, isActive ? 20 : 18)
-        .padding(.vertical, isActive ? 16 : 14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
         .frame(width: Self.preferredCardWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(UX.Palette.card)
     }
 }
 
-private struct ActiveAccountHeaderDetails: View {
+/// Account name / id / region lines at list-row size, shared by
+/// the selected-account header row and the account list rows so
+/// both render at exactly the same size.
+private struct AccountRowDetails: View {
     let account: AppleAccount
     let nameOrder: AccountNameOrder
     var isChecking: Bool = false
@@ -779,13 +747,13 @@ private struct ActiveAccountHeaderDetails: View {
         let displayName = account.displayName(order: nameOrder)
         let textLimit = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(displayName)
-                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(UX.Palette.primaryText)
                     .lineLimit(textLimit)
                 if displayName.caseInsensitiveCompare(account.id) != .orderedSame {
                     Text(account.id)
-                        .font(UX.Fonts.value)
+                        .font(UX.Fonts.capsule)
                         .foregroundStyle(UX.Palette.secondaryText)
                         .lineLimit(textLimit)
                 }
@@ -793,13 +761,21 @@ private struct ActiveAccountHeaderDetails: View {
                     let credit = (account.creditDisplay ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if !credit.isEmpty {
                         Text("商店地区：\(country) · 余额：\(credit)")
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Palette.tertiaryText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
+                            .lineLimit(textLimit)
                     } else {
                         Text("商店地区：\(country)")
-                            .font(UX.Fonts.capsule)
-                            .foregroundStyle(UX.Palette.tertiaryText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(UX.Palette.secondaryText)
+                            .lineLimit(textLimit)
                     }
+                }
+                if account.needsReauthentication {
+                    Text("需重新登录以恢复下载凭据")
+                        .font(UX.Fonts.capsule)
+                        .foregroundStyle(UX.Semantic.warningText)
+                        .lineLimit(textLimit)
                 }
             }
             if isChecking {

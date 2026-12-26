@@ -187,7 +187,6 @@ struct PrimaryButtonStyle: ButtonStyle {
             .compatibleOnChange(of: configuration.isPressed) { down in if down { UX.prepare() } }
     }
 }
-typealias MonochromeButtonStyle = PrimaryButtonStyle
 
 /// RTL-safe disclosure indicator with fixed horizontal footprint and smooth optional rotation.
 struct DisclosureChevron: View {

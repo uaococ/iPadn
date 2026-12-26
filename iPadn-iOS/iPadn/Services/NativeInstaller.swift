@@ -793,7 +793,7 @@ enum NativeInstaller {
         var body: [String: Any]
         switch route {
         case .classicDirect(let hostIPv4, _):
-            guard hasClassicPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+            guard hasClassicPairingFile else { throw ToolError.message(AppText.text("请先在「安装设置」中导入配对文件。")) }
             body = [
                 "transport": "lockdown",
                 "pairing_file": resolvedClassicPairingFileURL.path,
@@ -803,7 +803,7 @@ enum NativeInstaller {
                 "hostname": "iPadn"
             ]
         case .rsdLoopback:
-            guard hasRemotePairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+            guard hasRemotePairingFile else { throw ToolError.message(AppText.text("请先在「安装设置」中导入配对文件。")) }
             body = [
                 "transport": "rsd",
                 "pairing_file": pairingFileURL.path,
@@ -888,7 +888,7 @@ enum NativeInstaller {
     private static func executeRouted<T>(work: (TransportRoute, UInt16) async throws -> T) async throws -> T {
         guard isAvailable else { throw ToolError.message(AppText.text("当前版本不包含原生安装组件。")) }
         guard isSystemVersionSupported else { throw ToolError.message(AppText.text("原生安装需要 iOS 17.4 及以上系统。当前系统请改用「一键安装」。")) }
-        guard hasPairingFile else { throw ToolError.message(AppText.text("请先在安装方式中导入配对文件。")) }
+        guard hasPairingFile else { throw ToolError.message(AppText.text("请先在「安装设置」中导入配对文件。")) }
         let canUseLoopback = hasRemotePairingFile
 
         var directError: Error?
@@ -1157,13 +1157,13 @@ enum NativeInstaller {
     /// Waits for the device to pair with iPadn and returns the new pairing
     /// file. Blocks until the user finishes in Settings, gives up or cancels.
     static func pair(name: String, events: @escaping @Sendable (PairingEvent) -> Void) async throws -> Data {
-        guard pairingIsAvailable else { throw ToolError.message(AppText.text("当前版本不包含本机配对组件。")) }
+        guard pairingIsAvailable else { throw ToolError.message(AppText.text("当前版本不包含远程配对组件。")) }
         let token = try await acquireGate(waitForCancelled: true)
         defer { end(token: token) }
         let body = String(decoding: try JSONSerialization.data(withJSONObject: ["name": name]), as: UTF8.self)
         return try await withTaskCancellationHandler {
             try await runBlocking {
-                guard let pairFunction, let freeFunction else { throw ToolError.message(AppText.text("当前版本不包含本机配对组件。")) }
+                guard let pairFunction, let freeFunction else { throw ToolError.message(AppText.text("当前版本不包含远程配对组件。")) }
                 let box = Unmanaged.passRetained(EventBox(events))
                 defer { box.release() }
                 let callback: EventFunction = { context, kind, payload in

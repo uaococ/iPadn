@@ -140,7 +140,6 @@ struct PackageInstallationView: View {
         return options
     }
     private var showsProgress: Bool { nativePhase != nil || started || message != nil || resettingCode46 }
-    private var isInstallWorking: Bool { busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil }
     private var sheetHeight: CGFloat {
         // The update-blocking row and the explanation slot below the
         // capsule are always present and filled in both methods
@@ -600,7 +599,7 @@ struct PackageInstallationView: View {
                             }
                         }
                     }
-                    else { issue = AppText.text("无法开始安装，请检查安装方式。"); store.installation.stopHosting() }
+                    else { issue = AppText.text("无法开始安装，请检查安装设置。"); store.installation.stopHosting() }
                 }
             } catch is CancellationError {
                 store.installation.stopHosting()

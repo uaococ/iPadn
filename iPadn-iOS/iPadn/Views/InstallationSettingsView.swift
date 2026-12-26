@@ -82,7 +82,7 @@ struct InstallationSettingsView: View {
                                identifier: "installation.loopback-live-status")
                     if OnDevicePairing.isSupported {
                         Button { UX.tapLight(); pairing.start(); activeSheet = .pairingGuide } label: {
-                            actionLabel(hasRemotePairingFile ? "重新本机配对（本机回环）" : "本机配对（本机回环）", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
+                            actionLabel(hasRemotePairingFile ? "重新远程配对" : "远程配对", systemImage: "iphone.radiowaves.left.and.right", running: pairing.phase.isActive)
                         }
                         .disabled(pairing.phase.isActive).accessibilityIdentifier("installation.pair-on-device")
                     }
@@ -106,7 +106,7 @@ struct InstallationSettingsView: View {
                         if !hasClassicPairingFile {
                             Text("免回环直连（Wi-Fi / 个人热点）需用电脑 USB 导出一次经典配对文件（如 JitterbugPair、idevicepair 或 pymobiledevice3）并点经典配对行的「导入」；本机 6 位码配对生成的是远程配对，仅用于 10.7.0.1 回环。两种配对可同时保留。")
                         } else if !hasRemotePairingFile {
-                            Text("如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次本机配对或导入远程配对文件。")
+                            Text("如需在无 Wi-Fi 且未开热点时使用 10.7.0.1 回环，可再补充一次远程配对或导入远程配对文件。")
                         }
                     }
                 }.font(UX.Fonts.note) }
@@ -428,7 +428,7 @@ private struct PairingGuideView: View {
                     Section { PairingStatusRow(phase: pairing.phase) }
                 }
             }
-            .navigationTitle("在本机配对").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("远程配对").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if pairing.phase.isActive {
                     ToolbarItem(placement: .cancellationAction) {
@@ -505,9 +505,9 @@ private struct NativeInstallHelpSheet: View {
                     helpTopic("网络条件", detail: "需要连接 Wi-Fi；无 Wi-Fi 时无需开飞行模式，下完安装包后先开启回环，再下拉控制中心临时关闭「蜂窝数据」即可原生安装（通话与蓝牙不受影响），装完再打开即可。")
                     helpTopic("外部代理", detail: "使用 LocalDevVPN，或在代理工具中设置回环地址 10.7.0.1。Egern 在「设置 › 虚拟接口 › 回流地址」，Stash 在「设置 › 隧道」。")
                 }
-                Section("本机配对") {
+                Section("远程配对") {
                     if OnDevicePairing.isSupported {
-                        helpTopic("本机配对（本机回环）", detail: "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「本机配对（本机回环）」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
+                        helpTopic("远程配对", detail: "无需电脑即可生成 10.7.0.1 回环专用的远程配对文件。点按「远程配对」后，前往「设置 › 隐私与安全性 › 开发者模式」（不是设置首页里的「开发者」），选择「与 iPadn 配对」并输入配对码。修改锁屏密码或系统还原后需要重新配对。")
                     }
                     helpTopic("导入配对文件", detail: "在电脑上为这台设备生成远程配对（RPPairing）或经典配对（Lockdown）文件，放进「文件 › 我的 iPhone › iPadn」后点按对应配对行的「导入」即可，iPadn 会按内容自动识别种类。系统更新、修改锁屏密码或还原后可能需要重新生成。")
                 }
