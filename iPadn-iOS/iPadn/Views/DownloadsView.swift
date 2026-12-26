@@ -278,65 +278,85 @@ struct DownloadsView: View {
                         ForEach(entries) { entry in
                             switch entry {
                             case .job(let job):
-                                taskContent(job)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if job.status == .completed && job.updateKey != nil {
-                                            if store.keepsVersion(job) {
-                                                Button("恢复更新提醒", systemImage: "bell") { store.keepVersion(false, of: job); UX.feedback() }
-                                            } else {
-                                                Button("保留此版本", systemImage: "pin") {
-                                                    store.keepVersion(true, of: job); UX.feedback()
-                                                    store.infoMessage = AppText.text("已保留此版本，不再提醒更新")
-                                                }
-                                            }
-                                        }
-                                        if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job) {
-                                            Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
-                                                inspectingPackage = PackageInspectTarget(file: file, job: job)
-                                            }
-                                            Button("浏览安装包内容", systemImage: "folder") {
-                                                browsingContents = PackageInspectTarget(file: file, job: job)
-                                            }
-                                        }
-                                        if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
-                                            if let record = packageRecord(job) {
-                                                let style = DecryptOutcomeStyle(record)
-                                                // 详情页已删：进行中与有部分产物的记录不再提供查看入口，只留解密动作。
-                                                if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
-                                                    if packages.currentOutput(record) != nil {
-                                                        Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
-                                                    } else {
-                                                        Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
-                                                    }
-                                                }
-                                            } else {
-                                                Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
-                                            }
-                                        }
-                                        if let file = manager.fileURL(job) {
-                                            Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
-                                            if let record = packageRecord(job), let output = packages.currentOutput(record) {
-                                                Button("导出解密文件", systemImage: "lock.open") {
-                                                    share = SharedFile(url: decryptedExportURL(output, job: job))
-                                                }
-                                            }
-                                            // Item 123: no bound account in the IPA itself,
-                                            // no install menu item — it cannot be installed.
-                                            if job.canInstallOnCurrentDevice,
-                                               PackageService.boundAccount(of: file) != nil {
-                                                Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
-                                            }
-                                        }
-                                        if job.status != .processing && job.status != .pausing {
-                                            // Immediate, no confirmation (item 96);
-                                            // record and files go together.
-                                            Button("删除文件", systemImage: "trash", role: .destructive) { deleteJob(job.id) }
-                                            if let record = packageRecord(job), packages.currentOutput(record) != nil {
-                                                Button("删除解密文件", systemImage: "trash", role: .destructive) { deleteDecrypted(record) }
+                                // Tap the row for app detail; the trailing
+                                // install button keeps its own action.
+                                Button {
+                                    if let detailTarget = storeDetailApp(for: job, update: updates[job.id]) {
+                                        viewingStoreApp = detailTarget
+                                    }
+                                } label: {
+                                    taskContent(job)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(RevealRowButtonStyle())
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("download.task." + job.app.id + "." + job.status.rawValue)
+                                // Swipe for Delete (full swipe) and, with a file, Share.
+                                .revealActions(id: "download." + job.id.uuidString,
+                                               enabled: !actionBusy && job.status != .processing && job.status != .pausing,
+                                               restored: false,
+                                               contentVerticalPadding: 6,
+                                               [.delete(fills: true) { swipeDelete(job.id) }] + shareAction(job))
+                                .contextMenu {
+                                    if let latest = updates[job.id] {
+                                        Button("下载新版本 \(latest.version)", systemImage: "arrow.down.circle") { downloadUpdate(job) }
+                                    }
+                                    if job.status == .completed && job.updateKey != nil {
+                                        if store.keepsVersion(job) {
+                                            Button("恢复更新提醒", systemImage: "bell") { store.keepVersion(false, of: job); UX.feedback() }
+                                        } else {
+                                            Button("保留此版本", systemImage: "pin") {
+                                                store.keepVersion(true, of: job); UX.feedback()
+                                                store.infoMessage = AppText.text("已保留此版本，不再提醒更新")
                                             }
                                         }
                                     }
+                                    if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job) {
+                                        Button("安装包信息", systemImage: "doc.text.magnifyingglass") {
+                                            inspectingPackage = PackageInspectTarget(file: file, job: job)
+                                        }
+                                        Button("浏览安装包内容", systemImage: "folder") {
+                                            browsingContents = PackageInspectTarget(file: file, job: job)
+                                        }
+                                    }
+                                    if job.status == .completed, job.rawFormat == nil, let file = manager.fileURL(job), packages.listedEncryptionState(for: file, jobID: job.id) != .plain {
+                                        if let record = packageRecord(job) {
+                                            let style = DecryptOutcomeStyle(record)
+                                            // 进行中与有部分产物的记录不提供查看入口，只留解密动作。
+                                            if style != .running && !(style == .partial && packages.currentOutput(record) != nil) {
+                                                if packages.currentOutput(record) != nil {
+                                                    Button("重新解密", systemImage: "lock.open") { startDecrypt(job) }
+                                                } else {
+                                                    Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
+                                                }
+                                            }
+                                        } else {
+                                            Button("解密 IPA", systemImage: "lock.open") { startDecrypt(job) }
+                                        }
+                                    }
+                                    if let file = manager.fileURL(job) {
+                                        Button("导出文件", systemImage: "square.and.arrow.up") { share = SharedFile(url: manager.exportURL(job) ?? file) }
+                                        if let record = packageRecord(job), let output = packages.currentOutput(record) {
+                                            Button("导出解密文件", systemImage: "lock.open") {
+                                                share = SharedFile(url: decryptedExportURL(output, job: job))
+                                            }
+                                        }
+                                        // No bound account in the IPA itself,
+                                        // no install menu item — it cannot be installed.
+                                        if job.canInstallOnCurrentDevice,
+                                           PackageService.boundAccount(of: file) != nil {
+                                            Button("安装", systemImage: "square.and.arrow.down") { store.requestInstall(job: job, isUpdate: false) }
+                                        }
+                                    }
+                                    if job.status != .processing && job.status != .pausing {
+                                        // Immediate, no confirmation;
+                                        // record and files go together.
+                                        Button("删除文件", systemImage: "trash", role: .destructive) { deleteJob(job.id) }
+                                        if let record = packageRecord(job), packages.currentOutput(record) != nil {
+                                            Button("删除解密文件", systemImage: "trash", role: .destructive) { deleteDecrypted(record) }
+                                        }
+                                    }
+                                }
                             }
                         }
                     } header: {

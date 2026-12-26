@@ -42,8 +42,6 @@ struct PackageInstallationView: View {
     /// Native installation only: keep the App Store from offering updates.
     @State private var blockUpdates = false
     @ObservedObject private var loopbackMonitor = LiveLoopbackMonitor.shared
-    /// Last native phase seen, for the one-tap fallback decision.
-    @State private var lastNativePhase: NativeInstaller.Phase?
     /// Structured Code 46 conflict surfaced by the last native install attempt.
     @State private var code46Conflict: NativeInstaller.Code46Conflict?
     @State private var confirmingCode46Reset = false
@@ -73,8 +71,11 @@ struct PackageInstallationView: View {
     /// 2.5.0 item 7: native install of a known proxy/VPN app while an
     /// external loopback is connected — overwriting it may kill the
     /// extension providing 10.7.0.1 mid-install.
+    /// The proxy/VPN self-update situation itself, whichever method
+    /// is selected: the warning card's space is reserved in both
+    /// methods so switching never moves the capsule or the sheet.
     private var isLoopbackSelfUpdateRisk: Bool {
-        guard native, NativeInstaller.isSystemVersionSupported else { return false }
+        guard NativeInstaller.isSystemVersionSupported else { return false }
         guard loopbackMonitor.loopbackState == .connected, loopbackMonitor.directState == .disconnected else { return false }
         return NativeInstaller.isKnownLoopbackVPNApp(bundleID: job.app.bundleID, name: job.app.name)
     }
@@ -91,6 +92,33 @@ struct PackageInstallationView: View {
         guard native, nativePhase == nil, !busy,
               loopbackMonitor.directState == .connected else { return nil }
         return loopbackMonitor.directViaHotspot
+    }
+    /// Text for the fixed-height explanation slot below the capsule.
+    /// Native shows its channel state; one-tap shows its own notes.
+    /// Every state fills the slot, so no state leaves blank space
+    /// and the sheet height is the same in both methods.
+    private var explanationText: LocalizedStringKey {
+        guard native else {
+            return "安装时需要联网，完成前请勿退出 iPadn，请在系统弹窗中确认安装。安装包不会离开这台设备，无需描述文件或证书。"
+        }
+        if let viaHotspot = directReadyHotspot {
+            return viaHotspot
+                ? "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+                : "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
+        }
+        if showsCellularHotspotGuide {
+            return "当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。"
+        }
+        return "安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。完成前请勿退出 iPadn。"
+    }
+    private var explanationIcon: String {
+        if !native { return "bolt" }
+        if directReadyHotspot != nil { return "checkmark.circle.fill" }
+        if showsCellularHotspotGuide { return "personalhotspot" }
+        return "checkmark.seal"
+    }
+    private var explanationIconTint: Color {
+        native && directReadyHotspot != nil ? UX.Semantic.positiveText : UX.Palette.secondaryText
     }
     private var actionTitle: String { isUpdate ? "更新" : "安装" }
     /// Item 123: only the account the IPA file itself is bound to,
@@ -114,12 +142,12 @@ struct PackageInstallationView: View {
     private var showsProgress: Bool { nativePhase != nil || started || message != nil || resettingCode46 }
     private var isInstallWorking: Bool { busy || openingSystem || cancelling || resettingCode46 || nativePhase != nil }
     private var sheetHeight: CGFloat {
-        // Item 130: the update-blocking row space is always reserved
-        // (blank for non-native methods), so the sheet height never
-        // changes when switching methods. No expand animation.
-        var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0)
-        if directReadyHotspot != nil { height += 64 }
-        if showsCellularHotspotGuide { height += 64 }
+        // The update-blocking row and the explanation slot below the
+        // capsule are always present and filled in both methods
+        // (one-tap fills them with its own notes), so the sheet
+        // height and the capsule position never change when
+        // switching methods. No expand animation.
+        var height: CGFloat = 224 + (supportsUpdateBlocking ? 68 : 0) + 84
         if isLoopbackSelfUpdateRisk { height += 112 }
         if showsProgress { height += 76 }
         if showsCode46Recovery { height += 176 }
@@ -139,10 +167,12 @@ struct PackageInstallationView: View {
                             .foregroundStyle(UX.Semantic.warningText)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("代理软件自更新提醒")
+                            Text(native ? "代理软件自更新提醒" : "代理软件自更新")
                                 .font(UX.Fonts.valueSemibold)
                                 .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
-                            Text("若当前正用 \(AppShortName.of(job.app.name)) 提供本机回环，覆盖更新会中断回环并导致安装失败。请先改用 LocalDevVPN 或其他回环工具，再安装。")
+                            Text(native
+                                 ? "若当前正用 \(AppShortName.of(job.app.name)) 提供本机回环，覆盖更新会中断回环并导致安装失败。请先改用 LocalDevVPN 或其他回环工具，再安装。"
+                                 : "一键安装不依赖本机回环，覆盖更新 \(AppShortName.of(job.app.name)) 不会中断回环；只有原生安装经回环时才需要先改用其他回环工具。")
                                 .font(UX.Fonts.note)
                                 .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.05))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -155,21 +185,23 @@ struct PackageInstallationView: View {
                     .accessibilityIdentifier("installation.loopback-self-update-warning")
                 }
                 if supportsUpdateBlocking {
-                    // Item 130: always reserve this row's space; the
-                    // toggle is only visible for native installation,
-                    // blank otherwise. No animation on switch.
+                    // Same row in both methods: the update-blocking
+                    // toggle for native, a one-tap note otherwise, so
+                    // the capsule below never moves on switch.
                     Group {
                         if native {
                             Toggle("阻止 App Store 更新", isOn: $blockUpdates)
                                 .disabled(nativePhase != nil)
                                 .accessibilityIdentifier("installation.block-updates")
                         } else {
-                            Color.clear
+                            Label("无需描述文件或证书", systemImage: "checkmark.seal")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("installation.one-tap-note")
                         }
                     }
                     .padding(.horizontal, 20)
                     .frame(height: 56)
-                    .background(native ? UX.Palette.card : Color.clear,
+                    .background(UX.Palette.card,
                                 in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
                 // Item 128: no white card around the capsule; it spans
@@ -182,38 +214,23 @@ struct PackageInstallationView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("installation.method")
-                if let viaHotspot = directReadyHotspot {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(UX.Fonts.note)
-                            .foregroundStyle(UX.Semantic.positiveText)
-                            .accessibilityHidden(true)
-                        Text(viaHotspot
-                             ? "当前已通过个人热点免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。"
-                             : "当前已通过 Wi-Fi 免回环直连就绪，无需开启 VPN 或回环，完成前请勿退出 iPadn。\n安装后 App Store 能识别并更新这个应用；设备上已有的 App Store 版本会被直接覆盖，数据保留。")
-                            .font(UX.Fonts.note)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("installation.direct-ready")
+                // Explanation slot: always present at a fixed height
+                // and filled in both methods, so switching methods
+                // never changes the sheet height.
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: explanationIcon)
+                        .font(UX.Fonts.note)
+                        .foregroundStyle(explanationIconTint)
+                        .accessibilityHidden(true)
+                    Text(explanationText)
+                        .font(UX.Fonts.note)
+                        .foregroundStyle(UX.Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if showsCellularHotspotGuide {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "personalhotspot")
-                            .font(UX.Fonts.note)
-                            .foregroundStyle(UX.Semantic.warningText)
-                            .accessibilityHidden(true)
-                        Text("当前为纯蜂窝网络：推荐直接开启「个人热点」即可免回环直连安装；若不开热点且已配置远程配对，可先开启回环工具再临时关闭「蜂窝数据」安装。\n安装后 App Store 能识别并正常更新，同应用会直接覆盖且保留数据。")
-                            .font(UX.Fonts.note)
-                            .foregroundStyle(UX.Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("installation.cellular-hotspot-guide")
-                }
+                .padding(.horizontal, 4)
+                .frame(height: 72, alignment: .top)
+                .accessibilityIdentifier("installation.explanation")
                 if let nativePhase {
                     NativeProgressRow(phase: nativePhase, cancelling: cancelling)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -415,7 +432,7 @@ struct PackageInstallationView: View {
         installTask?.cancel()
         attempt += 1
         let current = attempt
-        busy = true; cancelling = false; message = nil; issue = nil; code46Conflict = nil; started = false; attempted = true; nativePhase = .connecting; lastNativePhase = .connecting
+        busy = true; cancelling = false; message = nil; issue = nil; code46Conflict = nil; started = false; attempted = true; nativePhase = .connecting
         installTask = Task { @MainActor in
             defer {
                 if attempt == current {
@@ -431,7 +448,6 @@ struct PackageInstallationView: View {
                     Task { @MainActor in
                         guard attempt == current, nativePhase != nil else { return }
                         nativePhase = phase
-                        lastNativePhase = phase
                         if !phase.isCancellable && cancelling {
                             cancelling = false
                             message = AppText.text("已进入系统安装阶段，无法中断，请等待完成。")
@@ -461,20 +477,6 @@ struct PackageInstallationView: View {
             } catch {
                 guard attempt == current else { return }
                 let conflict = (error as? NativeInstaller.Failure)?.code46Conflict
-                // One-tap fallback: native never got past connecting
-                // (no pairing / no channel / tunnel down), so nothing
-                // reached the system installer and retrying as one-tap
-                // cannot double-install. Uploading, system-install
-                // and Code 46 failures stay put and report as-is.
-                if lastNativePhase == .connecting, conflict == nil, !cancelling {
-                    attempt += 1
-                    busy = false
-                    nativePhase = nil
-                    installTask = nil
-                    message = AppText.text("原生安装连不上，已自动改用一键安装。")
-                    requestOneTapInstallation()
-                    return
-                }
                 UX.warning()
                 code46Conflict = conflict
                 issue = error.localizedDescription
@@ -577,10 +579,7 @@ struct PackageInstallationView: View {
                         started = true
                         // Until the prompt (or Safari) takes over the screen.
                         openingSystem = true
-                        let prompt = viaBrowser ? AppText.text("请在 Safari 中确认安装，然后回到 iPadn 等待完成。") : AppText.text("请在系统弹窗中确认安装，完成前请勿退出 iPadn。")
-                        message = (message?.contains("自动改用一键") == true)
-                            ? AppText.text("原生安装连不上，已自动改用一键安装。") + "\n" + prompt
-                            : prompt
+                        message = viaBrowser ? AppText.text("请在 Safari 中确认安装，然后回到 iPadn 等待完成。") : AppText.text("请在系统弹窗中确认安装，完成前请勿退出 iPadn。")
                         followUpTask?.cancel()
                         followUpTask = Task { @MainActor in
                             do { try await Task.sleep(for: .seconds(12)) } catch { return }
