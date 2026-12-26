@@ -56,7 +56,7 @@ func waitUntil(timeout: TimeInterval = 3.0, _ condition: () -> Bool) -> Bool {
         let restored = DecryptRecordStore(); restored.load()
         precondition(restored.records.first?.state == .interrupted, "A dead process cannot have a live task")
         precondition(restored.records.first?.failure?.kind == .interrupted)
-        restored.remove(id: record.id)
+        restored.remove(ids: [record.id])
         precondition(waitUntil {
             guard let data = try? Data(contentsOf: file),
                   let items = try? decoder.decode([DecryptRecord].self, from: data) else { return false }
